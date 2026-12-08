@@ -461,6 +461,32 @@ function setKbliTitleSlots(p: Element, codeStr: string, titleStr: string): void 
 }
 
 /**
+ * Pecah uraian KBLI menjadi potongan sebaris, supaya tiap baris uraian
+ * berakhir dengan garis pemimpin tab sampai tepi kanan — seperti template,
+ * yang uraian contohnya dipecah jadi 3 paragraf, masing-masing satu baris
+ * (79 dan 86 karakter, font Century Gothic 10pt).
+ * Potongan diputus di batas kata, maks ~76 karakter per baris (konservatif
+ * supaya tidak meluber ke baris kedua tanpa garis).
+ */
+const KBLI_DESC_LINE_MAX = 76;
+function splitKbliDescription(desc: string, maxLen: number = KBLI_DESC_LINE_MAX): string[] {
+  const words = desc.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (next.length > maxLen && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : [desc];
+}
+
+/**
  * Slot Replacement: Pasal 3 KBLI Description (P_54 exemplar)
  * Preserves normal font description run and tab stop.
  */
@@ -1005,12 +1031,13 @@ export const generatePendirianCVDocx = async (
         setKbliTitleSlots(titleNode, "46411", "PERDAGANGAN BESAR TEKSTIL");
         newKbliNodes.push(titleNode);
 
-        const descNode = kbliDescExemplar.cloneNode(true) as Element;
-        setKbliDescSlots(
-          descNode,
+        for (const chunk of splitKbliDescription(
           "Mencakup usaha perdagangan besar hasil industri tekstil, seperti bermacam-macam tekstil/kain, kain batik dan lain-lain. Termasuk barang linen rumah tangga (bahan kain untuk keperluan rumah tangga) dan lain-lain."
-        );
-        newKbliNodes.push(descNode);
+        )) {
+          const descNode = kbliDescExemplar.cloneNode(true) as Element;
+          setKbliDescSlots(descNode, chunk);
+          newKbliNodes.push(descNode);
+        }
       } else {
         kbliItems.forEach((item) => {
           const codeStr = item.code || item.id || "";
@@ -1022,9 +1049,13 @@ export const generatePendirianCVDocx = async (
           newKbliNodes.push(titleNode);
 
           if (descStr) {
-            const descNode = kbliDescExemplar.cloneNode(true) as Element;
-            setKbliDescSlots(descNode, descStr);
-            newKbliNodes.push(descNode);
+            // Satu paragraf per baris: tiap baris uraian berakhir dengan
+            // garis pemimpin tab sampai tepi kanan (lihat splitKbliDescription).
+            for (const chunk of splitKbliDescription(descStr)) {
+              const descNode = kbliDescExemplar.cloneNode(true) as Element;
+              setKbliDescSlots(descNode, chunk);
+              newKbliNodes.push(descNode);
+            }
           }
         });
       }
