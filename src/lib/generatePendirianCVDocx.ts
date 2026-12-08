@@ -431,14 +431,15 @@ function setPasal1KedudukanSlots(p: Element, fullText: string): void {
 
 /**
  * Slot Replacement: Pasal 2 Jangka Waktu (P_39)
+ * Menulis satu baris ayat 1 (sudah dipecah sebaris oleh pemanggil).
  */
-function setPasal2DurationSlots(p: Element, durationText: string): void {
+function setPasal2DurationSlots(p: Element, fullText: string): void {
   const runs = getDirectChildElements(p, "r");
   runs.forEach((r, idx) => {
     const t = getSingleElement(r, "t");
     if (!t) return;
     if (idx === 0) {
-      t.textContent = `Perseroan didirikan untuk jangka waktu ${durationText} dan dimulai pada tanggal ditandatanganinya akta ini.`;
+      t.textContent = fullText;
     } else if (idx >= 1 && idx <= 2) {
       t.textContent = "";
     }
@@ -992,7 +993,38 @@ export const generatePendirianCVDocx = async (
     );
     if (idxDuration !== -1) {
       const durationText = data.duration || "tidak terbatas";
-      setPasal2DurationSlots(currentPs[idxDuration], durationText);
+      const fullDuration = `Perseroan didirikan untuk jangka waktu ${durationText} dan dimulai pada tanggal ditandatanganinya akta ini.`;
+      // Satu paragraf per baris (seperti template: ayat 1 dipecah jadi 2 baris),
+      // supaya tiap baris berakhir garis pemimpin tab sampai tepi kanan.
+      // Sebelumnya seluruh kalimat ditulis ke SATU paragraf (baris pertama
+      // yang meluber jadi tanpa garis) dan baris lanjutan template
+      // ("ditandatanganinya akta ini.") tertinggal sehingga muncul dobel.
+      const durationPara = currentPs[idxDuration];
+      const durationLines = splitTextIntoLines(fullDuration);
+      const newNodes: Element[] = [];
+      durationLines.forEach((line, li) => {
+        const node = durationPara.cloneNode(true) as Element;
+        if (li > 0) removeNumbering(node); // baris lanjutan tanpa nomor "2."
+        setPasal2DurationSlots(node, line);
+        newNodes.push(node);
+      });
+      // Hapus juga baris lanjutan template ("ditandatanganinya akta ini.")
+      // supaya tidak muncul dobel.
+      const nextP = currentPs[idxDuration + 1];
+      let removeUpTo = idxDuration + 1;
+      if (nextP && getTextContent(nextP).includes("ditandatanganinya akta ini")) {
+        removeUpTo = idxDuration + 2;
+      }
+      const anchor = currentPs[removeUpTo] || null;
+      for (let i = idxDuration; i < removeUpTo; i++) {
+        if (currentPs[i].parentNode) {
+          currentPs[i].parentNode.removeChild(currentPs[i]);
+        }
+      }
+      for (const node of newNodes) {
+        if (anchor) body.insertBefore(node, anchor);
+        else body.appendChild(node);
+      }
     }
   }
 
@@ -1171,6 +1203,9 @@ export const generatePendirianCVDocx = async (
       // besarnya" — tanpa outro, tanpa butir 4 (Penambahan modal) dan 5
       // (Selama perseroan). Judul Pasal 5 ("PESERO PENGURUS...") terletak
       // SEBELUM paragraf "PASAL 5", jadi batas hapus adalah judul itu.
+      // Butir memakai NUMBERING (1. 2. 3., tanpa tanda "-") dan tiap butir
+      // dipecah sebaris supaya tiap baris berakhir garis pemimpin tab sampai
+      // tepi kanan — seperti contoh akta.
       const idxPasal5Title = psAfterKbli.findIndex(
         (p, i) =>
           i > idxModalListOutro &&
@@ -1180,16 +1215,19 @@ export const generatePendirianCVDocx = async (
       const endIdx = idxPasal5Title !== -1 ? idxPasal5Title : idxModalListOutro;
       const totalPara = psAfterKbli[idxTotalModal];
       const genericBullets = [
-        "- Modal perseroan tidak ditentukan besarnya dan sewaktu-waktu akan ternyata dari buku-buku perseroan dari buku-buku mana ternyata pula jumlah bagian masing-masing persero dalam modal perseroan.",
-        "- Tiap-tiap pemasukan berupa uang atau barang dalam perseroan oleh para persero akan dilakukan atas pemufakatan para persero bersama dan untuk tiap-tiap pemasukan akan diberi suatu tanda penerimaan yang sah yang ditandatangani oleh para persero.",
-        "- Selain modal yang dinyatakan dalam buku-buku perseroan (para) persero pengurus juga akan mencurahkan tenaga, fikiran dan keahlian masing-masing untuk kepentingan dan kemajuan perseroan.",
+        "Modal perseroan tidak ditentukan besarnya dan sewaktu-waktu akan ternyata dari buku-buku perseroan dari buku-buku mana ternyata pula jumlah bagian masing-masing persero dalam modal perseroan.",
+        "Tiap-tiap pemasukan berupa uang atau barang dalam perseroan oleh para persero akan dilakukan atas pemufakatan para persero bersama dan untuk tiap-tiap pemasukan akan diberi suatu tanda penerimaan yang sah yang ditandatangani oleh para persero.",
+        "Selain modal yang dinyatakan dalam buku-buku perseroan (para) persero pengurus juga akan mencurahkan tenaga, fikiran dan keahlian masing-masing untuk kepentingan dan kemajuan perseroan.",
       ];
       const newNodes: Element[] = [];
       genericBullets.forEach((text) => {
-        const node = totalPara.cloneNode(true) as Element;
-        removeNumbering(node);
-        setBulletParagraph(node, text);
-        newNodes.push(node);
+        const lines = splitTextIntoLines(text);
+        lines.forEach((line, li) => {
+          const node = totalPara.cloneNode(true) as Element;
+          if (li > 0) removeNumbering(node); // baris lanjutan tanpa nomor
+          setBulletParagraph(node, line);
+          newNodes.push(node);
+        });
       });
       const anchorNode = psAfterKbli[endIdx];
       for (let i = idxTotalModal; i < endIdx; i++) {
@@ -1519,6 +1557,42 @@ export const generatePendirianCVDocx = async (
       }
       break;
     }
+  }
+
+  // -----------------------------------------------------------------------------------
+  // 9.9. PENUTUP (DEMIKIAN AKTA INI): HAPUS ENTER KOSONG DI BAGIAN PENUTUP
+  // Template punya dua paragraf kosong berurutan antara
+  // "Untuk sementara berada di Kabupaten Bandung Barat;" dan
+  // "Keduanya pegawai Kantor Notaris, sebagai saksi-saksi." sehingga muncul
+  // celah kosong di tengah teks penutup, plus dua paragraf kosong di akhir
+  // dokumen setelah nama Notaris. Dihapus di sini (bukan dengan mengedit
+  // file template biner) supaya perbaikan ikut dalam commit kode.
+  // CATATAN: tiga paragraf kosong antara "Notaris di Kabupaten Bandung
+  // Barat ;" dan nama Notaris SENGAJA dipertahankan sebagai ruang tanda
+  // tangan Notaris.
+  // -----------------------------------------------------------------------------------
+  // 1. Hapus paragraf kosong sebelum "Keduanya pegawai Kantor Notaris"
+  const penutupPs = getElements(body, "p");
+  const idxKeduanya = penutupPs.findIndex((p) =>
+    getTextContent(p).includes("Keduanya pegawai Kantor Notaris")
+  );
+  if (idxKeduanya !== -1) {
+    for (let i = idxKeduanya - 1; i >= 0; i--) {
+      if (getTextContent(penutupPs[i]).trim() === "") {
+        if (penutupPs[i].parentNode) penutupPs[i].parentNode.removeChild(penutupPs[i]);
+      } else {
+        break;
+      }
+    }
+  }
+  // 2. Hapus paragraf kosong di akhir dokumen (setelah paragraf berisi terakhir)
+  const penutupPs2 = getElements(body, "p");
+  let lastNonEmpty = -1;
+  penutupPs2.forEach((p, i) => {
+    if (getTextContent(p).trim() !== "") lastNonEmpty = i;
+  });
+  for (let i = penutupPs2.length - 1; i > lastNonEmpty; i--) {
+    if (penutupPs2[i].parentNode) penutupPs2[i].parentNode.removeChild(penutupPs2[i]);
   }
 
   // -----------------------------------------------------------------------------------
