@@ -194,6 +194,23 @@ function removeNumbering(p: Element): void {
 }
 
 /**
+ * Tambah run tab di awal paragraf, seperti paragraf lanjutan template
+ * (mis. P_61 "waktu harus ternyata..."): tab di awal melompat ke posisi
+ * indent kiri sehingga teks baris lanjutan sejajar dengan teks setelah
+ * nomor, bukan dengan nomornya. Tanpa ini, baris lanjutan (yang numPr-nya
+ * dihapus) mulai dari posisi gantung di kiri dan tidak sejajar dengan
+ * baris pertama. Run tab dikloning dari run tab yang sudah ada di paragraf.
+ */
+function addLeadingTabRun(p: Element): void {
+  const runs = getDirectChildElements(p, "r");
+  if (runs.length === 0) return;
+  const tabRun = runs.find((r) => getElements(r, "tab").length > 0);
+  if (!tabRun) return;
+  const clone = tabRun.cloneNode(true) as Element;
+  p.insertBefore(clone, runs[0]);
+}
+
+/**
  * Hapus satu tab stop dari <w:tabs> paragraf (mis. stop 4536 di tengah baris)
  * supaya tab di akhir paragraf melompat ke stop paling kanan (9639) dan
  * garis pemimpin (leader) terisi sampai tepi kanan seperti paragraf lain.
@@ -333,7 +350,8 @@ function setPenghadapSlots(
   p: Element,
   salutation: string,
   nameUpper: string,
-  detailsText: string
+  detailsText: string,
+  appendSemicolon: boolean = true
 ): void {
   // Strip leading comma from detailsText if present to prevent double commas like "Tuan RENDY, , lahir..."
   const cleanDetails = detailsText.replace(/^,\s*/, "").replace(/;+\s*$/, "");
@@ -351,8 +369,30 @@ function setPenghadapSlots(
     } else if (idx === 3) {
       t.textContent = ", ";
     } else if (idx === 4) {
-      t.textContent = cleanDetails ? `${cleanDetails};` : ";";
+      t.textContent = cleanDetails
+        ? cleanDetails + (appendSemicolon ? ";" : "")
+        : appendSemicolon
+          ? ";"
+          : "";
     } else if (idx >= 5 && idx <= 10) {
+      t.textContent = "";
+    }
+  });
+}
+
+/**
+ * Isi paragraf lanjutan penghadap dengan satu baris teks biasa (tanpa
+ * sapaan/nama/nomor). Tulis ke run details (idx 4), kosongkan run lain,
+ * pertahankan run tab di akhir.
+ */
+function setPenghadapContinuationSlots(p: Element, text: string): void {
+  const runs = getDirectChildElements(p, "r");
+  runs.forEach((r, idx) => {
+    const t = getSingleElement(r, "t");
+    if (!t) return;
+    if (idx === 4) {
+      setRunText(t, text);
+    } else {
       t.textContent = "";
     }
   });
@@ -845,7 +885,6 @@ export const generatePendirianCVDocx = async (
 
     // Clone and mutate PENGHADAP_BLOCK for each pesero
     peseros.forEach((p) => {
-      const pNode = penghadapExemplar.cloneNode(true) as Element;
       const tglLahirHuruf = dateToWords(p.birthDate || "");
       const tglLahirAngka = formatDateStr(p.birthDate || "");
       const sal = (p.salutation || "Tuan").trim();
@@ -888,9 +927,29 @@ export const generatePendirianCVDocx = async (
         false
       );
 
-      // Runs inside cloned paragraph: bold Salutation/Name + normal details + trailing tab
-      setPenghadapSlots(pNode, sal, nameText, details);
-      newPenghadapNodes.push(pNode);
+      // Satu paragraf per baris (seperti template: tiap penghadap dipecah
+      // jadi beberapa baris), supaya tiap baris berakhir garis pemimpin tab
+      // sampai tepi kanan. Sebelumnya seluruh detail ditulis ke SATU paragraf
+      // sehingga baris yang meluber jadi tanpa garis.
+      const cleanDetails = details.replace(/^,\s*/, "").replace(/;+\s*$/, "");
+      const prefix = `${sal} ${nameText}, `;
+      const fullText = cleanDetails ? `${prefix}${cleanDetails};` : `${prefix};`;
+      const lines = splitTextIntoLines(fullText);
+      lines.forEach((line, li) => {
+        const pNode = penghadapExemplar.cloneNode(true) as Element;
+        if (li === 0) {
+          // Baris pertama: sapaan + nama BOLD + koma + awal detail.
+          const detailsPortion = line.slice(prefix.length);
+          setPenghadapSlots(pNode, sal, nameText, detailsPortion, lines.length === 1);
+        } else {
+          // Baris lanjutan: teks biasa tanpa nomor, sejajar dengan teks
+          // setelah nomor.
+          removeNumbering(pNode);
+          setPenghadapContinuationSlots(pNode, line);
+          addLeadingTabRun(pNode);
+        }
+        newPenghadapNodes.push(pNode);
+      });
     });
 
     // Domicile status paragraph
@@ -1004,8 +1063,11 @@ export const generatePendirianCVDocx = async (
       const newNodes: Element[] = [];
       durationLines.forEach((line, li) => {
         const node = durationPara.cloneNode(true) as Element;
-        if (li > 0) removeNumbering(node); // baris lanjutan tanpa nomor "2."
         setPasal2DurationSlots(node, line);
+        if (li > 0) {
+          removeNumbering(node); // baris lanjutan tanpa nomor "2."
+          addLeadingTabRun(node); // sejajar dengan teks setelah nomor
+        }
         newNodes.push(node);
       });
       // Hapus juga baris lanjutan template ("ditandatanganinya akta ini.")
@@ -1224,8 +1286,11 @@ export const generatePendirianCVDocx = async (
         const lines = splitTextIntoLines(text);
         lines.forEach((line, li) => {
           const node = totalPara.cloneNode(true) as Element;
-          if (li > 0) removeNumbering(node); // baris lanjutan tanpa nomor
           setBulletParagraph(node, line);
+          if (li > 0) {
+            removeNumbering(node); // baris lanjutan tanpa nomor
+            addLeadingTabRun(node); // sejajar dengan teks setelah nomor
+          }
           newNodes.push(node);
         });
       });
