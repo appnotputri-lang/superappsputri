@@ -17,6 +17,7 @@ export interface PendirianPageProps {
   setEditingPendirianId: (id: string | null) => void;
   activeProjectContext: string | null;
   setActiveProjectContext: (id: string | null) => void;
+  activeProjectJobType?: string | null;
   projects: any[];
   rupstProjects: any[];
   pendirianProjects: any[];
@@ -45,6 +46,7 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
   setEditingPendirianId,
   activeProjectContext,
   setActiveProjectContext,
+  activeProjectJobType,
   projects,
   rupstProjects,
   pendirianProjects,
@@ -104,9 +106,19 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
     return mergedRecords.find(p => p.id === editingPendirianId) || null;
   }, [editingPendirianId, pendirianPreset, mergedRecords]);
 
+  // Proyek aktif saat form dibuka dari detail proyek (untuk tentukan mode CV/PT).
+  const activeProjectForPendirian = useMemo(() => {
+    if (!activeProjectContext) return null;
+    return (projects.find((p: any) => p.id === activeProjectContext)
+      || rupstProjects.find((p: any) => p.id === activeProjectContext)
+      || pendirianProjects.find((p: any) => p.id === activeProjectContext)
+      || null) as any;
+  }, [activeProjectContext, projects, rupstProjects, pendirianProjects]);
+
   const isCVData = Boolean(
     (editingData && (editingData.namaCV || editingData.peseros || editingData.jobType === 'pendirian_cv')) ||
-    (editingPendirianId === 'new' && selectedDocType === 'CV')
+    (editingPendirianId === 'new' && selectedDocType === 'CV') ||
+    (editingPendirianId === 'new' && (activeProjectJobType === 'pendirian_cv' || activeProjectForPendirian?.jobType === 'pendirian_cv'))
   );
 
   React.useEffect(() => {
@@ -372,7 +384,13 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
         {isCVData ? (
           <DraftAktaPendirianCV
             profiles={profiles}
-            initialData={editingData}
+            initialData={editingData ? {
+              ...editingData,
+              // Samakan dengan PT: nama & alamat sudah terisi dari data proyek/klien
+              // (preset proyek bentuk PT, jadi petakan namaPt/companyName ke namaCV).
+              namaCV: editingData.namaCV || (editingData.companyName || editingData.namaPt || '').replace(/^(CV\.?|PT\.?)\s*/i, '').trim(),
+              alamatLengkapCV: editingData.alamatLengkapCV || editingData.alamatLengkapPT || editingData.fullAddress || '',
+            } : editingData}
             projectName={((projects.find(p => p.id === activeProjectContext) as any) || (rupstProjects.find(p => p.id === activeProjectContext) as any) || (pendirianProjects.find(p => p.id === activeProjectContext) as any))?.title}
             activeProjectContext={activeProjectContext}
             isSaving={isSaving}

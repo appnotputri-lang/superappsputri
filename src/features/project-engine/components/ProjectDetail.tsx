@@ -3896,7 +3896,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
                 <Sparkles className="w-4 h-4" />
               </button>
             )}
-            {isPT && !['input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project.jobType) && (
+            {(isPT || project.jobType === 'pendirian_cv') && !['input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project.jobType) && (
               <>
                 {(() => {
                   const path = getRedirectPath(project.jobType);
@@ -3945,15 +3945,6 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
                   <span>Master Data PPAT</span>
                 </button>
               </div>
-            )}
-            {(project.projectType === 'Pendirian CV' || project.jobType === 'pendirian_cv') && (
-              <button
-                onClick={handleWorkHereCV}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs flex items-center gap-2 transition-all shadow-sm"
-              >
-                <span>Draft Akta CV</span>
-                <Sparkles className="w-4 h-4" />
-              </button>
             )}
             {currentUser.role === 'Super Admin' && (
               <button
@@ -4240,7 +4231,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
                     uploadedBy: currentUserEmail,
                     changes: changes.length > 0 ? changes : undefined
                   });
-                  
+
                   alert('Data pendirian CV berhasil disimpan dan dilink ke proyek!');
                   fetchProjectFullDetails();
                   setWorkingPendirianId(id as string);

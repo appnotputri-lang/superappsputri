@@ -1104,6 +1104,7 @@ readCount: ${targetClientId ? 1 : 0}`);
           setEditingPendirianId,
           activeProjectContext,
           setActiveProjectContext,
+          activeProjectJobType,
           projects,
           rupstProjects,
           pendirianProjects,
