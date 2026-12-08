@@ -182,6 +182,18 @@ function setBulletParagraph(p: Element, text: string): void {
 }
 
 /**
+ * Hapus penomoran otomatis (<w:numPr>) dari paragraf, supaya kloningan
+ * paragraf bernomor tidak ikut menampilkan "1. ", "2. ", dst. Dipakai untuk
+ * butir generik Pasal 4 modal 0 yang memakai tanda "-" sebagai penanda.
+ */
+function removeNumbering(p: Element): void {
+  const pPr = getSingleElement(p, "pPr");
+  if (!pPr) return;
+  const numPr = getSingleElement(pPr, "numPr");
+  if (numPr) pPr.removeChild(numPr);
+}
+
+/**
  * Hapus satu tab stop dari <w:tabs> paragraf (mis. stop 4536 di tengah baris)
  * supaya tab di akhir paragraf melompat ke stop paling kanan (9639) dan
  * garis pemimpin (leader) terisi sampai tepi kanan seperti paragraf lain.
@@ -382,22 +394,35 @@ function setPasal1NameSlots(p: Element, cleanNameUpper: string): void {
       t.textContent = cleanNameUpper;
     }
   }
+  // Hapus spasi setelah tanda kutip buka (" CV. ..." -> "CV. ...").
+  const textRuns = runs.filter((r) => getSingleElement(r, "t"));
+  for (let i = 0; i < textRuns.length - 1; i++) {
+    const t = getSingleElement(textRuns[i], "t");
+    if (t && (t.textContent || "").includes('"')) {
+      const nextT = getSingleElement(textRuns[i + 1], "t");
+      if (nextT && (nextT.textContent || "").trim() === "" && (nextT.textContent || "").length > 0) {
+        nextT.textContent = "";
+      }
+      break;
+    }
+  }
 }
 
 /**
  * Slot Replacement: Pasal 1 Kedudukan & Alamat (P_31)
+ * Menulis satu baris alamat (sudah dipecah sebaris oleh pemanggil).
+ * Hapus stop tab 2835 supaya garis pemimpin tab di akhir baris
+ * sampai ke tepi kanan (9639), bukan berhenti di tengah baris.
  */
-function setPasal1KedudukanSlots(
-  p: Element,
-  kotaKedudukan: string,
-  alamatCV: string
-): void {
+function setPasal1KedudukanSlots(p: Element, fullText: string): void {
+  // Hapus stop 2835 supaya garis pemimpin tab sampai ke tepi kanan (9639).
+  removeTabStopAt(p, "2835");
   const runs = getDirectChildElements(p, "r");
   runs.forEach((r, idx) => {
     const t = getSingleElement(r, "t");
     if (!t) return;
     if (idx === 0) {
-      t.textContent = `(selanjutnya disebut " Perseroan "), berkedudukan di ${kotaKedudukan}, ${alamatCV};`;
+      t.textContent = fullText;
     } else if (idx >= 1 && idx <= 5) {
       t.textContent = "";
     }
@@ -461,15 +486,16 @@ function setKbliTitleSlots(p: Element, codeStr: string, titleStr: string): void 
 }
 
 /**
- * Pecah uraian KBLI menjadi potongan sebaris, supaya tiap baris uraian
- * berakhir dengan garis pemimpin tab sampai tepi kanan — seperti template,
- * yang uraian contohnya dipecah jadi 3 paragraf, masing-masing satu baris
+ * Pecah teks akta menjadi potongan sebaris, supaya tiap baris berakhir
+ * dengan garis pemimpin tab sampai tepi kanan — seperti template, yang
+ * uraian contohnya dipecah jadi 3 paragraf, masing-masing satu baris
  * (79 dan 86 karakter, font Century Gothic 10pt).
  * Potongan diputus di batas kata, maks ~76 karakter per baris (konservatif
  * supaya tidak meluber ke baris kedua tanpa garis).
+ * Dipakai untuk uraian KBLI (Pasal 3) dan alamat kedudukan (Pasal 1).
  */
-const KBLI_DESC_LINE_MAX = 76;
-function splitKbliDescription(desc: string, maxLen: number = KBLI_DESC_LINE_MAX): string[] {
+const DEED_LINE_MAX_CHARS = 76;
+function splitTextIntoLines(desc: string, maxLen: number = DEED_LINE_MAX_CHARS): string[] {
   const words = desc.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
   const lines: string[] = [];
   let current = "";
@@ -918,10 +944,22 @@ export const generatePendirianCVDocx = async (
       const alamatCV =
         data.alamatLengkapCV ||
         "Mekarwangi Nomor 28, Kelurahan Kebon Lega, Kecamatan Bojong Loa Kidul";
-      setPasal1KedudukanSlots(currentPs[idxKedudukan], kotaKedudukan, alamatCV);
+      // Satu paragraf per baris (seperti template: alamat contoh dipecah
+      // jadi 2 baris), supaya tiap baris berakhir garis pemimpin tab sampai
+      // tepi kanan. Tanpa spasi di dalam tanda kutip "Perseroan".
+      const fullAddress = `(selanjutnya disebut "Perseroan"), berkedudukan di ${kotaKedudukan}, ${alamatCV};`;
+      const kedudukanPara = currentPs[idxKedudukan];
+      const addressLines = splitTextIntoLines(fullAddress);
+      const newNodes: Element[] = [];
+      for (const line of addressLines) {
+        const node = kedudukanPara.cloneNode(true) as Element;
+        setPasal1KedudukanSlots(node, line);
+        newNodes.push(node);
+      }
 
       // Remove template's 2nd continuation line if present so old sample address does not leak
       const nextP = currentPs[idxKedudukan + 1];
+      let removeUpTo = idxKedudukan + 1;
       if (
         nextP &&
         !getTextContent(nextP).includes("PASAL 2") &&
@@ -929,9 +967,17 @@ export const generatePendirianCVDocx = async (
           getTextContent(nextP).includes("Kelurahan Kebon") ||
           getTextContent(nextP).includes("Bojong Loa"))
       ) {
-        if (nextP.parentNode) {
-          nextP.parentNode.removeChild(nextP);
+        removeUpTo = idxKedudukan + 2;
+      }
+      const anchor = currentPs[removeUpTo] || null;
+      for (let i = idxKedudukan; i < removeUpTo; i++) {
+        if (currentPs[i].parentNode) {
+          currentPs[i].parentNode.removeChild(currentPs[i]);
         }
+      }
+      for (const node of newNodes) {
+        if (anchor) body.insertBefore(node, anchor);
+        else body.appendChild(node);
       }
     }
   }
@@ -1031,7 +1077,7 @@ export const generatePendirianCVDocx = async (
         setKbliTitleSlots(titleNode, "46411", "PERDAGANGAN BESAR TEKSTIL");
         newKbliNodes.push(titleNode);
 
-        for (const chunk of splitKbliDescription(
+        for (const chunk of splitTextIntoLines(
           "Mencakup usaha perdagangan besar hasil industri tekstil, seperti bermacam-macam tekstil/kain, kain batik dan lain-lain. Termasuk barang linen rumah tangga (bahan kain untuk keperluan rumah tangga) dan lain-lain."
         )) {
           const descNode = kbliDescExemplar.cloneNode(true) as Element;
@@ -1050,8 +1096,8 @@ export const generatePendirianCVDocx = async (
 
           if (descStr) {
             // Satu paragraf per baris: tiap baris uraian berakhir dengan
-            // garis pemimpin tab sampai tepi kanan (lihat splitKbliDescription).
-            for (const chunk of splitKbliDescription(descStr)) {
+            // garis pemimpin tab sampai tepi kanan (lihat splitTextIntoLines).
+            for (const chunk of splitTextIntoLines(descStr)) {
               const descNode = kbliDescExemplar.cloneNode(true) as Element;
               setKbliDescSlots(descNode, chunk);
               newKbliNodes.push(descNode);
@@ -1121,8 +1167,17 @@ export const generatePendirianCVDocx = async (
     );
 
     if (isZeroModal && idxTotalModal !== -1 && idxModalListOutro !== -1) {
-      // Modal 0: ganti seluruh isi Pasal 4 (total + intro + rincian pesero)
-      // dengan 3 butir generik "modal tidak ditentukan besarnya".
+      // Modal 0: isi Pasal 4 CUKUP 3 butir generik "modal tidak ditentukan
+      // besarnya" — tanpa outro, tanpa butir 4 (Penambahan modal) dan 5
+      // (Selama perseroan). Judul Pasal 5 ("PESERO PENGURUS...") terletak
+      // SEBELUM paragraf "PASAL 5", jadi batas hapus adalah judul itu.
+      const idxPasal5Title = psAfterKbli.findIndex(
+        (p, i) =>
+          i > idxModalListOutro &&
+          i < idxPasal5 &&
+          getTextContent(p).includes("PESERO PENGURUS")
+      );
+      const endIdx = idxPasal5Title !== -1 ? idxPasal5Title : idxModalListOutro;
       const totalPara = psAfterKbli[idxTotalModal];
       const genericBullets = [
         "- Modal perseroan tidak ditentukan besarnya dan sewaktu-waktu akan ternyata dari buku-buku perseroan dari buku-buku mana ternyata pula jumlah bagian masing-masing persero dalam modal perseroan.",
@@ -1132,17 +1187,18 @@ export const generatePendirianCVDocx = async (
       const newNodes: Element[] = [];
       genericBullets.forEach((text) => {
         const node = totalPara.cloneNode(true) as Element;
+        removeNumbering(node);
         setBulletParagraph(node, text);
         newNodes.push(node);
       });
-      const anchorOutro = psAfterKbli[idxModalListOutro];
-      for (let i = idxTotalModal; i < idxModalListOutro; i++) {
+      const anchorNode = psAfterKbli[endIdx];
+      for (let i = idxTotalModal; i < endIdx; i++) {
         if (psAfterKbli[i].parentNode) {
           psAfterKbli[i].parentNode?.removeChild(psAfterKbli[i]);
         }
       }
       for (const node of newNodes) {
-        body.insertBefore(node, anchorOutro);
+        body.insertBefore(node, anchorNode);
       }
     } else {
       // 1. Update total capital paragraph in Pasal 4
@@ -1389,6 +1445,77 @@ export const generatePendirianCVDocx = async (
     ) {
       if (arbiterPs[i].parentNode) {
         arbiterPs[i].parentNode.removeChild(arbiterPs[i]);
+      }
+      break;
+    }
+  }
+
+  // -----------------------------------------------------------------------------------
+  // 9.6. PASAL 6 AYAT 4: HAPUS PARAGRAF KOSONG TEMPLATE DI BAWAH AYAT 4
+  // Template punya satu paragraf kosong antara akhir ayat 4 ("...ongkos
+  // perseroan.") dan awal ayat 5 ("Persero pengurus tidak boleh mengikat...")
+  // sehingga muncul ruang kosong yang tidak berguna sebelum ayat 5.
+  // Dihapus di sini (bukan dengan mengedit file template biner) supaya
+  // perbaikan ikut dalam commit kode.
+  // -----------------------------------------------------------------------------------
+  const pasal6Ps = getElements(body, "p");
+  for (let i = 1; i < pasal6Ps.length; i++) {
+    const prevText = getTextContent(pasal6Ps[i - 1]);
+    const nextText = i + 1 < pasal6Ps.length ? getTextContent(pasal6Ps[i + 1]) : "";
+    if (
+      getTextContent(pasal6Ps[i]) === "" &&
+      prevText.includes("ongkos perseroan") &&
+      nextText.includes("tidak boleh mengikat diri sebagai Borg")
+    ) {
+      if (pasal6Ps[i].parentNode) {
+        pasal6Ps[i].parentNode.removeChild(pasal6Ps[i]);
+      }
+      break;
+    }
+  }
+
+  // -----------------------------------------------------------------------------------
+  // 9.7. PASAL 10: HAPUS PARAGRAF KOSONG TEMPLATE DI BAWAH JUDUL PASAL 10
+  // Template punya satu paragraf kosong antara judul "Pasal 10" dan ayat 1
+  // ("Bilamana salah seorang pesero meninggal dunia...") sehingga muncul
+  // enter kosong sebelum ayat 1. Dihapus di sini (bukan dengan mengedit
+  // file template biner) supaya perbaikan ikut dalam commit kode.
+  // -----------------------------------------------------------------------------------
+  const pasal10Ps = getElements(body, "p");
+  for (let i = 1; i < pasal10Ps.length; i++) {
+    const prevText = getTextContent(pasal10Ps[i - 1]);
+    const nextText = i + 1 < pasal10Ps.length ? getTextContent(pasal10Ps[i + 1]) : "";
+    if (
+      getTextContent(pasal10Ps[i]) === "" &&
+      prevText.includes("Pasal 10") &&
+      nextText.includes("Bilamana salah seorang pesero meninggal dunia")
+    ) {
+      if (pasal10Ps[i].parentNode) {
+        pasal10Ps[i].parentNode.removeChild(pasal10Ps[i]);
+      }
+      break;
+    }
+  }
+
+  // -----------------------------------------------------------------------------------
+  // 9.8. PASAL 11 AYAT 1: HAPUS PARAGRAF SPASI TEMPLATE DI BAWAH AYAT 1
+  // Template punya satu paragraf berisi satu spasi antara akhir ayat 1
+  // ("...sebagian, kecuali dengan persetujuan para pesero lainnya;") dan
+  // awal ayat 2 ("Demikian pula mengenai penerimaan persero baru...")
+  // sehingga muncul baris kosong sebelum ayat 2. Dihapus di sini (bukan
+  // dengan mengedit file template biner) supaya perbaikan ikut dalam commit kode.
+  // -----------------------------------------------------------------------------------
+  const pasal11Ps = getElements(body, "p");
+  for (let i = 1; i < pasal11Ps.length; i++) {
+    const prevText = getTextContent(pasal11Ps[i - 1]);
+    const nextText = i + 1 < pasal11Ps.length ? getTextContent(pasal11Ps[i + 1]) : "";
+    if (
+      getTextContent(pasal11Ps[i]).trim() === "" &&
+      prevText.includes("sebagian, kecuali dengan persetujuan para pesero lainnya") &&
+      nextText.includes("Demikian pula mengenai penerimaan persero baru")
+    ) {
+      if (pasal11Ps[i].parentNode) {
+        pasal11Ps[i].parentNode.removeChild(pasal11Ps[i]);
       }
       break;
     }
