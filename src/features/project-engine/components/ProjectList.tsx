@@ -422,6 +422,9 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
       if (clientTypeGroup === 'PERKUMPULAN') {
         return ['Pendirian Perkumpulan', 'Perubahan Perkumpulan', 'Pembubaran Perkumpulan', 'Rapat Anggota', 'Rapat Pengurus', ...commonServices];
       }
+      if (clientTypeGroup === 'PERSONAL') {
+        return ['Pendirian PT Perorangan', ...commonServices];
+      }
       return ['Pendirian PT', 'RUPS T', 'RUPS LB', ...commonServices];
     }
 
@@ -566,6 +569,9 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
         return 'buka_blokir';
       }
       if (type === 'Pendirian PT') {
+        return 'pendirian_pt';
+      }
+      if (type === 'Pendirian PT Perorangan') {
         return 'pendirian_pt';
       }
       if (type === 'Pendirian CV') {
@@ -1362,9 +1368,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                       className="w-full px-3 py-2.5 text-[13px] bg-slate-50 border border-slate-200 hover:border-slate-300 focus:bg-white focus:ring-1 focus:ring-blue-500 rounded-lg outline-none transition-all cursor-pointer"
                     >
                       <option value="">-- Pilih Kategori Pekerjaan --</option>
-                      {clientTypeGroup !== 'PERSONAL' && (
-                        <option value="BODY_LEGAL">Badan Hukum / Usaha</option>
-                      )}
+                      <option value="BODY_LEGAL">Badan Hukum / Usaha</option>
                       <option value="PPAT">Akta PPAT</option>
                       <option value="AGREEMENT">Perjanjian</option>
                       <option value="GENERAL_DEED">Akta Umum</option>

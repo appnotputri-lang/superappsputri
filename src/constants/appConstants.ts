@@ -211,6 +211,7 @@ export enum ProjectCategory {
 export const PROJECT_TYPES: Record<ProjectCategory, string[]> = {
   [ProjectCategory.BODY_LEGAL]: [
     'Pendirian PT',
+    'Pendirian PT Perorangan',
     'RUPS T',
     'RUPS LB',
     'Input NIB',
