@@ -74,15 +74,130 @@ function cleanPersonNameUpper(name: string): string {
   return n;
 }
 
-function formatPersonWithSalutation(person: { name: string; salutation?: string }): string {
-  if (!person || !person.name) return "";
-  const nameTrimmed = person.name.trim();
-  const nameUpper = nameTrimmed.toUpperCase();
-  if (/^(TUAN|NYONYA|NONA|SDR|SDRI|BPK|IBU)\s+/i.test(nameUpper)) {
-    return nameUpper;
+/**
+ * Tulis teks ke sebuah <w:t> dengan xml:space="preserve" supaya spasi di
+ * ujung teks (mis. "Tuan ") tidak dihapus Word saat dokumen dibuka.
+ * Tanpa ini "Pesero Tuan" bisa tampil menempel jadi "PeseroTuan".
+ */
+function setRunText(t: Element, text: string): void {
+  t.textContent = text;
+  t.setAttributeNS("http://www.w3.org/XML/1998/namespace", "xml:space", "preserve");
+}
+
+function isBoldRun(r: Element): boolean {
+  const rPr = getSingleElement(r, "rPr");
+  if (!rPr) return false;
+  return getElements(rPr, "b").length > 0;
+}
+
+/**
+ * Susun ulang run nama pengurus di Pasal 5 / Pasal 6:
+ * prefix (tidak bold) + sapaan tiap pesero (tidak bold) + nama tiap pesero
+ * (BOLD), dipisah koma antar pesero bila lebih dari satu.
+ * Run setelah keepFromIdx (kelanjutan kalimat template) dibiarkan apa adanya.
+ * Semua <w:t> baru diberi xml:space="preserve" supaya spasi tidak hilang.
+ */
+function setPengurusNameRuns(
+  p: Element,
+  prefixText: string,
+  pengurus: { salutation: string; nameUpper: string }[],
+  keepFromIdx: number,
+  commaAfterName: string
+): void {
+  const runs = getDirectChildElements(p, "r");
+  if (runs.length === 0) return;
+
+  // Struktur template tak terduga: tulis gabungan ke run pertama saja.
+  if (runs.length <= keepFromIdx) {
+    const t0 = getSingleElement(runs[0], "t");
+    if (t0) {
+      setRunText(
+        t0,
+        `${prefixText}${pengurus
+          .map((person) => `${person.salutation} ${person.nameUpper}`)
+          .join(", ")}`
+      );
+    }
+    runs.slice(1).forEach((r) => {
+      const t = getSingleElement(r, "t");
+      if (t && getElements(r, "tab").length === 0) t.textContent = "";
+    });
+    return;
   }
-  const sal = (person.salutation || "Tuan").trim();
-  return `${sal} ${cleanPersonNameUpper(nameTrimmed)}`;
+
+  const nonBoldExemplar = runs[0];
+  const boldExemplar = runs.find((r) => isBoldRun(r)) || runs[0];
+  const suffixRuns = runs.slice(keepFromIdx);
+
+  const buildRun = (exemplar: Element, text: string): Element => {
+    const clone = exemplar.cloneNode(true) as Element;
+    const t = getSingleElement(clone, "t");
+    if (t) setRunText(t, text);
+    return clone;
+  };
+
+  const newRuns: Element[] = [buildRun(nonBoldExemplar, prefixText)];
+  pengurus.forEach((person, i) => {
+    newRuns.push(buildRun(nonBoldExemplar, `${person.salutation} `));
+    newRuns.push(buildRun(boldExemplar, person.nameUpper));
+    if (i < pengurus.length - 1) {
+      newRuns.push(buildRun(boldExemplar, ", "));
+    }
+  });
+  if (commaAfterName) {
+    newRuns.push(buildRun(boldExemplar, commaAfterName));
+  }
+
+  const anchor = suffixRuns.length > 0 ? suffixRuns[0] : null;
+  for (const nr of newRuns) {
+    if (anchor) p.insertBefore(nr, anchor);
+    else p.appendChild(nr);
+  }
+  for (let i = 0; i < keepFromIdx && i < runs.length; i++) {
+    if (runs[i].parentNode === p) p.removeChild(runs[i]);
+  }
+}
+
+/**
+ * Isi satu paragraf dengan satu baris bullet penuh + tab leader di akhir.
+ * Run pertama diisi teks (dengan xml:space preserve), run lain dikosongkan
+ * kecuali run berisi <w:tab> yang dipertahankan supaya garis pemimpin tetap muncul.
+ */
+function setBulletParagraph(p: Element, text: string): void {
+  const runs = getDirectChildElements(p, "r");
+  let wrote = false;
+  runs.forEach((r) => {
+    const t = getSingleElement(r, "t");
+    if (!t) return;
+    const isTab = getElements(r, "tab").length > 0;
+    if (isTab) {
+      t.textContent = "";
+    } else if (!wrote) {
+      setRunText(t, text);
+      wrote = true;
+    } else {
+      t.textContent = "";
+    }
+  });
+}
+
+/**
+ * Hapus satu tab stop dari <w:tabs> paragraf (mis. stop 4536 di tengah baris)
+ * supaya tab di akhir paragraf melompat ke stop paling kanan (9639) dan
+ * garis pemimpin (leader) terisi sampai tepi kanan seperti paragraf lain.
+ */
+function removeTabStopAt(p: Element, pos: string): void {
+  const pPr = getSingleElement(p, "pPr");
+  if (!pPr) return;
+  const tabs = getSingleElement(pPr, "tabs");
+  if (!tabs) return;
+  const tabEls = getDirectChildElements(tabs, "tab");
+  for (const tab of tabEls) {
+    const tabPos = tab.getAttributeNS(W_NS, "pos") || tab.getAttribute("w:pos");
+    if (tabPos === pos) {
+      tabs.removeChild(tab);
+    }
+  }
 }
 
 // -------------------------------------------------------------------------------------
@@ -329,6 +444,8 @@ function setPasal3MainCategorySlots(p: Element, mainActivity: string): void {
  * Preserves bold code (r0), bold uppercase title (r1), semicolon (r2), and bold tab (r3).
  */
 function setKbliTitleSlots(p: Element, codeStr: string, titleStr: string): void {
+  // Hapus stop 4536 supaya garis pemimpin tab sampai ke tepi kanan (9639).
+  removeTabStopAt(p, "4536");
   const runs = getDirectChildElements(p, "r");
   runs.forEach((r, idx) => {
     const t = getSingleElement(r, "t");
@@ -348,6 +465,8 @@ function setKbliTitleSlots(p: Element, codeStr: string, titleStr: string): void 
  * Preserves normal font description run and tab stop.
  */
 function setKbliDescSlots(p: Element, descStr: string): void {
+  // Hapus stop 4536 supaya garis pemimpin tab sampai ke tepi kanan (9639).
+  removeTabStopAt(p, "4536");
   const runs = getDirectChildElements(p, "r");
   runs.forEach((r, idx) => {
     const t = getSingleElement(r, "t");
@@ -435,25 +554,15 @@ function setModalPeseroSlots(
 
 /**
  * Slot Replacement: Pasal 5 Pesero Pengurus (P_83)
- * Output: "Pesero [PengurusFormatted], tersebut bertindak dalam perseroan ini sebagai Pesero "
+ * Output: "Pesero Tuan RENDY, tersebut bertindak dalam perseroan ini sebagai Pesero "
+ * Sapaan ("Tuan") TIDAK bold, hanya nama ("RENDY") yang bold.
  */
-function setPasal5PengurusSlots(p: Element, pengurusFormatted: string): void {
-  const runs = getDirectChildElements(p, "r");
-  runs.forEach((r, idx) => {
-    const t = getSingleElement(r, "t");
-    if (!t) return;
-    if (idx === 0) {
-      t.textContent = "Pesero ";
-    } else if (idx === 1) {
-      t.textContent = "";
-    } else if (idx === 2) {
-      t.textContent = pengurusFormatted;
-    } else if (idx === 3) {
-      t.textContent = "";
-    } else if (idx === 4) {
-      t.textContent = ",";
-    }
-  });
+function setPasal5PengurusSlots(
+  p: Element,
+  pengurus: { salutation: string; nameUpper: string }[]
+): void {
+  // Koma "," saja: spasi sesudahnya sudah ada di run lanjutan template.
+  setPengurusNameRuns(p, "Pesero ", pengurus, 5, ",");
 }
 
 /**
@@ -482,29 +591,15 @@ function setKomanditerSlots(p: Element, salutation: string, nameUpper: string): 
 
 /**
  * Slot Replacement: Pasal 6 Pengurusan / Direktur (P_94)
- * Output: "Perseroan ini diurus dan dipimpin oleh [PengurusFormatted], pesero pengurus dengan"
+ * Output: "Perseroan ini diurus dan dipimpin oleh Tuan RENDY, pesero pengurus dengan"
+ * Sapaan ("Tuan") TIDAK bold, hanya nama ("RENDY") yang bold.
  */
-function setPasal6DirekturSlots(p: Element, pengurusFormatted: string): void {
-  const runs = getDirectChildElements(p, "r");
-  runs.forEach((r, idx) => {
-    const t = getSingleElement(r, "t");
-    if (!t) return;
-    if (idx === 0) {
-      t.textContent = "Perseroan ini diurus dan dipimpin oleh ";
-    } else if (idx === 1) {
-      t.textContent = "";
-    } else if (idx === 2) {
-      t.textContent = pengurusFormatted;
-    } else if (idx >= 3 && idx <= 6) {
-      t.textContent = "";
-    } else if (idx === 7) {
-      t.textContent = ", pesero pengurus";
-    } else if (idx === 8) {
-      t.textContent = " ";
-    } else if (idx === 9) {
-      t.textContent = "dengan";
-    }
-  });
+function setPasal6DirekturSlots(
+  p: Element,
+  pengurus: { salutation: string; nameUpper: string }[]
+): void {
+  // Koma + spasi ", ": run lanjutan template ("pesero pengurus") tidak diawali spasi.
+  setPengurusNameRuns(p, "Perseroan ini diurus dan dipimpin oleh ", pengurus, 7, ", ");
 }
 
 /**
@@ -967,23 +1062,18 @@ export const generatePendirianCVDocx = async (
     const totalCapital = data.modalTotal || calculatedSum || 100000000;
     const totalCapitalWords = terbilang(totalCapital);
     const totalCapitalFormatted = formatNumber(totalCapital);
+    // Modal 0 = modal tidak ditentukan besarnya (tanpa rincian nominal).
+    const modalTotalValue = data.modalTotal != null ? data.modalTotal : calculatedSum;
+    const isZeroModal = modalTotalValue === 0;
 
-    // 1. Update total capital paragraph in Pasal 4
     const idxTotalModal = psAfterKbli.findIndex(
       (p, i) =>
         i > idxPasal4Updated &&
         i < idxPasal5 &&
         getTextContent(p).includes("Modal perseroan ini berjumlah")
     );
-    if (idxTotalModal !== -1) {
-      setPasal4TotalCapitalSlots(
-        psAfterKbli[idxTotalModal],
-        totalCapitalFormatted,
-        totalCapitalWords
-      );
-    }
 
-    // 2. Identify modal list items
+    // Identify modal list items
     const idxModalListIntro = psAfterKbli.findIndex(
       (p, i) =>
         i > idxPasal4Updated &&
@@ -999,38 +1089,73 @@ export const generatePendirianCVDocx = async (
         getTextContent(p).includes("Para pesero masing-masing dicatat")
     );
 
-    if (idxModalListIntro !== -1 && idxModalListOutro !== -1) {
-      let modalStartIdx = idxModalListIntro + 1;
-      if (getTextContent(psAfterKbli[modalStartIdx]).includes("berikut :")) {
-        modalStartIdx += 1;
-      }
-
-      // Use the cleaner 6-run structure exemplar (P_67 if available, otherwise P_66)
-      const modalExemplar =
-        modalStartIdx + 1 < idxModalListOutro
-          ? (psAfterKbli[modalStartIdx + 1].cloneNode(true) as Element)
-          : (psAfterKbli[modalStartIdx].cloneNode(true) as Element);
-
-      const newModalNodes: Element[] = [];
-      peseros.forEach((p) => {
-        const mNode = modalExemplar.cloneNode(true) as Element;
-        const amount = p.modalContribution || 0;
-        const amountFormatted = formatNumber(amount);
-        const amountWords = terbilang(amount);
-        const nameFormatted = toTitleCase(cleanPersonNameUpper(p.name));
-
-        setModalPeseroSlots(mNode, nameFormatted, amountFormatted, amountWords);
-        newModalNodes.push(mNode);
+    if (isZeroModal && idxTotalModal !== -1 && idxModalListOutro !== -1) {
+      // Modal 0: ganti seluruh isi Pasal 4 (total + intro + rincian pesero)
+      // dengan 3 butir generik "modal tidak ditentukan besarnya".
+      const totalPara = psAfterKbli[idxTotalModal];
+      const genericBullets = [
+        "- Modal perseroan tidak ditentukan besarnya dan sewaktu-waktu akan ternyata dari buku-buku perseroan dari buku-buku mana ternyata pula jumlah bagian masing-masing persero dalam modal perseroan.",
+        "- Tiap-tiap pemasukan berupa uang atau barang dalam perseroan oleh para persero akan dilakukan atas pemufakatan para persero bersama dan untuk tiap-tiap pemasukan akan diberi suatu tanda penerimaan yang sah yang ditandatangani oleh para persero.",
+        "- Selain modal yang dinyatakan dalam buku-buku perseroan (para) persero pengurus juga akan mencurahkan tenaga, fikiran dan keahlian masing-masing untuk kepentingan dan kemajuan perseroan.",
+      ];
+      const newNodes: Element[] = [];
+      genericBullets.forEach((text) => {
+        const node = totalPara.cloneNode(true) as Element;
+        setBulletParagraph(node, text);
+        newNodes.push(node);
       });
-
       const anchorOutro = psAfterKbli[idxModalListOutro];
-      for (let i = modalStartIdx; i < idxModalListOutro; i++) {
+      for (let i = idxTotalModal; i < idxModalListOutro; i++) {
         if (psAfterKbli[i].parentNode) {
           psAfterKbli[i].parentNode?.removeChild(psAfterKbli[i]);
         }
       }
-      for (const node of newModalNodes) {
+      for (const node of newNodes) {
         body.insertBefore(node, anchorOutro);
+      }
+    } else {
+      // 1. Update total capital paragraph in Pasal 4
+      if (idxTotalModal !== -1) {
+        setPasal4TotalCapitalSlots(
+          psAfterKbli[idxTotalModal],
+          totalCapitalFormatted,
+          totalCapitalWords
+        );
+      }
+
+      if (idxModalListIntro !== -1 && idxModalListOutro !== -1) {
+        let modalStartIdx = idxModalListIntro + 1;
+        if (getTextContent(psAfterKbli[modalStartIdx]).includes("berikut :")) {
+          modalStartIdx += 1;
+        }
+
+        // Use the cleaner 6-run structure exemplar (P_67 if available, otherwise P_66)
+        const modalExemplar =
+          modalStartIdx + 1 < idxModalListOutro
+            ? (psAfterKbli[modalStartIdx + 1].cloneNode(true) as Element)
+            : (psAfterKbli[modalStartIdx].cloneNode(true) as Element);
+
+        const newModalNodes: Element[] = [];
+        peseros.forEach((p) => {
+          const mNode = modalExemplar.cloneNode(true) as Element;
+          const amount = p.modalContribution || 0;
+          const amountFormatted = formatNumber(amount);
+          const amountWords = terbilang(amount);
+          const nameFormatted = toTitleCase(cleanPersonNameUpper(p.name));
+
+          setModalPeseroSlots(mNode, nameFormatted, amountFormatted, amountWords);
+          newModalNodes.push(mNode);
+        });
+
+        const anchorOutro = psAfterKbli[idxModalListOutro];
+        for (let i = modalStartIdx; i < idxModalListOutro; i++) {
+          if (psAfterKbli[i].parentNode) {
+            psAfterKbli[i].parentNode?.removeChild(psAfterKbli[i]);
+          }
+        }
+        for (const node of newModalNodes) {
+          body.insertBefore(node, anchorOutro);
+        }
       }
     }
   }
@@ -1064,10 +1189,18 @@ export const generatePendirianCVDocx = async (
         ? [peseros[0]]
         : [];
 
-    const pengurusFormatted =
+    // Sapaan + nama dipisah supaya "Tuan" tidak bold dan hanya nama yang bold.
+    const pengurusNameList =
       effectivePengurus
-        .map((p) => formatPersonWithSalutation(p))
-        .join(", ") || "Tuan DIREKTUR";
+        .map((p) => ({
+          salutation: (p.salutation || "Tuan").trim(),
+          nameUpper: cleanPersonNameUpper(p.name || ""),
+        }))
+        .filter((p) => p.nameUpper.length > 0);
+    const pengurusForSlots =
+      pengurusNameList.length > 0
+        ? pengurusNameList
+        : [{ salutation: "Tuan", nameUpper: "DIREKTUR" }];
 
     // 1. Update Pesero Pengurus paragraph in Pasal 5
     const idxPeseroPengurus = psAfterModal.findIndex(
@@ -1079,7 +1212,7 @@ export const generatePendirianCVDocx = async (
           getTextContent(p).includes("HEDY BUDIMAN"))
     );
     if (idxPeseroPengurus !== -1) {
-      setPasal5PengurusSlots(psAfterModal[idxPeseroPengurus], pengurusFormatted);
+      setPasal5PengurusSlots(psAfterModal[idxPeseroPengurus], pengurusForSlots);
     }
 
     // 2. Update Pesero Komanditer list in Pasal 5
@@ -1149,12 +1282,20 @@ export const generatePendirianCVDocx = async (
       const effectivePengurus =
         pengurusList.length > 0 ? pengurusList : peseros.length > 0 ? [peseros[0]] : [];
 
-      const pengurusFormatted =
+      // Sapaan + nama dipisah supaya "Tuan" tidak bold dan hanya nama yang bold.
+      const pengurusNameList =
         effectivePengurus
-          .map((p) => formatPersonWithSalutation(p))
-          .join(", ") || "Tuan DIREKTUR";
+          .map((p) => ({
+            salutation: (p.salutation || "Tuan").trim(),
+            nameUpper: cleanPersonNameUpper(p.name || ""),
+          }))
+          .filter((p) => p.nameUpper.length > 0);
+      const pengurusForSlots =
+        pengurusNameList.length > 0
+          ? pengurusNameList
+          : [{ salutation: "Tuan", nameUpper: "DIREKTUR" }];
 
-      setPasal6DirekturSlots(psAfterPasal5[idxDirektur], pengurusFormatted);
+      setPasal6DirekturSlots(psAfterPasal5[idxDirektur], pengurusForSlots);
     }
   }
 
@@ -1198,6 +1339,29 @@ export const generatePendirianCVDocx = async (
   // 9. STATIC CONTENT PRESERVATION (PASAL 7 - 14, SAKSI, NOTARIS, SIGNATURES)
   // All remaining sections are 100% untouched and preserved directly from master template.
   // -----------------------------------------------------------------------------------
+
+  // -----------------------------------------------------------------------------------
+  // 9.5. ARBITER (PASAL 7): HAPUS PARAGRAF KOSONG TEMPLATE DI TENGAH KALIMAT
+  // Template punya satu paragraf kosong antara "...arbiter yang akan" dan
+  // "memutuskan perselisihan..." sehingga muncul enter di tengah kalimat.
+  // Dihapus di sini (bukan dengan mengedit file template biner) supaya
+  // perbaikan ikut dalam commit kode.
+  // -----------------------------------------------------------------------------------
+  const arbiterPs = getElements(body, "p");
+  for (let i = 1; i < arbiterPs.length; i++) {
+    const prevText = getTextContent(arbiterPs[i - 1]);
+    const nextText = i + 1 < arbiterPs.length ? getTextContent(arbiterPs[i + 1]) : "";
+    if (
+      getTextContent(arbiterPs[i]) === "" &&
+      prevText.includes("arbiter yang akan") &&
+      nextText.includes("memutuskan perselisihan")
+    ) {
+      if (arbiterPs[i].parentNode) {
+        arbiterPs[i].parentNode.removeChild(arbiterPs[i]);
+      }
+      break;
+    }
+  }
 
   // -----------------------------------------------------------------------------------
   // 10. PRE-OUTPUT XML VALIDATION AUDIT
