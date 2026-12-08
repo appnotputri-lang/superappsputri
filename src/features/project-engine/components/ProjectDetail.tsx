@@ -108,6 +108,9 @@ const getDocKinds = (jobType: string): { kind: 'notulen' | 'pernyataan' | 'akta'
   if (jobType === 'pendirian_pt') {
     return [{ kind: 'pendirian', label: 'Dokumen Pendirian' }];
   }
+  if (jobType === 'pendirian_cv') {
+    return [{ kind: 'pendirian', label: 'Dokumen Pendirian' }];
+  }
   if (jobType === 'rups_t' || jobType === 'sirkuler') {
     return [
       { kind: 'notulen', label: 'Notulen / Sirkuler RUPST' },
@@ -436,7 +439,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       targetStatusToChange.toLowerCase() === 'sp/sk terbit' || 
       targetStatusToChange.toLowerCase() === 'nib terbit';
     const hasDeedForm = 
-      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
+      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
       project?.projectType === 'RUPS LB' ||
       project?.projectType === 'RUPS-LB' ||
       project?.projectType === 'PKPS RUPS-LB';
@@ -475,7 +478,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       finalStep.toLowerCase() === 'sp/sk terbit' || 
       finalStep.toLowerCase() === 'nib terbit';
     const hasDeedForm = 
-      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
+      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
       project?.projectType === 'RUPS LB' ||
       project?.projectType === 'RUPS-LB' ||
       project?.projectType === 'PKPS RUPS-LB';
@@ -947,7 +950,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       collectionName = 'projects';
     } else if (project?.jobType === 'rups_t' || project?.jobType === 'sirkuler') {
       collectionName = 'rupst_projects';
-    } else if (project?.jobType === 'pendirian_pt') {
+    } else if (project?.jobType === 'pendirian_pt' || project?.jobType === 'pendirian_cv') {
       collectionName = 'pendirian_projects';
     } else {
       if (!silent) alert('Jenis dokumen ini belum didukung untuk download otomatis.');
@@ -1013,7 +1016,11 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
 
       let q;
       if (collectionName === 'pendirian_projects') {
-        q = query(colRef, where('namaPt', '==', cleanTitle));
+        if (project?.jobType === 'pendirian_cv') {
+          q = query(colRef, where('namaCV', '==', cleanTitle.replace(/^CV\.?\s*/i, '').trim()));
+        } else {
+          q = query(colRef, where('namaPt', '==', cleanTitle));
+        }
       } else {
         q = query(colRef, where('companyName', '==', cleanTitle));
       }
@@ -1027,6 +1034,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
         if (!n) return '';
         return n
           .toUpperCase()
+          .replace(/^(PT|CV)\.?\s*/, '') // strip leading entity prefix ("PT"/"CV") so bare names compare equal
           .replace(/\bPT\b\.?/g, 'PT') // normalize "PT." or "PT"
           .replace(/[^A-Z0-9]/g, '')   // remove space, dots, symbols
           .trim();
@@ -1038,7 +1046,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       const allSnap = await getDocs(colRef);
       for (const d of allSnap.docs) {
         const data = d.data();
-        const docTitle = data.namaPt || data.companyName || '';
+        const docTitle = data.namaPt || data.namaCV || data.companyName || '';
         const docTitleNorm = normalizeCompName(docTitle);
         if (docTitleNorm === projectTitleNorm && projectTitleNorm !== '') {
           return enrichWithProjectMetadata(data);
@@ -1221,7 +1229,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       const driveFileId = data.file.id;
 
       let titleLabel = '';
-      if (category === 'draft_akta') titleLabel = project?.jobType === 'pendirian_pt' ? 'Akta Pendirian' : 'Draft Akta';
+      if (category === 'draft_akta') titleLabel = project?.jobType === 'pendirian_pt' ? 'Akta Pendirian' : project?.jobType === 'pendirian_cv' ? 'Akta Pendirian CV' : 'Draft Akta';
       else if (category === 'notulen') titleLabel = 'Draft Notulen / Sirkuler';
       else if (category === 'surat_pernyataan') titleLabel = 'Surat Pernyataan';
 
@@ -1263,8 +1271,13 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       let genResult: { filename: string, blob: Blob } | null = null;
 
       if (kind === 'pendirian') {
-        const { generatePendirianDocx } = await import('../../../lib/generatePendirianDocx');
-        genResult = await generatePendirianDocx(rawData, true);
+        if (project?.jobType === 'pendirian_cv') {
+          const { generatePendirianCVDocx } = await import('../../../lib/generatePendirianCVDocx');
+          genResult = await generatePendirianCVDocx(rawData, true) as any;
+        } else {
+          const { generatePendirianDocx } = await import('../../../lib/generatePendirianDocx');
+          genResult = await generatePendirianDocx(rawData, true);
+        }
       } else {
         const mergedData = { ...INITIAL_STATE, ...rawData } as any;
         
@@ -2133,7 +2146,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       targetCollection = 'projects';
     } else if (project.jobType === 'rups_t' || project.jobType === 'sirkuler') {
       targetCollection = 'rupst_projects';
-    } else if (project.jobType === 'pendirian_pt') {
+    } else if (project.jobType === 'pendirian_pt' || project.jobType === 'pendirian_cv') {
       targetCollection = 'pendirian_projects';
     }
 
@@ -2681,7 +2694,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       }
 
       // Merge Deed and SK details
-      if (project.jobType === 'pendirian_pt') {
+      if (project.jobType === 'pendirian_pt' || project.jobType === 'pendirian_cv') {
         profileUpdate.establishmentDeedNumber = deedNumber.trim();
         profileUpdate.establishmentDeedDate = deedDate;
         profileUpdate.establishmentNotary = finalNotaryName;
@@ -2930,7 +2943,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       transitionStatus.toLowerCase() === 'sp/sk terbit' || 
       transitionStatus.toLowerCase() === 'nib terbit';
     const hasDeedForm = 
-      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
+      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
       project?.projectType === 'RUPS LB' ||
       project?.projectType === 'RUPS-LB' ||
       project?.projectType === 'PKPS RUPS-LB';
@@ -3745,6 +3758,8 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       case 'sirkuler_rupslb':
         return '/rupslb';
       case 'pendirian_pt':
+        return '/pendirian';
+      case 'pendirian_cv':
         return '/pendirian';
       case 'akta_ppat':
       case 'ppat':
@@ -5759,7 +5774,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
               </div>
 
               {/* Form Akta/Deed (Koreksi / Lengkapi Data Akta) */}
-              {['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') && (
+              {['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') && (
                 <div className="lg:col-span-2 bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-4">
                   <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
                     <h2 className="text-[14px] font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2">

@@ -85,7 +85,7 @@ export class DocumentGenerationService {
         collectionName = 'projects';
       } else if (jobType === 'rups_t' || jobType === 'sirkuler') {
         collectionName = 'rupst_projects';
-      } else if (jobType === 'pendirian_pt') {
+      } else if (jobType === 'pendirian_pt' || jobType === 'pendirian_cv') {
         collectionName = 'pendirian_projects';
       }
 
@@ -129,7 +129,11 @@ export class DocumentGenerationService {
           if (!dataToUse && cleanTitle) {
             let q;
             if (collectionName === 'pendirian_projects') {
-              q = query(colRef, where('namaPt', '==', cleanTitle));
+              if (jobType === 'pendirian_cv') {
+                q = query(colRef, where('namaCV', '==', cleanTitle.replace(/^CV\.?\s*/i, '').trim()));
+              } else {
+                q = query(colRef, where('namaPt', '==', cleanTitle));
+              }
             } else {
               q = query(colRef, where('companyName', '==', cleanTitle));
             }
@@ -139,10 +143,11 @@ export class DocumentGenerationService {
             } else {
               const allSnap = await getDocs(colRef);
               const projectTitleUpper = cleanTitle.toUpperCase();
+              const bareTitleUpper = projectTitleUpper.replace(/^(PT|CV)\.?\s*/, '').trim();
               for (const d of allSnap.docs) {
                 const item = d.data();
-                const docTitle = (item.namaPt || item.companyName || '').toUpperCase().trim();
-                if (docTitle === projectTitleUpper && projectTitleUpper !== '') {
+                const docTitle = (item.namaPt || item.namaCV || item.companyName || '').toUpperCase().trim();
+                if ((docTitle === projectTitleUpper || docTitle === bareTitleUpper) && projectTitleUpper !== '') {
                   dataToUse = item;
                   break;
                 }
@@ -171,6 +176,8 @@ export class DocumentGenerationService {
     let kinds: DocKindToGenerate[] = [];
     if (jobType === 'pendirian_pt') {
       kinds = [{ kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Pendirian', title: 'Akta Pendirian' }];
+    } else if (jobType === 'pendirian_cv') {
+      kinds = [{ kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Pendirian', title: 'Akta Pendirian CV' }];
     } else if (jobType === 'rups_t' || jobType === 'sirkuler') {
       kinds = [
         { kind: 'notulen', category: 'notulen', label: 'Draft Notulen / Sirkuler', title: 'Draft Notulen / Sirkuler' },
@@ -224,8 +231,13 @@ export class DocumentGenerationService {
       let genResult: { filename: string; blob: Blob } | null = null;
 
       if (item.kind === 'pendirian') {
-        const { generatePendirianDocx } = await import('../lib/generatePendirianDocx');
-        genResult = await generatePendirianDocx(dataToUse, true);
+        if (jobType === 'pendirian_cv') {
+          const { generatePendirianCVDocx } = await import('../lib/generatePendirianCVDocx');
+          genResult = await generatePendirianCVDocx(dataToUse, true) as any;
+        } else {
+          const { generatePendirianDocx } = await import('../lib/generatePendirianDocx');
+          genResult = await generatePendirianDocx(dataToUse, true);
+        }
       } else if (item.kind === 'peralihan_saham') {
         const { getTransferData, getCompanyBaseData } = await import('../DraftAktaApp');
         const { generateDocxBlob } = await import('../lib/generateDocxJualBeli');
@@ -441,7 +453,7 @@ export class DocumentGenerationService {
             id: docId,
             companyId: project.clientId || '',
             projectId: projectId,
-            title: item.title || (item.category === 'draft_akta' ? (jobType === 'pendirian_pt' ? 'Akta Pendirian' : 'Draft Akta') : (item.category === 'notulen' ? 'Draft Notulen / Sirkuler' : 'Surat Pernyataan')),
+            title: item.title || (item.category === 'draft_akta' ? (jobType === 'pendirian_pt' ? 'Akta Pendirian' : jobType === 'pendirian_cv' ? 'Akta Pendirian CV' : 'Draft Akta') : (item.category === 'notulen' ? 'Draft Notulen / Sirkuler' : 'Surat Pernyataan')),
             fileName: filename,
             mimeType: blob.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             size: blob.size,
