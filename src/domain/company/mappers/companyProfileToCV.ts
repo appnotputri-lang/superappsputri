@@ -6,7 +6,11 @@ export function mapCompanyProfileToCV(profile: any, prev?: Partial<CVProfile>): 
   const namaCV = (profile.namaCV || profile.companyName || prev?.namaCV || '').toUpperCase().trim();
   const kotaKedudukan = profile.kotaKedudukan || profile.domicile || profile.addressDetail?.city || prev?.kotaKedudukan || '';
   const alamatLengkapCV = profile.alamatLengkapCV || profile.fullAddress || profile.addressDetail?.fullAddress || prev?.alamatLengkapCV || '';
-  const modalTotal = Number(profile.modalTotal || profile.totalCapital || profile.originalCapitalPaid || prev?.modalTotal || 100000000);
+  // Pakai ?? (bukan ||) supaya modal 0 yang sengaja diisi tetap 0 dan tidak
+  // diubah jadi default 100jt; default hanya bila tidak diisi sama sekali.
+  const rawModalTotal =
+    profile.modalTotal ?? profile.totalCapital ?? profile.originalCapitalPaid ?? prev?.modalTotal ?? 100000000;
+  const modalTotal = Number.isFinite(Number(rawModalTotal)) ? Number(rawModalTotal) : 100000000;
 
   const rawPeseros = (profile.peseros !== undefined ? profile.peseros : (profile.peseroList !== undefined ? profile.peseroList : (profile.shareholders !== undefined ? profile.shareholders : prev?.peseros))) || [];
   const peseros: Pesero[] = rawPeseros.map((s: any) => {
