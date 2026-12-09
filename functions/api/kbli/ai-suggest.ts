@@ -23,14 +23,31 @@ import { createJsonResponse, createErrorResponse, handleOptions } from '../../..
 // berikutnya. Hanya error kuota (429) yang langsung dikembalikan, karena
 // kuota neuron habis berlaku untuk semua model. Model bisa dipaksa dari
 // env `CF_AI_MODEL` (dicoba pertama, lalu rantai).
-// Rantai di bawah hanya berisi model yang direkomendasikan Cloudflare
-// sebagai pengganti resmi (changelog 5 Nov 2026) atau yang masih ada di
-// katalog dan TIDAK ada di daftar pensiun.
+// Rantai di bawah HANYA berisi model yang tersedia di Workers FREE plan,
+// diurutkan dari yang PALING MURAH neuron-nya (biaya per 1 permintaan,
+// hitungan kasar prompt ~4.000 token masuk + ~200 token keluar):
+// GLM-4.7 Flash ~29 neuron (~340 req/hari), Gemma 4 26B ~42 (~240/hari),
+// GPT-OSS 20B ~78 (~128/hari), Llama 4 Scout ~113 (~88/hari),
+// Mistral Small 3.1 ~137 (~73/hari), Qwen3.8 27B ~222 (~45/hari),
+// GPT-OSS 120B ~141 (~71/hari), Llama 3.3 70B ~148 (~67/hari).
+// Angka ini perkiraan dari tabel harga resmi Cloudflare — bukan jaminan.
+// BUKAN "tidak ada yang gratis": sebagian besar model teks Workers AI
+// gratis dengan jatah 10.000 neuron/hari. Hanya SEDIKIT model yang
+// berbayar (per 6 Des 2026: GLM-5.3, DeepSeek V4.1 Flash, Inkling 2
+// Small — error 5035 "not available on the Workers Free plan").
+// JANGAN masukkan model berbayar itu, dan JANGAN masukkan model dari
+// daftar pensiun 20 Nov 2026 (llama-3.1 fp8, llama-3.2-1b/3b,
+// qwen3-30b-a3b-fp8, qwq-32b, deepseek-v4-*, kimi-k2.*, glm-5.2/5.3-flash,
+// nemotron-3-120b).
 const MODEL_CHAIN = [
-  '@cf/qwen/qwen3.8-27b', // pengganti resmi Cloudflare (kategori "smaller")
-  '@cf/google/gemma-4-26b-a4b-it', // pengganti resmi Cloudflare (kategori "smaller")
-  '@cf/meta/llama-4-scout-17b-16e-instruct', // masih aktif, bukan di daftar pensiun
-  '@cf/deepseek-ai/deepseek-v4.1-flash-1017', // pengganti resmi Cloudflare (kategori "frontier")
+  '@cf/zai-org/glm-4.7-flash',
+  '@cf/google/gemma-4-26b-a4b-it',
+  '@cf/openai/gpt-oss-20b',
+  '@cf/meta/llama-4-scout-17b-16e-instruct',
+  '@cf/mistralai/mistral-small-3.1-24b-instruct',
+  '@cf/qwen/qwen3.8-27b',
+  '@cf/openai/gpt-oss-120b',
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
 ];
 const MAX_CANDIDATES = 40;
 const MAX_SARAN = 5;
@@ -126,6 +143,16 @@ function isDeprecatedError(error: any): boolean {
   return /5028|deprecated|410/i.test(String(error?.message || ''));
 }
 
+function isPaidPlanError(error: any): boolean {
+  return /5035|not available on the Workers Free plan|requires.*paid/i.test(String(error?.message || ''));
+}
+
+// Error fatal untuk satu model (tidak ada gunanya coba lagi tanpa schema):
+// pensiun, kuota habis, atau butuh paket berbayar.
+function isFatalModelError(error: any): boolean {
+  return isDeprecatedError(error) || isQuotaError(error) || isPaidPlanError(error);
+}
+
 export const onRequestPost = async (context: any) => {
   const { request, env } = context;
   if (!env?.AI || typeof env.AI.run !== 'function') {
@@ -165,7 +192,7 @@ export const onRequestPost = async (context: any) => {
     new Set([String(env?.CF_AI_MODEL || '').trim(), ...MODEL_CHAIN].filter(Boolean)),
   );
   const messages = buildMessages(deskripsi, cleanCandidates);
-  let lastError: any = null;
+  const failures: { model: string; error: string }[] = [];
 
   for (const model of models) {
     try {
@@ -178,10 +205,13 @@ export const onRequestPost = async (context: any) => {
           max_tokens: 1024,
         });
       } catch (schemaErr: any) {
-        // Model tidak dukung response_format json_schema — coba lagi tanpa
-        // itu (prompt sudah memerintahkan JSON saja; parseSaranResponse
+        // Gagal dengan JSON mode: bila error-nya fatal (pensiun/kuota/
+        // berbayar), jangan buang waktu coba lagi — langsung ke model
+        // berikutnya. Bila bukan fatal (mis. model tidak dukung
+        // response_format, apa pun bunyi pesannya), coba lagi tanpa itu
+        // (prompt sudah memerintahkan JSON saja; parseSaranResponse
         // punya cadangan ekstraksi blok JSON).
-        if (!/response_format|json_schema/i.test(String(schemaErr?.message || ''))) throw schemaErr;
+        if (isFatalModelError(schemaErr)) throw schemaErr;
         result = await env.AI.run(model, { messages, temperature: 0.2, max_tokens: 1024 });
       }
       const text = String(result?.response || '');
@@ -191,26 +221,30 @@ export const onRequestPost = async (context: any) => {
       console.log(`[CF KBLI AI] OK via ${model}`);
       return createJsonResponse({ success: true, saran, source: 'workers-ai', model });
     } catch (error: any) {
-      lastError = error;
+      const msg = String(error?.message || 'Gagal memanggil model').slice(0, 200);
+      failures.push({ model, error: msg });
       if (isQuotaError(error)) {
         return createErrorResponse(
           'Kuota gratis Workers AI (10.000 neuron/hari) habis. Coba lagi besok.',
           429,
         );
       }
-      console.warn(`[CF KBLI AI] Model ${model} gagal:`, String(error?.message || '').slice(0, 200));
-      // Model pensiun / error lain: lanjut ke model berikutnya di rantai.
+      console.warn(`[CF KBLI AI] Model ${model} gagal:`, msg);
+      // Model pensiun / berbayar / error lain: lanjut ke model berikutnya.
       continue;
     }
   }
 
-  console.error('[CF KBLI AI] Semua model gagal:', String(lastError?.message || '').slice(0, 300));
-  return createErrorResponse(
-    isDeprecatedError(lastError)
+  console.error('[CF KBLI AI] Semua model gagal:', JSON.stringify(failures).slice(0, 500));
+  const allPaid = failures.length > 0 && failures.every((f) => isPaidPlanError({ message: f.error }));
+  const allDeprecated =
+    failures.length > 0 && failures.every((f) => isDeprecatedError({ message: f.error }));
+  const summary = allPaid
+    ? 'Semua model AI di rantai butuh paket berbayar (Workers Paid). Perbarui MODEL_CHAIN di functions/api/kbli/ai-suggest.ts ke model gratis.'
+    : allDeprecated
       ? 'Semua model AI di rantai sudah pensiun. Perbarui MODEL_CHAIN di functions/api/kbli/ai-suggest.ts ke model terbaru dari katalog Cloudflare.'
-      : lastError?.message || 'Gagal memanggil Workers AI',
-    502,
-  );
+      : 'Gagal memanggil Workers AI dari semua model di rantai.';
+  return createErrorResponse(summary, 502, JSON.stringify(failures));
 };
 
 export const onRequestOptions = async () => {
