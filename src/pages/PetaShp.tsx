@@ -404,10 +404,12 @@ async function fetchRoads(b: { west: number; east: number; south: number; north:
   return { roads: [], source: null };
 }
 
-// Inset provinsi Jawa Barat (data GADM v4.1, disederhanakan) — dipakai bila
-// lokasi di dalam Jawa Barat; di luar itu inset tetap peta jalan.
-type JabarKab = { n: string; t: string; c: [number, number] | null; p: Array<Array<Array<[number, number]>>> };
-type JabarData = { province: string; bbox: [number, number, number, number]; kab: JabarKab[] };
+// Inset peta provinsi (data GADM v4.1, disederhanakan, satu file per
+// provinsi di public/data/provinsi/ + index.json) — dipakai bila lokasi
+// di dalam salah satu dari 34 provinsi; di luar itu inset tetap peta jalan.
+type ProvinceKab = { n: string; t: string; c: [number, number] | null; p: Array<Array<Array<[number, number]>>> };
+type ProvinceData = { province: string; bbox: [number, number, number, number]; kab: ProvinceKab[] };
+type ProvinceIndexEntry = { slug: string; name: string; bbox: [number, number, number, number] };
 
 function pointInRing(x: number, y: number, ring: Array<[number, number]>): boolean {
   let inside = false;
@@ -421,7 +423,7 @@ function pointInRing(x: number, y: number, ring: Array<[number, number]>): boole
   return inside;
 }
 
-function findKabAt(lng: number, lat: number, data: JabarData): JabarKab | null {
+function findKabAt(lng: number, lat: number, data: ProvinceData): ProvinceKab | null {
   for (const kab of data.kab) {
     for (const poly of kab.p) {
       if (poly.length > 0 && pointInRing(lng, lat, poly[0])) return kab;
@@ -430,30 +432,72 @@ function findKabAt(lng: number, lat: number, data: JabarData): JabarKab | null {
   return null;
 }
 
-let jabarCache: JabarData | null = null;
-let jabarPromise: Promise<JabarData | null> | null = null;
-async function loadJabarData(): Promise<JabarData | null> {
-  if (jabarCache) return jabarCache;
-  if (!jabarPromise) {
-    jabarPromise = fetch('/data/jawa-barat-kabupaten.json')
+let provinceIndexCache: ProvinceIndexEntry[] | null = null;
+let provinceIndexPromise: Promise<ProvinceIndexEntry[] | null> | null = null;
+async function loadProvinceIndex(): Promise<ProvinceIndexEntry[] | null> {
+  if (provinceIndexCache) return provinceIndexCache;
+  if (!provinceIndexPromise) {
+    provinceIndexPromise = fetch('/data/provinsi/index.json')
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
-        if (j && Array.isArray(j.kab) && Array.isArray(j.bbox)) {
-          jabarCache = j as JabarData;
-          return jabarCache;
+        if (Array.isArray(j)) {
+          provinceIndexCache = j as ProvinceIndexEntry[];
+          return provinceIndexCache;
         }
         return null;
       })
       .catch(() => null);
   }
-  return jabarPromise;
+  return provinceIndexPromise;
+}
+
+const provinceCache = new Map<string, ProvinceData>();
+const provincePromises = new Map<string, Promise<ProvinceData | null>>();
+async function loadProvinceData(slug: string): Promise<ProvinceData | null> {
+  const cached = provinceCache.get(slug);
+  if (cached) return cached;
+  let p = provincePromises.get(slug);
+  if (!p) {
+    p = fetch(`/data/provinsi/${slug}.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j && Array.isArray(j.kab) && Array.isArray(j.bbox)) {
+          provinceCache.set(slug, j as ProvinceData);
+          return provinceCache.get(slug) || null;
+        }
+        return null;
+      })
+      .catch(() => null);
+    provincePromises.set(slug, p);
+  }
+  return p;
+}
+
+// Cari provinsi yang memuat titik: saring bbox dulu, lalu point-in-polygon.
+// Kandidat bbox diurutkan dari luas terkecil supaya provinsi kecil yang
+// dikelilingi provinsi besar (mis. DKI Jakarta di dalam Jawa Barat)
+// diperiksa dulu.
+async function findProvinceAt(lng: number, lat: number): Promise<{ data: ProvinceData; kab: ProvinceKab } | null> {
+  const index = await loadProvinceIndex().catch(() => null);
+  if (!index) return null;
+  const cands = index
+    .filter((e) => lng >= e.bbox[0] && lng <= e.bbox[2] && lat >= e.bbox[1] && lat <= e.bbox[3])
+    .map((e) => ({ e, area: (e.bbox[2] - e.bbox[0]) * (e.bbox[3] - e.bbox[1]) }))
+    .sort((a, b) => a.area - b.area);
+  for (const { e } of cands) {
+    const data = await loadProvinceData(e.slug).catch(() => null);
+    if (!data) continue;
+    const kab = findKabAt(lng, lat, data);
+    if (kab) return { data, kab };
+  }
+  return null;
 }
 
 // Gambar inset provinsi: batas kabupaten abu-abu, yang disorot kuning +
 // garis merah + nama, titik lokasi merah + kotak "Lokasi Usaha".
 function drawProvinceInset(
   doc: jsPDF,
-  data: JabarData,
+  data: ProvinceData,
   highlight: string,
   centroid: [number, number] | null, // [lat, lng]
   x: number,
@@ -465,7 +509,7 @@ function drawProvinceInset(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(15, 23, 42);
-  doc.text('PROVINSI JAWA BARAT', x + w / 2, y + 5, { align: 'center' });
+  doc.text('PROVINSI ' + data.province.toUpperCase(), x + w / 2, y + 5, { align: 'center' });
   const mapY = y + 8;
   const mapH = h - 8;
   const s = Math.min(w / (maxX - minX), mapH / (maxY - minY));
@@ -625,7 +669,7 @@ type A3PdfInput = {
   centroid: [number, number] | null;
   polygons: Array<Array<[number, number]>>; // [lat, lng]
   roads: RoadLine[];
-  provinceInset: { data: JabarData; highlight: string } | null;
+  provinceInset: { data: ProvinceData; highlight: string } | null;
 };
 
 function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
@@ -1429,7 +1473,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
       let zoom = DEFAULT_ZOOM;
       let centerLat = DEFAULT_CENTER[0];
       let roads: RoadLine[] = [];
-      let provinceInset: { data: JabarData; highlight: string } | null = null;
+      let provinceInset: { data: ProvinceData; highlight: string } | null = null;
       if (map && mapEl) {
         const origCenter = map.getCenter();
         const origZoom = map.getZoom();
@@ -1490,13 +1534,11 @@ export function PetaShp({ companyData }: { companyData?: any }) {
                 ? 'Tidak ada jalan bernama di area peta ini (data OpenStreetMap).'
                 : `Jalan dimuat: ${roads.length} jalan (${roadSource === 'overpass' ? 'Overpass' : 'OSM API'}).`,
           );
-          // Inset provinsi Jawa Barat bila lokasi di dalamnya (gantikan inset
-          // jalan); di luar Jabar / data gagal, tetap inset jalan.
-          const jabar = stats.centroid ? await loadJabarData().catch(() => null) : null;
-          if (jabar && stats.centroid) {
-            const kab = findKabAt(stats.centroid[1], stats.centroid[0], jabar);
-            if (kab) provinceInset = { data: jabar, highlight: kab.n };
-          }
+          // Inset peta provinsi bila lokasi di dalam salah satu dari 34
+          // provinsi (gantikan inset jalan); di luar itu / data gagal,
+          // tetap inset jalan.
+          const found = stats.centroid ? await findProvinceAt(stats.centroid[1], stats.centroid[0]).catch(() => null) : null;
+          if (found) provinceInset = { data: found.data, highlight: found.kab.n };
           if (!provinceInset) {
             // Inset jalan: zoom out 4 tingkat dari posisi polygon.
             const insetZoom = Math.max(10, zoom - 4);
