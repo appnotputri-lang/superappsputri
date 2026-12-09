@@ -260,17 +260,19 @@ const ROAD_HIGHWAYS = new Set([
   'road',
 ]);
 
-async function fetchRoads(b: { west: number; east: number; south: number; north: number }): Promise<RoadLine[]> {
+// Ambil jalan bernama dari Overpass (paralel ke semua instance, yang pertama
+// berhasil dipakai). Bila semua gagal, fallback ke OSM API (map call).
+// Mengembalikan null bila tidak ada sumber yang merespons sama sekali.
+async function fetchRoadsOverpass(b: { west: number; east: number; south: number; north: number }): Promise<RoadLine[] | null> {
   const query = `[out:json][timeout:25];(way["highway"]["name"](${b.south},${b.west},${b.north},${b.east}););out geom;`;
-  for (const base of OVERPASS_URLS) {
+  const attempts = OVERPASS_URLS.map(async (base): Promise<RoadLine[]> => {
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 15000);
     try {
-      const ctrl = new AbortController();
-      const timer = window.setTimeout(() => ctrl.abort(), 10000);
       const res = await fetch(`${base}?data=${encodeURIComponent(query)}`, { signal: ctrl.signal });
-      window.clearTimeout(timer);
-      if (!res.ok) continue;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
-      if (!json || (json as any).error || !Array.isArray((json as any).elements)) continue;
+      if (!json || (json as any).error || !Array.isArray((json as any).elements)) throw new Error('bad json');
       const roads: RoadLine[] = [];
       for (const el of (json as any).elements) {
         const tags = el.tags || {};
@@ -280,11 +282,74 @@ async function fetchRoads(b: { west: number; east: number; south: number; north:
         roads.push({ name: String(tags.name), pts: geom.map((g: any) => [g.lat, g.lon] as [number, number]) });
       }
       return roads;
-    } catch {
-      // Coba instance berikutnya.
+    } finally {
+      window.clearTimeout(timer);
     }
+  });
+  try {
+    return await Promise.any(attempts);
+  } catch {
+    return null;
   }
-  return [];
+}
+
+// Parser XML OSM API (map call) -> jalan bernama. Regex disengaja supaya bisa
+// diuji di Node; format XML OSM API stabil (node/way/tag).
+function parseOsmXml(xml: string): RoadLine[] {
+  const nodes = new Map<string, [number, number]>();
+  const nodeRe = /<node\b[^>]*\/>/g;
+  let m: RegExpExecArray | null;
+  while ((m = nodeRe.exec(xml)) !== null) {
+    const el = m[0];
+    const id = /id="(\d+)"/.exec(el);
+    const lat = /lat="(-?[\d.]+)"/.exec(el);
+    const lon = /lon="(-?[\d.]+)"/.exec(el);
+    if (id && lat && lon) nodes.set(id[1], [parseFloat(lat[1]), parseFloat(lon[1])]);
+  }
+  const roads: RoadLine[] = [];
+  const wayRe = /<way\b[^>]*>([\s\S]*?)<\/way>/g;
+  while ((m = wayRe.exec(xml)) !== null) {
+    const body = m[1];
+    const hw = /<tag k="highway" v="([^"]+)"\s*\/>/.exec(body);
+    const nm = /<tag k="name" v="([^"]+)"\s*\/>/.exec(body);
+    if (!hw || !nm || !ROAD_HIGHWAYS.has(hw[1])) continue;
+    const pts: Array<[number, number]> = [];
+    const ndRe = /<nd ref="(\d+)"\s*\/>/g;
+    let nd: RegExpExecArray | null;
+    while ((nd = ndRe.exec(body)) !== null) {
+      const pt = nodes.get(nd[1]);
+      if (pt) pts.push(pt);
+    }
+    if (pts.length >= 2) roads.push({ name: nm[1], pts });
+  }
+  return roads;
+}
+
+async function fetchRoadsOsmApi(b: { west: number; east: number; south: number; north: number }): Promise<RoadLine[] | null> {
+  try {
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 15000);
+    const res = await fetch(
+      `https://api.openstreetmap.org/api/0.6/map?bbox=${b.west},${b.south},${b.east},${b.north}`,
+      { signal: ctrl.signal },
+    );
+    window.clearTimeout(timer);
+    if (!res.ok) return null;
+    return parseOsmXml(await res.text());
+  } catch {
+    return null;
+  }
+}
+
+async function fetchRoads(b: { west: number; east: number; south: number; north: number }): Promise<{
+  roads: RoadLine[];
+  source: 'overpass' | 'osm' | null;
+}> {
+  const over = await fetchRoadsOverpass(b);
+  if (over !== null) return { roads: over, source: 'overpass' };
+  const osm = await fetchRoadsOsmApi(b);
+  if (osm !== null) return { roads: osm, source: 'osm' };
+  return { roads: [], source: null };
 }
 
 // Potong segmen garis ke persegi bingkai (Liang-Barsky); null bila di luar.
@@ -850,6 +915,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
   const [exporting, setExporting] = useState(false);
   const [exportMsg, setExportMsg] = useState('');
   const [printing, setPrinting] = useState(false);
+  const [roadStatus, setRoadStatus] = useState('');
 
   // Alamat lokasi otomatis (terisi saat memilih hasil cari / Lokasi Saya).
   const [alamatJalan, setAlamatJalan] = useState('');
@@ -1234,8 +1300,19 @@ export function PetaShp({ companyData }: { companyData?: any }) {
           imgH = mapEl.clientHeight;
           bounds = boundsDeg(map);
           mapDataUrl = await toPng(mapEl, { cacheBust: true, pixelRatio: 2 }).catch(() => null);
-          // Jalan merah dari Overpass (bila gagal, PDF tetap jadi tanpa jalan).
-          roads = await fetchRoads(bounds).catch(() => [] as RoadLine[]);
+          // Jalan merah dari Overpass/OSM (bila gagal, PDF tetap jadi tanpa jalan).
+          const { roads: fetchedRoads, source: roadSource } = await fetchRoads(bounds).catch(() => ({
+            roads: [] as RoadLine[],
+            source: null as const,
+          }));
+          roads = fetchedRoads;
+          setRoadStatus(
+            roadSource === null
+              ? 'Jalan tidak dapat dimuat — server peta (Overpass/OSM) tidak merespons. PDF tetap dibuat tanpa jalan merah.'
+              : roads.length === 0
+                ? 'Tidak ada jalan bernama di area peta ini (data OpenStreetMap).'
+                : `Jalan dimuat: ${roads.length} jalan (${roadSource === 'overpass' ? 'Overpass' : 'OSM API'}).`,
+          );
           // Inset: zoom out 4 tingkat dari posisi polygon.
           const insetZoom = Math.max(10, zoom - 4);
           map.setView(fitCenter, insetZoom, { animate: false });
@@ -1494,6 +1571,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
               <Printer size={16} />
               {printing ? 'Membuat PDF…' : 'Unduh PDF A3 (Peta Lokasi Usaha)'}
             </button>
+            {roadStatus && <p className="mt-2 text-xs text-slate-500">{roadStatus}</p>}
             {stats.count > 0 && (
               <button
                 type="button"
