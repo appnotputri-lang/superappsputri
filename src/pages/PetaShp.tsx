@@ -404,6 +404,139 @@ async function fetchRoads(b: { west: number; east: number; south: number; north:
   return { roads: [], source: null };
 }
 
+// Inset provinsi Jawa Barat (data GADM v4.1, disederhanakan) — dipakai bila
+// lokasi di dalam Jawa Barat; di luar itu inset tetap peta jalan.
+type JabarKab = { n: string; t: string; c: [number, number] | null; p: Array<Array<Array<[number, number]>>> };
+type JabarData = { province: string; bbox: [number, number, number, number]; kab: JabarKab[] };
+
+function pointInRing(x: number, y: number, ring: Array<[number, number]>): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function findKabAt(lng: number, lat: number, data: JabarData): JabarKab | null {
+  for (const kab of data.kab) {
+    for (const poly of kab.p) {
+      if (poly.length > 0 && pointInRing(lng, lat, poly[0])) return kab;
+    }
+  }
+  return null;
+}
+
+let jabarCache: JabarData | null = null;
+let jabarPromise: Promise<JabarData | null> | null = null;
+async function loadJabarData(): Promise<JabarData | null> {
+  if (jabarCache) return jabarCache;
+  if (!jabarPromise) {
+    jabarPromise = fetch('/data/jawa-barat-kabupaten.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j && Array.isArray(j.kab) && Array.isArray(j.bbox)) {
+          jabarCache = j as JabarData;
+          return jabarCache;
+        }
+        return null;
+      })
+      .catch(() => null);
+  }
+  return jabarPromise;
+}
+
+// Gambar inset provinsi: batas kabupaten abu-abu, yang disorot kuning +
+// garis merah + nama, titik lokasi merah + kotak "Lokasi Usaha".
+function drawProvinceInset(
+  doc: jsPDF,
+  data: JabarData,
+  highlight: string,
+  centroid: [number, number] | null, // [lat, lng]
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  const [minX, minY, maxX, maxY] = data.bbox;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(15, 23, 42);
+  doc.text('PROVINSI JAWA BARAT', x + w / 2, y + 5, { align: 'center' });
+  const mapY = y + 8;
+  const mapH = h - 8;
+  const s = Math.min(w / (maxX - minX), mapH / (maxY - minY));
+  const mw = (maxX - minX) * s;
+  const mh = (maxY - minY) * s;
+  const ox = x + (w - mw) / 2;
+  const oy = mapY + (mapH - mh) / 2;
+  const proj = (lng: number, lat: number): [number, number] => [ox + (lng - minX) * s, oy + (maxY - lat) * s];
+  const hi = data.kab.find((k) => k.n === highlight) || null;
+  const drawRing = (ring: Array<[number, number]>, style: 'F' | 'S'): void => {
+    const pts = ring.map(([lng, lat]) => proj(lng, lat));
+    if (pts.length < 2) return;
+    const rel: Array<[number, number]> = [];
+    for (let i = 1; i < pts.length; i++) rel.push([pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]]);
+    doc.lines(rel, pts[0][0], pts[0][1], [1, 1], style, true);
+  };
+  // Isi kabupaten yang disorot (kuning); lubang enclave dikembalikan putih.
+  if (hi) {
+    doc.setFillColor(255, 248, 200);
+    for (const poly of hi.p) {
+      if (poly.length === 0) continue;
+      drawRing(poly[0], 'F');
+      doc.setFillColor(255, 255, 255);
+      for (let r = 1; r < poly.length; r++) drawRing(poly[r], 'F');
+      doc.setFillColor(255, 248, 200);
+    }
+  }
+  // Garis batas semua kabupaten (yang disorot merah tebal).
+  for (const kab of data.kab) {
+    const isHi = kab.n === highlight;
+    doc.setDrawColor(isHi ? 220 : 100, isHi ? 38 : 116, isHi ? 38 : 139);
+    doc.setLineWidth(isHi ? 0.6 : 0.3);
+    for (const poly of kab.p) for (const ring of poly) drawRing(ring, 'S');
+  }
+  // Nama kabupaten yang disorot (di titik label ibu kota).
+  if (hi && hi.c) {
+    const [lx, ly] = proj(hi.c[0], hi.c[1]);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.setTextColor(15, 23, 42);
+    doc.text(hi.n.toUpperCase(), lx, ly, { align: 'center' });
+  }
+  // Titik lokasi + kotak "Lokasi Usaha" + garis penunjuk.
+  if (centroid) {
+    const [clat, clng] = centroid;
+    const [cx, cy] = proj(clng, clat);
+    if (cx >= x && cx <= x + w && cy >= mapY && cy <= mapY + mapH) {
+      doc.setDrawColor(220, 38, 38);
+      doc.setLineWidth(0.5);
+      doc.circle(cx, cy, 2.5, 'S');
+      doc.setFillColor(220, 38, 38);
+      doc.circle(cx, cy, 1.2, 'F');
+      const cw = 32;
+      const ch = 8;
+      const bx2 = x + w - cw - 3;
+      const by2 = y + h - ch - 3;
+      doc.setDrawColor(15, 23, 42);
+      doc.setLineWidth(0.4);
+      doc.setFillColor(255, 255, 255);
+      doc.rect(bx2, by2, cw, ch, 'FD');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text('Lokasi Usaha', bx2 + cw / 2, by2 + 5.5, { align: 'center' });
+      doc.setDrawColor(15, 23, 42);
+      doc.setLineWidth(0.3);
+      doc.line(bx2 + 4, by2, cx, cy);
+    }
+  }
+}
+
 // Potong segmen garis ke persegi bingkai (Liang-Barsky); null bila di luar.
 function clipSegment(
   x1: number,
@@ -492,6 +625,7 @@ type A3PdfInput = {
   centroid: [number, number] | null;
   polygons: Array<Array<[number, number]>>; // [lat, lng]
   roads: RoadLine[];
+  provinceInset: { data: JabarData; highlight: string } | null;
 };
 
 function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
@@ -665,8 +799,8 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     const by = frameY + 6;
     const bw = 58;
     const bh = 60;
-    doc.setFillColor(255, 255, 255);
-    doc.rect(bx, by, bw, bh, 'F');
+    // Tanpa latar putih (langsung di atas peta, seperti contoh QGIS) — batang
+    // skala tetap terlihat karena segmen putihnya berbingkai hitam.
     // Bintang kompas (N hitam, E/S/W putih, diagonal abu-abu).
     const ccx = bx + 16;
     const ccy = by + 16;
@@ -821,7 +955,10 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.6);
   doc.rect(px, insTop, pw, insH, 'S');
-  if (d.insetDataUrl && d.insetImgW > 0 && d.insetImgH > 0) {
+  if (d.provinceInset) {
+    // Inset provinsi Jawa Barat (kabupaten disorot) menggantikan inset jalan.
+    drawProvinceInset(doc, d.provinceInset.data, d.provinceInset.highlight, d.centroid, insX, insY, insW, insH2);
+  } else if (d.insetDataUrl && d.insetImgW > 0 && d.insetImgH > 0) {
     const s = Math.min(insW / d.insetImgW, insH2 / d.insetImgH);
     const iw = d.insetImgW * s;
     const ih = d.insetImgH * s;
@@ -1317,6 +1454,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
       let zoom = DEFAULT_ZOOM;
       let centerLat = DEFAULT_CENTER[0];
       let roads: RoadLine[] = [];
+      let provinceInset: { data: JabarData; highlight: string } | null = null;
       if (map && mapEl) {
         const origCenter = map.getCenter();
         const origZoom = map.getZoom();
@@ -1377,15 +1515,24 @@ export function PetaShp({ companyData }: { companyData?: any }) {
                 ? 'Tidak ada jalan bernama di area peta ini (data OpenStreetMap).'
                 : `Jalan dimuat: ${roads.length} jalan (${roadSource === 'overpass' ? 'Overpass' : 'OSM API'}).`,
           );
-          // Inset: zoom out 4 tingkat dari posisi polygon.
-          const insetZoom = Math.max(10, zoom - 4);
-          map.setView(fitCenter, insetZoom, { animate: false });
-          await waitMoveEnd(map, 1500);
-          await sleep(1000);
-          insetImgW = mapEl.clientWidth;
-          insetImgH = mapEl.clientHeight;
-          insetBounds = boundsDeg(map);
-          insetDataUrl = await toPng(mapEl, { cacheBust: true, pixelRatio: 1 }).catch(() => null);
+          // Inset provinsi Jawa Barat bila lokasi di dalamnya (gantikan inset
+          // jalan); di luar Jabar / data gagal, tetap inset jalan.
+          const jabar = stats.centroid ? await loadJabarData().catch(() => null) : null;
+          if (jabar && stats.centroid) {
+            const kab = findKabAt(stats.centroid[1], stats.centroid[0], jabar);
+            if (kab) provinceInset = { data: jabar, highlight: kab.n };
+          }
+          if (!provinceInset) {
+            // Inset jalan: zoom out 4 tingkat dari posisi polygon.
+            const insetZoom = Math.max(10, zoom - 4);
+            map.setView(fitCenter, insetZoom, { animate: false });
+            await waitMoveEnd(map, 1500);
+            await sleep(1000);
+            insetImgW = mapEl.clientWidth;
+            insetImgH = mapEl.clientHeight;
+            insetBounds = boundsDeg(map);
+            insetDataUrl = await toPng(mapEl, { cacheBust: true, pixelRatio: 1 }).catch(() => null);
+          }
         } finally {
           // Kembalikan semua seperti semula.
           map.setView(origCenter, origZoom, { animate: false });
@@ -1419,6 +1566,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
         centroid: stats.centroid,
         polygons: polyRings,
         roads,
+        provinceInset,
       });
       doc.save('peta-lokasi-usaha-a3.pdf');
     } finally {
