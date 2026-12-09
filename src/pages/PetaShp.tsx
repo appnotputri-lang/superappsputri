@@ -496,7 +496,6 @@ type A3PdfInput = {
 
 function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
   const M = 10;
-  const metersPerPixel = (156543.03392 * Math.cos((d.centerLat * Math.PI) / 180)) / Math.pow(2, d.zoom);
 
   // ----- Peta (halaman 1, kiri, hampir setinggi halaman) -----
   const mapX0 = 16; // ruang label grid kiri
@@ -509,6 +508,11 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     const scale = Math.min(mapMaxW / d.imgW, mapMaxH / d.imgH);
     frameW = d.imgW * scale;
     frameH = d.imgH * scale;
+  } else {
+    // Peta putih: bingkai tetap persegi supaya proyeksi tidak melar
+    // (wadah peta di layar juga persegi).
+    frameW = Math.min(mapMaxW, mapMaxH);
+    frameH = frameW;
   }
   const frameX = mapX0 + (mapMaxW - frameW) / 2;
   const frameY = mapY0 + (mapMaxH - frameH) / 2;
@@ -516,12 +520,9 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
   if (d.mapDataUrl) {
     doc.addImage(d.mapDataUrl, 'PNG', frameX, frameY, frameW, frameH);
   } else {
-    doc.setFillColor(241, 245, 249);
+    // Peta utama sengaja putih (ala QGIS): jalan + polygon yang membawa peta.
+    doc.setFillColor(255, 255, 255);
     doc.rect(frameX, frameY, frameW, frameH, 'F');
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-    doc.setTextColor(100, 116, 139);
-    doc.text('Peta tidak dapat dimuat', frameX + frameW / 2, frameY + frameH / 2, { align: 'center' });
   }
 
   // Proyeksi derajat -> posisi PDF (dipakai polygon utama + inset).
@@ -654,8 +655,11 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     doc.text(label, frameX + frameW + 4.5, y + w / 2, { angle: 90 });
   }
 
-  // Kompas + skala di kiri atas peta (seperti contoh QGIS).
-  const metersPerMm = d.mapDataUrl && d.imgW > 0 ? (metersPerPixel * d.imgW) / Math.max(1, frameW) : 0;
+  // Kompas + skala di kiri atas peta (seperti contoh QGIS). Skala dihitung dari
+  // lebar bingkai dalam meter (rentang bujur x cos lintang) supaya tetap jalan
+  // walau peta utama putih tanpa gambar.
+  const metersPerMm =
+    ((d.bounds.east - d.bounds.west) * 111319.49 * Math.cos((d.centerLat * Math.PI) / 180)) / Math.max(1, frameW);
   if (metersPerMm > 0) {
     const bx = frameX + 6;
     const by = frameY + 6;
@@ -1358,7 +1362,8 @@ export function PetaShp({ companyData }: { companyData?: any }) {
           imgW = mapEl.clientWidth;
           imgH = mapEl.clientHeight;
           bounds = boundsDeg(map);
-          mapDataUrl = await toPng(mapEl, { cacheBust: true, pixelRatio: 2 }).catch(() => null);
+          // Peta utama tidak ditangkap lagi (sengaja putih, ala QGIS) — yang
+          // ditangkap hanya inset. mapDataUrl tetap null.
           // Jalan merah dari Overpass/OSM (bila gagal, PDF tetap jadi tanpa jalan).
           const { roads: fetchedRoads, source: roadSource } = await fetchRoads(bounds).catch(() => ({
             roads: [] as RoadLine[],
