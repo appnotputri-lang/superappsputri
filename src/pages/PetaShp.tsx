@@ -198,7 +198,11 @@ export function PetaShp({ companyData }: { companyData?: any }) {
       },
       edit: {
         featureGroup: drawnItems,
-        edit: true,
+        // JANGAN pakai `edit: true` — Leaflet.draw melakukan
+        // `options.edit.selectedPathOptions = ...` sehingga boolean `true`
+        // melempar "Cannot create property 'selectedPathOptions' on boolean 'true'".
+        // Objek kosong aman: Leaflet.draw mengisi selectedPathOptions default.
+        edit: {},
         remove: true,
       },
     });
