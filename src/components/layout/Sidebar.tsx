@@ -35,7 +35,8 @@ import {
   Video,
   LayoutDashboard,
   Users,
-  Sparkles
+  Sparkles,
+  MapPin
 } from 'lucide-react';
 import { SidebarTabId, UserProfile } from '../../../types';
 import { Menu3DIcon } from '../ui/Menu3DIcon';
@@ -253,6 +254,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { label: 'Mapping KBLI 2020-2025', id: 'kbli_mapping', icon: ArrowRightLeft, requiresAuth: true },
         { label: 'Saran KBLI', id: 'saran_kbli', icon: Lightbulb, requiresAuth: true },
         { label: 'KBLI 2025', id: 'kbli_2025', icon: Database, requiresAuth: true },
+        { label: 'Peta Lokasi Usaha (SHP)', id: 'peta_shp', icon: MapPin, requiresAuth: true },
         { label: 'Surat Perbaikan Data', id: 'perbaikan', icon: Mail, requiresAuth: true },
         { label: 'Panduan Penggunaan', id: 'panduan', icon: BookOpen, requiresAuth: true },
       ]
