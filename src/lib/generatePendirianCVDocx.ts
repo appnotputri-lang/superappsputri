@@ -855,7 +855,45 @@ export const generatePendirianCVDocx = async (
     setPreambleTimeSlots(paragraphs[idxTime], cleanTime, waktuWords);
   }
 
-  // P_6..P_9: NOTARIS STATIS (Preserved 100% from template)
+  // P_6..P_9: NAMA NOTARIS — hapus "Raden Ajeng" dan duplikat
+  // "Sarjana Hukum, Notaris di Kabupaten Bandung Barat" dari template,
+  // sehingga menjadi "NUKANTINI PUTRI PARINCHA, Sarjana Hukum,
+  // Magister Kenotariatan, Notaris di Kabupaten Bandung Barat,".
+  // Diubah di kode (bukan edit file template biner) supaya ikut commit.
+  const idxBerhadapan = findPIndex((t) => t.includes("Berhadapan dengan saya"));
+  if (idxBerhadapan !== -1) {
+    // Paragraf "Berhadapan dengan saya, Raden Ajeng ..." — hapus run
+    // "Raden Ajeng" (idx 1) dan spasi setelahnya (idx 2).
+    const runsBerhadapan = getDirectChildElements(paragraphs[idxBerhadapan], "r");
+    [1, 2].forEach((idx) => {
+      const t = runsBerhadapan[idx] ? getSingleElement(runsBerhadapan[idx], "t") : null;
+      if (t) t.textContent = "";
+    });
+    // Paragraf berikutnya "Magister Kenotariatan, Notaris di ...,
+    // Sarjana Hukum, Notaris" — hapus spasi (idx 4), "Sarjana Hukum"
+    // (idx 5) dan ", Notaris" (idx 6) di akhir.
+    const pMagister = paragraphs[idxBerhadapan + 1];
+    if (pMagister && getTextContent(pMagister).includes("Magister Kenotariatan")) {
+      const runsMagister = getDirectChildElements(pMagister, "r");
+      [4, 5, 6].forEach((idx) => {
+        const t = runsMagister[idx] ? getSingleElement(runsMagister[idx], "t") : null;
+        if (t) t.textContent = "";
+      });
+    }
+    // Paragraf berikutnya "di Kabupaten Bandung Barat, dengan dihadiri ..."
+    // — hapus "di " (idx 0) dan "Kabupaten Bandung Barat" (idx 1), dan
+    // buang koma di awal run idx 2.
+    const pDihadiri = paragraphs[idxBerhadapan + 2];
+    if (pDihadiri && getTextContent(pDihadiri).includes("dengan dihadiri oleh saksi-saksi")) {
+      const runsDihadiri = getDirectChildElements(pDihadiri, "r");
+      [0, 1].forEach((idx) => {
+        const t = runsDihadiri[idx] ? getSingleElement(runsDihadiri[idx], "t") : null;
+        if (t) t.textContent = "";
+      });
+      const t2 = runsDihadiri[2] ? getSingleElement(runsDihadiri[2], "t") : null;
+      if (t2) setRunText(t2, "dengan dihadiri oleh saksi-saksi yang saya, Notaris kenal");
+    }
+  }
 
   // -----------------------------------------------------------------------------------
   // 2. DYNAMIC PENGHADAP BLOCK (KOMPARISI - CLONED FROM TEMPLATE BLOCK)

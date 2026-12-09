@@ -2,9 +2,9 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { CVProfile, Pesero, KbliItem, Address } from '../types';
 import { KBLI_DATA } from '../utils/kbliData';
 import { 
-  Eye, Users, Building2, Banknote, ChevronDown, ChevronRight, Search, 
+  Users, Building2, Banknote, ChevronDown, ChevronRight, Search, 
   Trash2, Plus, User, MapPin, Briefcase, IdCard, ShieldCheck, Save, Edit, 
-  FileText, RefreshCw, Loader2, AlertCircle, CheckCircle2, Download 
+  FileText, RefreshCw, Loader2, AlertCircle, CheckCircle2 
 } from 'lucide-react';
 import { searchShareholderByNIKClient } from './lib/firebase';
 import { formatInputNumber, parseFormattedNumber, formatCurrency } from '../utils/formatters';
@@ -65,9 +65,8 @@ export function validateCVProfile(data: CVProfile): { isValid: boolean; errors: 
     errors.push('Kota/Kabupaten kedudukan CV belum diisi.');
   }
 
-  if (!data.modalTotal || data.modalTotal <= 0) {
-    errors.push('Modal Total CV harus lebih besar dari Rp 0.');
-  }
+  // Modal 0 sah (Pasal 4 modal 0 punya 3 butir generik), jadi tidak ada
+  // lagi aturan "Modal Total CV harus lebih besar dari Rp 0."
 
   const peseros = data.peseros || [];
   if (peseros.length < 2) {
@@ -329,16 +328,6 @@ export default function DraftAktaPendirianCV({
     if (onSave) onSave(data);
   };
 
-  const handleExportWordAction = () => {
-    if (!validation.isValid) {
-      setShowValidationAlert(true);
-      alert(`Gagal membuat dokumen Word. Terdapat ${validation.errors.length} kesalahan validasi.`);
-      return;
-    }
-    setShowValidationAlert(false);
-    if (onExportWord) onExportWord(data);
-  };
-
   const handleSyncAction = () => {
     if (!validation.isValid) {
       setShowValidationAlert(true);
@@ -407,24 +396,6 @@ export default function DraftAktaPendirianCV({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => onShowPreview(data)}
-              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-bold rounded-sm transition-colors flex items-center gap-1.5 shadow-xs"
-            >
-              <Eye className="w-3.5 h-3.5" />
-              Preview Akta
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportWordAction}
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-bold rounded-sm transition-colors flex items-center gap-1.5 shadow-xs"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export Word (.docx)
-            </button>
-
             {onSave && (
               <button
                 type="button"
@@ -489,22 +460,7 @@ export default function DraftAktaPendirianCV({
                 placeholder="misal: Kabupaten Bandung Barat"
               />
             </div>
-            <div>
-              <AhuLabel label="Nama Notaris di Surat" />
-              <AhuInput 
-                value={data.notaryName || ''} 
-                onChange={e => setData(p => ({ ...p, notaryName: e.target.value }))}
-                placeholder="misal: R.A. NUKANTINI PUTRI PARINCHA, SH., M.Kn."
-              />
-            </div>
-            <div>
-              <AhuLabel label="Gelar / Jabatan Notaris" />
-              <AhuInput 
-                value={data.notaryTitle || ''} 
-                onChange={e => setData(p => ({ ...p, notaryTitle: e.target.value }))}
-                placeholder="Notaris di Kabupaten Bandung Barat"
-              />
-            </div>
+
           </div>
 
           {!activeProjectContext && profiles && profiles.length > 0 && (
@@ -919,83 +875,6 @@ export default function DraftAktaPendirianCV({
                   </div>
                 );
               })}
-            </div>
-          </div>
-        </AhuSection>
-
-        {/* 6. DATA SAKSI */}
-        <AhuSection title="6. Data Saksi Notaris">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Saksi 1 */}
-            <div className="space-y-3 bg-slate-50 p-4 border border-slate-200 rounded-sm">
-              <h4 className="font-bold text-[13px] text-slate-800 uppercase border-b border-slate-200 pb-1">Saksi I</h4>
-              <div>
-                <AhuLabel label="Nama Lengkap Saksi 1" />
-                <AhuInput 
-                  value={data.saksi1Nama || ''}
-                  onChange={e => setData(p => ({ ...p, saksi1Nama: e.target.value }))}
-                />
-              </div>
-              <div>
-                <AhuLabel label="Tempat & Tanggal Lahir" />
-                <AhuInput 
-                  value={data.saksi1Lahir || ''}
-                  onChange={e => setData(p => ({ ...p, saksi1Lahir: e.target.value }))}
-                  placeholder="Bandung, 15 Juli 1991"
-                />
-              </div>
-              <div>
-                <AhuLabel label="NIK Saksi 1" />
-                <AhuInput 
-                  value={data.saksi1NIK || ''}
-                  onChange={e => setData(p => ({ ...p, saksi1NIK: e.target.value }))}
-                />
-              </div>
-              <div>
-                <AhuLabel label="Alamat Saksi 1" />
-                <textarea 
-                  rows={2}
-                  value={data.saksi1Alamat || ''}
-                  onChange={e => setData(p => ({ ...p, saksi1Alamat: e.target.value }))}
-                  className="w-full border border-[#ccc] rounded-sm px-3 py-1.5 text-[13px] outline-none focus:border-[#66afe9] bg-white text-slate-800"
-                />
-              </div>
-            </div>
-
-            {/* Saksi 2 */}
-            <div className="space-y-3 bg-slate-50 p-4 border border-slate-200 rounded-sm">
-              <h4 className="font-bold text-[13px] text-slate-800 uppercase border-b border-slate-200 pb-1">Saksi II</h4>
-              <div>
-                <AhuLabel label="Nama Lengkap Saksi 2" />
-                <AhuInput 
-                  value={data.saksi2Nama || ''}
-                  onChange={e => setData(p => ({ ...p, saksi2Nama: e.target.value }))}
-                />
-              </div>
-              <div>
-                <AhuLabel label="Tempat & Tanggal Lahir" />
-                <AhuInput 
-                  value={data.saksi2Lahir || ''}
-                  onChange={e => setData(p => ({ ...p, saksi2Lahir: e.target.value }))}
-                  placeholder="Bandung, 17 Desember 1999"
-                />
-              </div>
-              <div>
-                <AhuLabel label="NIK Saksi 2" />
-                <AhuInput 
-                  value={data.saksi2NIK || ''}
-                  onChange={e => setData(p => ({ ...p, saksi2NIK: e.target.value }))}
-                />
-              </div>
-              <div>
-                <AhuLabel label="Alamat Saksi 2" />
-                <textarea 
-                  rows={2}
-                  value={data.saksi2Alamat || ''}
-                  onChange={e => setData(p => ({ ...p, saksi2Alamat: e.target.value }))}
-                  className="w-full border border-[#ccc] rounded-sm px-3 py-1.5 text-[13px] outline-none focus:border-[#66afe9] bg-white text-slate-800"
-                />
-              </div>
             </div>
           </div>
         </AhuSection>
