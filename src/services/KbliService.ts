@@ -140,6 +140,19 @@ export const KbliService = {
   // KBLI SUGGESTIONS (D1 PERSISTENT STORAGE)
   // ==========================================
   async fetchSuggestionRecords(search?: string): Promise<KbliRecord[]> {
+    // Baca cache lokal DULU — sebelum hasil D1 menimpanya — supaya record
+    // lokal yang belum tersinkron ke D1 tidak hilang dan bisa di-sync.
+    // (Sebelumnya cache ditimpa dulu baru dibaca, jadi auto-sync di bawah
+    // tidak pernah menemukan apa pun.)
+    let legacyLocals: any[] = [];
+    try {
+      const stored = localStorage.getItem('kbli_suggestions_local_records');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) legacyLocals = parsed;
+      }
+    } catch (_) {}
+
     let d1Records: KbliRecord[] = [];
     let d1Success = false;
 
@@ -154,47 +167,41 @@ export const KbliService = {
         if (data && data.success && Array.isArray(data.records)) {
           d1Records = data.records;
           d1Success = true;
-          // Update local cache from D1 source of truth
-          try {
-            localStorage.setItem('kbli_suggestions_local_records', JSON.stringify(d1Records));
-          } catch (_) {}
         }
       }
     } catch (e) {
       console.warn('[KbliService] D1 API fetch suggestions failed, falling back to local cache:', e);
     }
 
-    // If D1 succeeded, check if there are legacy local records that need to be synced to D1
+    // Bila D1 berhasil, sync record lokal yang belum ada di D1, lalu
+    // gabungkan ke daftar (bila tidak ada pencarian server-side) supaya
+    // record lokal tetap tampil selama sync background berjalan.
     if (d1Success) {
-      try {
-        const stored = localStorage.getItem('kbli_suggestions_local_records');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) {
-            const existingIds = new Set(d1Records.map(r => r.id));
-            const unsynced = parsed.filter((r: any) => r && r.id && !existingIds.has(r.id));
-            if (unsynced.length > 0) {
-              // Sync unsynced records to D1 in background
-              Promise.all(unsynced.map((r: any) => this.saveSuggestionRecord(r, false))).catch((err) => {
-                console.warn('[KbliService] Auto-sync legacy local records to D1 failed:', err);
-              });
-            }
-          }
-        }
-      } catch (_) {}
-      return d1Records;
+      const existingIds = new Set(d1Records.map(r => r.id));
+      const unsynced = legacyLocals.filter((r: any) => r && r.id && !existingIds.has(r.id));
+      if (unsynced.length > 0) {
+        // Sync unsynced records to D1 in background
+        Promise.all(unsynced.map((r: any) => this.saveSuggestionRecord(r, false))).catch((err) => {
+          console.warn('[KbliService] Auto-sync legacy local records to D1 failed:', err);
+        });
+      }
+      const merged = search ? d1Records : [...d1Records, ...unsynced];
+      merged.sort((a: any, b: any) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+      // Update local cache dari D1 (sumber kebenaran) + record lokal yang
+      // belum tersinkron; jangan timpa cache dengan hasil pencarian.
+      if (!search) {
+        try {
+          localStorage.setItem('kbli_suggestions_local_records', JSON.stringify(merged));
+        } catch (_) {}
+      }
+      return merged;
     }
 
     // Fallback to local storage only if network / D1 API is unavailable
     try {
-      const stored = localStorage.getItem('kbli_suggestions_local_records');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          parsed.sort((a: any, b: any) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
-          return parsed;
-        }
-      }
+      const parsed = legacyLocals;
+      parsed.sort((a: any, b: any) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+      return parsed;
     } catch (e) {}
     return [];
   },

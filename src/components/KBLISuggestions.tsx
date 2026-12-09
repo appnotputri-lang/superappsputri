@@ -180,13 +180,19 @@ const KBLISuggestions: React.FC = () => {
   const [isSavingRecord, setIsSavingRecord] = useState(false);
   const [savedRecords, setSavedRecords] = useState<any[]>([]);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  // Selama daftar masih dimuat (API D1 lambat, ~20 detik), tampilkan status
+  // memuat — jangan tampilkan pesan "Belum ada data" sebelum fetch selesai.
+  const [isLoadingRecords, setIsLoadingRecords] = useState(true);
 
   const loadSuggestionRecords = async () => {
+    setIsLoadingRecords(true);
     try {
       const records = await KbliService.fetchSuggestionRecords();
       setSavedRecords(records);
     } catch (e) {
       console.error('Error loading suggestion records from D1:', e);
+    } finally {
+      setIsLoadingRecords(false);
     }
   };
 
@@ -1297,7 +1303,16 @@ const KBLISuggestions: React.FC = () => {
                         return (
                           <tr>
                             <td colSpan={6} className="text-center py-12 text-slate-400 italic font-medium">
-                              {listSearch.trim() ? 'Data klien tidak ditemukan untuk pencarian ini.' : 'Belum ada data saran KBLI. Silakan klik tombol "Tambah Saran KBLI" untuk memulai.'}
+                              {isLoadingRecords ? (
+                                <span className="inline-flex items-center gap-2">
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                  Memuat daftar saran KBLI...
+                                </span>
+                              ) : listSearch.trim() ? (
+                                'Data klien tidak ditemukan untuk pencarian ini.'
+                              ) : (
+                                'Belum ada data saran KBLI. Silakan klik tombol "Tambah Saran KBLI" untuk memulai.'
+                              )}
                             </td>
                           </tr>
                         );
@@ -1791,7 +1806,14 @@ const KBLISuggestions: React.FC = () => {
               </button>
             </div>
             <div className="p-6 max-h-96 overflow-y-auto space-y-3">
-              {savedRecords.length === 0 ? (
+              {isLoadingRecords ? (
+                <div className="text-center py-8 text-slate-400 text-sm">
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Memuat riwayat saran...
+                  </span>
+                </div>
+              ) : savedRecords.length === 0 ? (
                 <div className="text-center py-8 text-slate-400 italic text-sm">
                   Belum ada riwayat saran yang tersimpan di database D1.
                 </div>
