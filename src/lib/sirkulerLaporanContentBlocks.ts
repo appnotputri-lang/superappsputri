@@ -966,13 +966,23 @@ export function generateSirkulerLaporanBlocks(data: CompanyData): Block[] {
   const prevRetProfitAmtStr = `Rp${formatNumber(prevRetProfitAbsVal)},- (${terbilang(prevRetProfitAbsVal)} rupiah)`;
 
   if (isNetProfitNeg) {
+    const showRetained = data.rupstShowRetainedProfit ?? ((data.rupstRetainedProfit !== undefined) && (data.rupstRetainedProfit !== 0));
+    let rugiText = `Menetapkan Perseroan mengalami rugi bersih untuk tahun buku ${fiscalYear} sebesar ${netProfitAmtStr}, dan oleh karenanya memutuskan bahwa tidak terdapat laba bersih yang dapat dibagikan sebagai dividen kepada para pemegang saham untuk Tahun Buku ${fiscalYear}. Seluruh saldo rugi tersebut akan dicatat sebagai akumulasi rugi Perseroan sesuai ketentuan peraturan perundang-undangan yang berlaku.`;
+    if (showRetained) {
+      const previousRetained = data.rupstRetainedProfit || 0;
+      const retainedLabel = previousRetained < 0 ? "rugi" : "laba";
+      const totalAkumulasi = (data.rupstNetProfit || 0) + previousRetained;
+      const totalLabel = totalAkumulasi < 0 ? "rugi" : "laba";
+      const totalAmtStr = `Rp${formatNumber(Math.abs(totalAkumulasi))},- (${terbilang(Math.abs(totalAkumulasi))} rupiah)`;
+      rugiText = `Menetapkan Perseroan mengalami rugi bersih untuk tahun buku ${fiscalYear} sebesar ${netProfitAmtStr}, dengan saldo ${retainedLabel} ditahan tahun-tahun sebelumnya sebesar ${prevRetProfitAmtStr}, dan oleh karenanya memutuskan bahwa tidak terdapat laba bersih yang dapat dibagikan sebagai dividen kepada para pemegang saham untuk Tahun Buku ${fiscalYear}. Rugi bersih tahun berjalan sebesar ${netProfitAmtStr} ditambah saldo ${retainedLabel} ditahan tahun sebelumnya sebesar ${prevRetProfitAmtStr} menjadi sebesar ${totalAmtStr} dicatat sebagai akumulasi ${totalLabel} Perseroan sesuai ketentuan peraturan perundang-undangan yang berlaku.`;
+    }
     blocks.push({
       type: "numbered",
       num: `${currentDecisionIdx}.`,
       ref: "sirkuler-numbered-decision",
       indentLeft: INDENT.NUMBERED_MAIN,
       indentHanging: INDENT.NUMBERED_MAIN_HANGING,
-      runs: [{ text: `Menetapkan Perseroan mengalami rugi bersih untuk tahun buku ${fiscalYear} sebesar ${netProfitAmtStr}, dan oleh karenanya memutuskan bahwa tidak terdapat laba bersih yang dapat dibagikan sebagai dividen kepada para pemegang saham untuk Tahun Buku ${fiscalYear}. Seluruh saldo rugi tersebut akan dicatat sebagai akumulasi rugi Perseroan sesuai ketentuan peraturan perundang-undangan yang berlaku.` }]
+      runs: [{ text: rugiText }]
     });
   } else {
     const showRetained = data.rupstShowRetainedProfit ?? ((data.rupstRetainedProfit !== undefined) && (data.rupstRetainedProfit !== 0));
