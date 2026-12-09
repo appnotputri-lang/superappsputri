@@ -219,7 +219,28 @@ export function parseDpbDetail(html: string): DpbDetail {
   return { ruangLingkup, pbUmku };
 }
 
+// Data Ruang Lingkup hasil bulk-save DPB (1.559 kode, 2026-12-09), dibundel
+// lokal di public/data/kbli-2025/dpb-ruang-lingkup.json. Bentuk tiap entri
+// sama dengan DpbDetail ({ ruangLingkup: [{ nama, ketentuan }], pbUmku }).
+let dpbLocalPromise: Promise<Record<string, DpbDetail> | null> | null = null;
+function loadDpbLocal(): Promise<Record<string, DpbDetail> | null> {
+  if (!dpbLocalPromise) {
+    dpbLocalPromise = fetchJson<Record<string, DpbDetail>>('dpb-ruang-lingkup.json').catch(() => null);
+  }
+  return dpbLocalPromise;
+}
+
 async function fetchDpbDetail(code: string): Promise<DpbDetail> {
+  // 0) Data lokal hasil bulk-save DPB (1.559 kode, 2026-12-09) — dibundel di
+  // public/data/kbli-2025/dpb-ruang-lingkup.json supaya tidak tergantung
+  // proxy/server DPB yang sering 403. Dimuat sekali lalu di-cache.
+  try {
+    const local = await loadDpbLocal();
+    const d = local?.[code];
+    if (d && Array.isArray(d.ruangLingkup)) return d;
+  } catch {
+    // Lanjut ke proxy di bawah.
+  }
   // 1) Proxy server app (Pages Function /api/kbli/dpb-detail): ambil HTML
   // halaman DPB dari server, jadi tidak kena CORS browser dan tidak butuh
   // API DPB (dpb/v1 sudah dihapus). Halaman yang diambil persis
