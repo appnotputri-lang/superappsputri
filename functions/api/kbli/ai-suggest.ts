@@ -4,10 +4,15 @@ import { createJsonResponse, createErrorResponse, handleOptions } from '../../..
 // Binding: Workers AI dengan nama variabel `AI` (dashboard Cloudflare
 // Pages: Settings → Functions → Bindings → tambah Workers AI, nama
 // variabel AI, lalu redeploy). Tanpa binding, function ini 503.
-// Model: Llama 3.1 8B (varian FP8). Model non-FP8
-// `@cf/meta/llama-3.1-8b-instruct` SUDAH DEPRECATED Cloudflare sejak
-// 2026-05-30 (error 5028) — jangan dipakai lagi. Model bisa diganti tanpa
-// ubah kode lewat env `CF_AI_MODEL` di dashboard Pages.
+// Model: Qwen3 30B-A3B (FP8). Dipilih karena MoE dengan hanya 3B
+// parameter aktif per token — biaya neuron dekat model 3B, tapi kualitas
+// mengikuti model jauh lebih besar, dan Qwen3 kuat di multilingual +
+// instruction-following + output terstruktur.
+// Riwayat model yang sudah mati (jangan dipakai lagi):
+// - `@cf/meta/llama-3.1-8b-instruct` — deprecated 2026-05-30 (error 5028)
+// - `@cf/meta/llama-3.1-8b-instruct-fp8` — deprecated 2026-11-20 (error 5028)
+// Model bisa diganti tanpa ubah kode lewat env `CF_AI_MODEL` di dashboard
+// Pages (cek katalog terbaru: developers.cloudflare.com/workers-ai/models/).
 // Tier gratis: 10.000 neuron/hari (kira-kira 200-an pertanyaan kecil
 // per hari, tergantung panjang prompt).
 // Arsitektur: client TIDAK pernah memegang key. Client hanya mengirim
@@ -15,7 +20,7 @@ import { createJsonResponse, createErrorResponse, handleOptions } from '../../..
 // kbli_2025.json di browser). Function ini yang memanggil model, lalu
 // memvalidasi jawaban ke daftar kandidat supaya AI tidak bisa mengarang
 // kode di luar KBLI 2025.
-const DEFAULT_MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8';
+const DEFAULT_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8';
 const MAX_CANDIDATES = 40;
 const MAX_SARAN = 5;
 
