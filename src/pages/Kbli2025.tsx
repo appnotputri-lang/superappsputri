@@ -151,7 +151,11 @@ export function parseDpbDetail(html: string): DpbDetail {
     const accordions = Array.from(rlSection.querySelectorAll('.dpb-oss-accordion-item'));
     if (accordions.length > 0) {
       accordions.forEach((acc) => {
-        const nama = acc.querySelector('.dpb-oss-accordion-head span')?.textContent?.trim() || '';
+        // Nama scope: ambil span head pertama yang mengandung huruf/angka —
+        // sebagian head juga berisi span chevron ("⌄") yang harus dilewati.
+        const headSpans = Array.from(acc.querySelectorAll('.dpb-oss-accordion-head span'));
+        const nama =
+          headSpans.map((el) => el.textContent?.trim() || '').find((t) => /[\p{L}\p{N}]/u.test(t)) || '';
         if (!nama) return;
         const ketentuan: DpbKetentuan[] = [];
         acc.querySelectorAll('.dpb-oss-tab-panel').forEach((panel) => {
@@ -168,8 +172,14 @@ export function parseDpbDetail(html: string): DpbDetail {
             if (label && value) info.set(label, value);
           });
           if (skala || info.size > 0) {
+            // Nilai info "Skala" di HTML asli DPB berbentuk "Usaha Mikro" —
+            // normalisasi ke nama bare ("Mikro") supaya cocok dengan
+            // DPB_SKALA_ORDER yang dipakai tab di komponen.
+            const skalaBersih = (info.get('Skala') || skala || 'Semua')
+              .replace(/^usaha\s+/i, '')
+              .trim();
             ketentuan.push({
-              skala: info.get('Skala') || skala || 'Semua',
+              skala: skalaBersih || 'Semua',
               luasLahan: info.get('Luas Lahan') || '',
               tingkatRisiko: info.get('Tingkat Risiko') || '',
               perizinan: info.get('Perizinan Berusaha') || '',
@@ -192,9 +202,11 @@ export function parseDpbDetail(html: string): DpbDetail {
   const pbUmku: string[] = [];
   const pbSection = findSection('pb umku');
   if (pbSection) {
+    // Judul harus mengandung huruf/angka — head juga berisi span chevron
+    // ("⌄") yang bukan judul dan harus dilewati.
     pbSection.querySelectorAll('.dpb-oss-accordion-head span').forEach((el) => {
       const t = el.textContent?.trim();
-      if (t) pbUmku.push(t);
+      if (t && /[\p{L}\p{N}]/u.test(t)) pbUmku.push(t);
     });
     if (pbUmku.length === 0) {
       pbSection.querySelectorAll('.dpb-oss-scope-card').forEach((card) => {
