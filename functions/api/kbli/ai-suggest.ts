@@ -4,23 +4,34 @@ import { createJsonResponse, createErrorResponse, handleOptions } from '../../..
 // Binding: Workers AI dengan nama variabel `AI` (dashboard Cloudflare
 // Pages: Settings → Functions → Bindings → tambah Workers AI, nama
 // variabel AI, lalu redeploy). Tanpa binding, function ini 503.
-// Model: Qwen3 30B-A3B (FP8). Dipilih karena MoE dengan hanya 3B
-// parameter aktif per token — biaya neuron dekat model 3B, tapi kualitas
-// mengikuti model jauh lebih besar, dan Qwen3 kuat di multilingual +
-// instruction-following + output terstruktur.
-// Riwayat model yang sudah mati (jangan dipakai lagi):
-// - `@cf/meta/llama-3.1-8b-instruct` — deprecated 2026-05-30 (error 5028)
-// - `@cf/meta/llama-3.1-8b-instruct-fp8` — deprecated 2026-11-20 (error 5028)
-// Model bisa diganti tanpa ubah kode lewat env `CF_AI_MODEL` di dashboard
-// Pages (cek katalog terbaru: developers.cloudflare.com/workers-ai/models/).
-// Tier gratis: 10.000 neuron/hari (kira-kira 200-an pertanyaan kecil
-// per hari, tergantung panjang prompt).
-// Arsitektur: client TIDAK pernah memegang key. Client hanya mengirim
-// deskripsi usaha + daftar kandidat (maks 40 kode, sudah disaring dari
-// kbli_2025.json di browser). Function ini yang memanggil model, lalu
-// memvalidasi jawaban ke daftar kandidat supaya AI tidak bisa mengarang
-// kode di luar KBLI 2025.
-const DEFAULT_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8';
+//
+// PELAJARAN PENTING (Des 2026): Cloudflare mempensiunkan model secara
+// MASSAL — 24 model sekaligus pada 20 Nov 2026 (diumumkan 5 Nov 2026 di
+// changelog "Planned model deprecations on Workers AI"). Request ke model
+// pensiun gagal dengan HTTP 410 + error code 5028 ("... was deprecated
+// on ..."). Katalog model di website Cloudflare TETAP mencantumkan model
+// yang sudah pensiun tanpa penanda jelas — jadi memilih model hanya dari
+// katalog SUDAH MENYESATKAN DUA KALI:
+// - `@cf/meta/llama-3.1-8b-instruct` — pensiun 2026-05-30
+// - `@cf/meta/llama-3.1-8b-instruct-fp8` — pensiun 2026-11-20
+// - `@cf/qwen/qwen3-30b-a3b-fp8` — pensiun 2026-11-20
+// - `@cf/meta/llama-3.2-1b/3b-instruct`, `@cf/qwen/qwq-32b`,
+//   `@cf/deepseek-ai/deepseek-v4-*`, `@cf/moonshotai/kimi-k2.*`,
+//   `@cf/zai-org/glm-5.2`, `glm-5.3-flash` — pensiun 2026-11-20
+// Karena itu function ini memakai RANTAI FALLBACK: bila satu model
+// mengembalikan 5028/410 (pensiun) atau error lain, otomatis coba model
+// berikutnya. Hanya error kuota (429) yang langsung dikembalikan, karena
+// kuota neuron habis berlaku untuk semua model. Model bisa dipaksa dari
+// env `CF_AI_MODEL` (dicoba pertama, lalu rantai).
+// Rantai di bawah hanya berisi model yang direkomendasikan Cloudflare
+// sebagai pengganti resmi (changelog 5 Nov 2026) atau yang masih ada di
+// katalog dan TIDAK ada di daftar pensiun.
+const MODEL_CHAIN = [
+  '@cf/qwen/qwen3.8-27b', // pengganti resmi Cloudflare (kategori "smaller")
+  '@cf/google/gemma-4-26b-a4b-it', // pengganti resmi Cloudflare (kategori "smaller")
+  '@cf/meta/llama-4-scout-17b-16e-instruct', // masih aktif, bukan di daftar pensiun
+  '@cf/deepseek-ai/deepseek-v4.1-flash-1017', // pengganti resmi Cloudflare (kategori "frontier")
+];
 const MAX_CANDIDATES = 40;
 const MAX_SARAN = 5;
 
@@ -107,6 +118,14 @@ function parseSaranResponse(text: string, candidates: AiCandidate[]) {
   return out;
 }
 
+function isQuotaError(error: any): boolean {
+  return /429|exceed|quota|limit/i.test(String(error?.message || ''));
+}
+
+function isDeprecatedError(error: any): boolean {
+  return /5028|deprecated|410/i.test(String(error?.message || ''));
+}
+
 export const onRequestPost = async (context: any) => {
   const { request, env } = context;
   if (!env?.AI || typeof env.AI.run !== 'function') {
@@ -141,43 +160,57 @@ export const onRequestPost = async (context: any) => {
     uraian: String(c.uraian || '').slice(0, 200),
   }));
 
-  try {
-    const model = String(env?.CF_AI_MODEL || DEFAULT_MODEL);
-    const baseInputs = {
-      messages: buildMessages(deskripsi, cleanCandidates),
-      temperature: 0.2,
-      max_tokens: 1024,
-    };
-    let result: any;
+  // Rantai model: env CF_AI_MODEL (bila diisi) dicoba pertama, lalu rantai.
+  const models = Array.from(
+    new Set([String(env?.CF_AI_MODEL || '').trim(), ...MODEL_CHAIN].filter(Boolean)),
+  );
+  const messages = buildMessages(deskripsi, cleanCandidates);
+  let lastError: any = null;
+
+  for (const model of models) {
     try {
-      result = await env.AI.run(model, { ...baseInputs, response_format: SARAN_SCHEMA });
-    } catch (schemaErr: any) {
-      // Model tidak dukung response_format json_schema — coba lagi tanpa
-      // itu (prompt sudah memerintahkan JSON saja; parseSaranResponse
-      // punya cadangan ekstraksi blok JSON).
-      if (!/response_format|json_schema/i.test(String(schemaErr?.message || ''))) throw schemaErr;
-      result = await env.AI.run(model, baseInputs);
+      let result: any;
+      try {
+        result = await env.AI.run(model, {
+          messages,
+          response_format: SARAN_SCHEMA,
+          temperature: 0.2,
+          max_tokens: 1024,
+        });
+      } catch (schemaErr: any) {
+        // Model tidak dukung response_format json_schema — coba lagi tanpa
+        // itu (prompt sudah memerintahkan JSON saja; parseSaranResponse
+        // punya cadangan ekstraksi blok JSON).
+        if (!/response_format|json_schema/i.test(String(schemaErr?.message || ''))) throw schemaErr;
+        result = await env.AI.run(model, { messages, temperature: 0.2, max_tokens: 1024 });
+      }
+      const text = String(result?.response || '');
+      if (!text) throw new Error('Model tidak mengembalikan jawaban.');
+      const saran = parseSaranResponse(text, cleanCandidates);
+      if (saran === null) throw new Error('Jawaban model bukan JSON yang valid.');
+      console.log(`[CF KBLI AI] OK via ${model}`);
+      return createJsonResponse({ success: true, saran, source: 'workers-ai', model });
+    } catch (error: any) {
+      lastError = error;
+      if (isQuotaError(error)) {
+        return createErrorResponse(
+          'Kuota gratis Workers AI (10.000 neuron/hari) habis. Coba lagi besok.',
+          429,
+        );
+      }
+      console.warn(`[CF KBLI AI] Model ${model} gagal:`, String(error?.message || '').slice(0, 200));
+      // Model pensiun / error lain: lanjut ke model berikutnya di rantai.
+      continue;
     }
-    const text = String(result?.response || '');
-    if (!text) {
-      return createErrorResponse('Workers AI tidak mengembalikan jawaban.', 502);
-    }
-    const saran = parseSaranResponse(text, cleanCandidates);
-    if (saran === null) {
-      return createErrorResponse('Jawaban Workers AI bukan JSON yang valid.', 502);
-    }
-    return createJsonResponse({ success: true, saran, source: 'workers-ai' });
-  } catch (error: any) {
-    const msg = String(error?.message || '');
-    console.error('[CF KBLI AI] Error:', msg.slice(0, 300));
-    if (/429|exceed|quota|limit/i.test(msg)) {
-      return createErrorResponse(
-        'Kuota gratis Workers AI (10.000 neuron/hari) habis. Coba lagi besok.',
-        429,
-      );
-    }
-    return createErrorResponse(msg || 'Gagal memanggil Workers AI', 502);
   }
+
+  console.error('[CF KBLI AI] Semua model gagal:', String(lastError?.message || '').slice(0, 300));
+  return createErrorResponse(
+    isDeprecatedError(lastError)
+      ? 'Semua model AI di rantai sudah pensiun. Perbarui MODEL_CHAIN di functions/api/kbli/ai-suggest.ts ke model terbaru dari katalog Cloudflare.'
+      : lastError?.message || 'Gagal memanggil Workers AI',
+    502,
+  );
 };
 
 export const onRequestOptions = async () => {
