@@ -6,6 +6,7 @@ import {
   FileText, 
   ArrowRightLeft, 
   Lightbulb, 
+  Database,
   Mail, 
   BookOpen, 
   Lock, 
@@ -251,6 +252,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { label: 'Surat BO', id: 'surat_bo', icon: UserCheck, requiresAuth: false },
         { label: 'Mapping KBLI 2020-2025', id: 'kbli_mapping', icon: ArrowRightLeft, requiresAuth: true },
         { label: 'Saran KBLI', id: 'saran_kbli', icon: Lightbulb, requiresAuth: true },
+        { label: 'KBLI 2025', id: 'kbli_2025', icon: Database, requiresAuth: true },
         { label: 'Surat Perbaikan Data', id: 'perbaikan', icon: Mail, requiresAuth: true },
         { label: 'Panduan Penggunaan', id: 'panduan', icon: BookOpen, requiresAuth: true },
       ]

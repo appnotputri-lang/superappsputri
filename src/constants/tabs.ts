@@ -147,6 +147,13 @@ export const TAB_ACCENTS: Record<SidebarTabId, {
     hoverBg: 'hover:bg-emerald-50/40 hover:text-emerald-950',
     indicatorBg: 'bg-emerald-600'
   },
+  kbli_2025: {
+    iconColor: 'text-teal-600',
+    textColor: 'text-teal-900',
+    bgColor: 'bg-teal-50/70',
+    hoverBg: 'hover:bg-teal-50/40 hover:text-teal-950',
+    indicatorBg: 'bg-teal-600'
+  },
   draft_akta_rups: {
     iconColor: 'text-slate-600',
     textColor: 'text-slate-905',
@@ -327,6 +334,7 @@ export const TAB_TO_PATH: Record<string, string> = {
   'kbli_mapping': '/kbli-mapping',
   'saran_kbli': '/saran-kbli',
   'import_kbli': '/import-kbli',
+  'kbli_2025': '/kbli-2025',
   'laporan': '/laporan',
   'whatsapp_settings': '/whatsapp-gateway',
   'settings': '/settings',

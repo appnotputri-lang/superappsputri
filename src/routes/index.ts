@@ -104,7 +104,7 @@ export const renderAppRoute = (currentTab: string, props: any) => {
     return renderDocumentRoute(currentTab, props);
   }
 
-  if (currentTab === 'kbli_mapping' || currentTab === 'saran_kbli' || currentTab === 'import_kbli') {
+  if (currentTab === 'kbli_mapping' || currentTab === 'saran_kbli' || currentTab === 'import_kbli' || currentTab === 'kbli_2025') {
     return renderKbliRoute(currentTab);
   }
 
