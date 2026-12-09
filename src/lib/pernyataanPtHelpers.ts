@@ -68,6 +68,23 @@ export function getDirektur(data: PendirianPtSuratData): Shareholder | null {
   return list.find((p) => !!p.managementPosition) || list[0];
 }
 
+/** Total seluruh saham yang telah ditempatkan. */
+export function totalShares(data: PendirianPtSuratData): number {
+  return getShareholders(data).reduce((s, p) => s + (p.sharesOwned || 0), 0);
+}
+
+export function sharePercent(p: Shareholder, total: number): number {
+  if (!total || total <= 0) return 0;
+  return ((p.sharesOwned || 0) / total) * 100;
+}
+
+/** Pemilik manfaat otomatis (Perpres 13/2018): pemegang saham dengan saham
+ *  lebih dari 25% dari total saham yang telah ditempatkan. */
+export function getBeneficialOwners(data: PendirianPtSuratData): Shareholder[] {
+  const total = totalShares(data);
+  return getShareholders(data).filter((p) => sharePercent(p, total) > 25);
+}
+
 export function formatBirthPlaceDate(p: Shareholder): string {
   const tempat = (p.birthCity || "").trim();
   const tgl = p.birthDate ? formatDateRupst(p.birthDate) : "";

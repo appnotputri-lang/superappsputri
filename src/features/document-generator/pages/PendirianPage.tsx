@@ -267,6 +267,20 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
         }
       ];
     }
+    const boOptions: DownloadOption[] = [];
+    {
+      const shs = ((item.rawData as any)?.shareholders || []) as any[];
+      const total = shs.reduce((s, p) => s + (p.sharesOwned || 0), 0);
+      shs
+        .filter((p) => total > 0 && ((p.sharesOwned || 0) / total) * 100 > 25)
+        .forEach((p) => {
+          boOptions.push({
+            label: `Surat Pernyataan Pemilik Manfaat - ${p.name}`,
+            subLabel: 'Format Dokumen Word (.docx)',
+            format: `pernyataan_pemilik_manfaat:${p.id}`,
+          });
+        });
+    }
     return [
       {
         label: 'Akta Pendirian PT',
@@ -282,7 +296,8 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
         label: 'Surat Pernyataan Alamat Perseroan',
         subLabel: 'Format Dokumen Word (.docx)',
         format: 'pernyataan_alamat'
-      }
+      },
+      ...boOptions
     ];
   };
 
@@ -298,6 +313,12 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
       } else if (format === 'pernyataan_alamat') {
         const { generatePernyataanAlamatDocx } = await import('../../../lib/generatePernyataanAlamatDocx');
         await generatePernyataanAlamatDocx(dataToExport as any);
+      } else if (format.startsWith('pernyataan_pemilik_manfaat:')) {
+        const boId = format.split(':')[1];
+        const bo = ((dataToExport as any).shareholders || []).find((p: any) => p.id === boId);
+        if (!bo) throw new Error('Pemilik manfaat tidak ditemukan pada data ini.');
+        const { generatePernyataanPemilikManfaatDocx } = await import('../../../lib/generatePernyataanPemilikManfaatDocx');
+        await generatePernyataanPemilikManfaatDocx(dataToExport as any, bo);
       } else if (format === 'pendirian_cv' || item.documentTypeLabel.includes('CV')) {
         const { generatePendirianCVDocx } = await import('../../../lib/generatePendirianCVDocx');
         await generatePendirianCVDocx(dataToExport);

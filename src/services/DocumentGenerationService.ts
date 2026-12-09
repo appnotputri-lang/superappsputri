@@ -169,6 +169,7 @@ export class DocumentGenerationService {
       label: string;
       title?: string;
       transferData?: any;
+      boData?: any;
     }
 
     const mergedData = { ...INITIAL_STATE, ...dataToUse } as any;
@@ -180,6 +181,21 @@ export class DocumentGenerationService {
         { kind: 'pernyataan', category: 'surat_pernyataan', label: 'Surat Pernyataan Setor Saham', title: 'Surat Pernyataan Setor Saham' },
         { kind: 'pernyataan', category: 'surat_pernyataan', label: 'Surat Pernyataan Alamat Perseroan', title: 'Surat Pernyataan Alamat Perseroan' },
       ];
+      // Surat Pernyataan Pemilik Manfaat: 1 surat per pemegang saham dengan
+      // saham lebih dari 25% dari total saham yang telah ditempatkan.
+      const totalSaham = (mergedData.shareholders || []).reduce((s: number, p: any) => s + (p.sharesOwned || 0), 0);
+      const bos = (mergedData.shareholders || []).filter(
+        (p: any) => totalSaham > 0 && ((p.sharesOwned || 0) / totalSaham) * 100 > 25
+      );
+      bos.forEach((p: any) => {
+        kinds.push({
+          kind: 'pernyataan',
+          category: 'surat_pernyataan',
+          label: `Surat Pernyataan Pemilik Manfaat - ${p.name}`,
+          title: `Surat Pernyataan Pemilik Manfaat - ${p.name}`,
+          boData: p,
+        });
+      });
     } else if (jobType === 'pendirian_cv') {
       kinds = [{ kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Pendirian', title: 'Akta Pendirian CV' }];
     } else if (jobType === 'perubahan_cv') {
@@ -274,6 +290,9 @@ export class DocumentGenerationService {
           } else if (item.title === 'Surat Pernyataan Alamat Perseroan') {
             const { generatePernyataanAlamatDocx } = await import('../lib/generatePernyataanAlamatDocx');
             genResult = await generatePernyataanAlamatDocx(dataToUse, true) as any;
+          } else if (item.title?.startsWith('Surat Pernyataan Pemilik Manfaat')) {
+            const { generatePernyataanPemilikManfaatDocx } = await import('../lib/generatePernyataanPemilikManfaatDocx');
+            genResult = await generatePernyataanPemilikManfaatDocx(dataToUse, item.boData, true) as any;
           }
         } else if (jobType === 'rups_t' || jobType === 'sirkuler') {
           if (item.kind === 'notulen') {
