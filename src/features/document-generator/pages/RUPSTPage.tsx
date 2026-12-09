@@ -1336,6 +1336,22 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                         />
                       </div>
                     </div>
+                    {data.rupstIsAudited && (
+                      <div>
+                        <label className="block text-xs text-slate-500 mb-1">Opini KAP</label>
+                        <select
+                          value={data.rupstKapOpinion || ''}
+                          onChange={e => updateData({ rupstKapOpinion: e.target.value })}
+                          className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs bg-white font-medium focus:border-blue-600"
+                        >
+                          <option value="">-- Pilih Opini KAP --</option>
+                          <option value="Wajar Tanpa Pengecualian">Wajar Tanpa Pengecualian (WTP)</option>
+                          <option value="Wajar Dengan Pengecualian">Wajar Dengan Pengecualian (WDP)</option>
+                          <option value="Tidak Wajar">Tidak Wajar (TW)</option>
+                          <option value="Tidak Memberikan Pendapat">Tidak Memberikan Pendapat (TMP)</option>
+                        </select>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

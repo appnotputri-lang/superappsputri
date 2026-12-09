@@ -161,6 +161,7 @@ export const INITIAL_STATE: CompanyData = {
   rupstKapExpiryDate: '',
   rupstAuditReportNumber: '',
   rupstAuditReportDate: '',
+  rupstKapOpinion: '',
   rupstNotulenNumber: '',
   rupstDividends: [],
   rupstDividendPaymentDate: '05 Juni 2026 dan 10 Juni 2026',

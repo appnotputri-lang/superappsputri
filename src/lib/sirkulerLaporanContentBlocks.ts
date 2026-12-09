@@ -857,6 +857,9 @@ export function generateSirkulerLaporanBlocks(data: CompanyData): Block[] {
     const kapExpiryDate = data.rupstKapExpiryDate ? formatDateRupst(data.rupstKapExpiryDate) : "[TANGGAL BERAKHIR IZIN]";
     const auditReportNum = data.rupstAuditReportNumber || "[NOMOR LAPORAN AUDIT]";
     const auditReportDate = data.rupstAuditReportDate ? formatDateRupst(data.rupstAuditReportDate) : "[TANGGAL LAPORAN AUDIT]";
+    const kapOpinionText = data.rupstKapOpinion
+      ? `, dengan opini ${data.rupstKapOpinion}`
+      : "";
 
     blocks.push({
       type: "numbered",
@@ -864,7 +867,7 @@ export function generateSirkulerLaporanBlocks(data: CompanyData): Block[] {
       ref: "sirkuler-numbered-decision",
       indentLeft: INDENT.NUMBERED_MAIN,
       indentHanging: INDENT.NUMBERED_MAIN_HANGING,
-      runs: [{ text: `Menyetujui Laporan Tahunan Perseroan untuk Tahun Buku ${fiscalYear} dan Mengesahkan Laporan Keuangan Perseroan untuk Tahun Buku yang berakhir pada tanggal 31 Desember ${fiscalYear} yang telah diajukan oleh Direksi dan diaudit oleh Kantor Akuntan Publik ${kapName}, yang telah memperoleh izin usaha dari Menteri Keuangan Republik Indonesia dengan Nomor Izin ${kapLicense} yang berlaku sampai dengan tanggal ${kapExpiryDate}, sebagaimana dimuat dalam laporannya Nomor ${auditReportNum} tanggal ${auditReportDate}. yang terdiri dari:` }]
+      runs: [{ text: `Menyetujui Laporan Tahunan Perseroan untuk Tahun Buku ${fiscalYear} dan Mengesahkan Laporan Keuangan Perseroan untuk Tahun Buku yang berakhir pada tanggal 31 Desember ${fiscalYear} yang telah diajukan oleh Direksi dan diaudit oleh Kantor Akuntan Publik ${kapName}, yang telah memperoleh izin usaha dari Menteri Keuangan Republik Indonesia dengan Nomor Izin ${kapLicense} yang berlaku sampai dengan tanggal ${kapExpiryDate}, sebagaimana dimuat dalam laporannya Nomor ${auditReportNum} tanggal ${auditReportDate}${kapOpinionText}. yang terdiri dari:` }]
     });
 
     const consistOf = [

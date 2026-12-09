@@ -1568,6 +1568,9 @@ export const generateRupstAktaBlocks = (data: CompanyData): Block[] => {
   const auditReportDate = data.rupstAuditReportDate
     ? formatAktaDate(data.rupstAuditReportDate)
     : "[TANGGAL LAPORAN AUDIT]";
+  const kapOpinionText = data.rupstKapOpinion
+    ? `, dengan opini ${data.rupstKapOpinion}`
+    : "";
 
   if (data.rupstIsAudited) {
     blocks.push({
@@ -1575,7 +1578,7 @@ export const generateRupstAktaBlocks = (data: CompanyData): Block[] => {
       number: decisionIndex,
       runs: [
         {
-          text: `Menyetujui Laporan Tahunan Perseroan untuk Tahun Buku ${data.rupstFiscalYear || "2025"} dan Mengesahkan Laporan Keuangan Perseroan untuk Tahun Buku yang berakhir pada tanggal 31 Desember ${data.rupstFiscalYear || "2025"} yang telah diajukan oleh Direksi dan diaudit oleh Kantor Akuntan Publik ${kapName}, yang telah memperoleh izin usaha dari Menteri Keuangan Republik Indonesia dengan Nomor Izin ${kapLicense} yang berlaku sampai dengan tanggal ${kapExpiryDate}, sebagaimana dimuat dalam laporannya Nomor ${auditReportNum} tanggal ${auditReportDate}. yang terdiri dari:`,
+          text: `Menyetujui Laporan Tahunan Perseroan untuk Tahun Buku ${data.rupstFiscalYear || "2025"} dan Mengesahkan Laporan Keuangan Perseroan untuk Tahun Buku yang berakhir pada tanggal 31 Desember ${data.rupstFiscalYear || "2025"} yang telah diajukan oleh Direksi dan diaudit oleh Kantor Akuntan Publik ${kapName}, yang telah memperoleh izin usaha dari Menteri Keuangan Republik Indonesia dengan Nomor Izin ${kapLicense} yang berlaku sampai dengan tanggal ${kapExpiryDate}, sebagaimana dimuat dalam laporannya Nomor ${auditReportNum} tanggal ${auditReportDate}${kapOpinionText}. yang terdiri dari:`,
         },
       ],
     });
