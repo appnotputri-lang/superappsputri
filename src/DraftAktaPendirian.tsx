@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { KbliItem, Shareholder, Address } from '../types';
 import { KBLI_DATA } from '../utils/kbliData';
+import { loadKbli2025PickerItems } from './lib/kbli2025Picker';
 import { Eye, Printer, Users, Building2, Banknote, ChevronDown, ChevronRight, Search, Trash2, Plus, User, MapPin, Briefcase, IdCard, ShieldCheck, ArrowRight, Save, Edit, FileText, RefreshCw, Loader2 } from 'lucide-react';
 import { Modal } from '../components/Modal';
 import ShareholderEditor from './components/editors/ShareholderEditor';
@@ -274,12 +275,24 @@ export default function DraftAktaPendirian({
   };
 
   const [kbliSearchQuery, setKbliSearchQuery] = useState('');
+  // Picker KBLI pakai data KBLI 2025 baru (1.559 kode); selama fetch berjalan,
+  // pencarian memakai data lama supaya tetap bisa dipakai.
+  const [kbliPickerItems, setKbliPickerItems] = useState<KbliItem[]>(KBLI_DATA);
+  useEffect(() => {
+    let alive = true;
+    loadKbli2025PickerItems().then((items) => {
+      if (alive) setKbliPickerItems(items);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const kbliSearchTerm = kbliSearchQuery.trim().toLowerCase();
   const filteredKbliData = useMemo(() => {
     if (!kbliSearchTerm) return [];
 
     const terms = kbliSearchTerm.split(/\s+/).filter(Boolean);
-    return KBLI_DATA.filter(item => {
+    return kbliPickerItems.filter(item => {
       const code = (item.code || '').toLowerCase();
       const fields = [item.name, item.description, item.categoryName]
         .map(value => (value || '').toLowerCase());
@@ -287,7 +300,7 @@ export default function DraftAktaPendirian({
       if (/^\d+$/.test(kbliSearchTerm)) return code.startsWith(kbliSearchTerm);
       return terms.every(term => code.includes(term) || fields.some(field => field.includes(term)));
     }).slice(0, 12);
-  }, [kbliSearchTerm]);
+  }, [kbliSearchTerm, kbliPickerItems]);
 
   const updateData = (field: keyof PendirianData, value: any) => {
     setData(prev => ({ ...prev, [field]: value }));

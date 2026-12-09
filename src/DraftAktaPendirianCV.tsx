@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { CVProfile, Pesero, KbliItem, Address } from '../types';
 import { KBLI_DATA } from '../utils/kbliData';
+import { loadKbli2025PickerItems } from './lib/kbli2025Picker';
 import { 
   Users, Building2, Banknote, ChevronDown, ChevronRight, Search, 
   Trash2, Plus, User, MapPin, Briefcase, IdCard, ShieldCheck, Save, Edit, 
@@ -216,13 +217,25 @@ export default function DraftAktaPendirianCV({
   const totalModalPesero = useMemo(() => (data.peseros || []).reduce((acc, p) => acc + (p.modalContribution || 0), 0), [data.peseros]);
 
   // KBLI Search
+  // Picker KBLI pakai data KBLI 2025 baru (1.559 kode); selama fetch berjalan,
+  // pencarian memakai data lama supaya tetap bisa dipakai.
+  const [kbliPickerItems, setKbliPickerItems] = useState<KbliItem[]>(KBLI_DATA);
+  useEffect(() => {
+    let alive = true;
+    loadKbli2025PickerItems().then((items) => {
+      if (alive) setKbliPickerItems(items);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const filteredKbliData = useMemo(() => {
     if (!kbliSearchQuery.trim()) return [];
     const q = kbliSearchQuery.toLowerCase();
-    return KBLI_DATA.filter(k => 
+    return kbliPickerItems.filter(k =>
       k.code.includes(q) || k.name.toLowerCase().includes(q) || (k.description && k.description.toLowerCase().includes(q))
     ).slice(0, 15);
-  }, [kbliSearchQuery]);
+  }, [kbliSearchQuery, kbliPickerItems]);
 
   const handleAddKbli = (item: KbliItem) => {
     if (data.kbliItems.some(k => k.code === item.code)) {

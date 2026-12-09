@@ -25,6 +25,7 @@ import { CompanyData, Shareholder, ResolutionFlags, KbliItem, ManagementItem, Do
 import { DraftAktaAppRef } from '../DraftAktaApp';
 import kbli2025Data from '../../kbli_2025.json';
 import { KBLI_DATA } from '../../utils/kbliData';
+import { loadKbli2025PickerItems } from '../lib/kbli2025Picker';
 import { db } from '../lib/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { RefreshCw, CheckCircle2 } from 'lucide-react';
@@ -142,6 +143,18 @@ export const AppShell: React.FC = () => {
   const [kbliModalSearchResults, setKbliModalSearchResults] = useState<KbliItem[]>([]);
   const [kbliCurrentPage, setKbliCurrentPage] = useState(1);
   const [kbliCheckedKblis, setKbliCheckedKblis] = useState<Record<string, boolean>>({});
+  // Picker KBLI akta (modal RUPS LB) pakai data KBLI 2025 baru (1.559 kode);
+  // selama fetch berjalan, pencarian memakai data lama supaya tetap bisa dipakai.
+  const [kbliPickerItems, setKbliPickerItems] = useState<KbliItem[]>(KBLI_DATA);
+  useEffect(() => {
+    let alive = true;
+    loadKbli2025PickerItems().then((items) => {
+      if (alive) setKbliPickerItems(items);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const [presetLoadedForProject, setPresetLoadedForProject] = useState<string | null>(null);
 
@@ -780,7 +793,7 @@ readCount: ${targetClientId ? 1 : 0}`);
       return;
     }
     const q = term.toLowerCase().trim();
-    const results = KBLI_DATA.filter((k: any) => 
+    const results = kbliPickerItems.filter((k: any) =>
       k.code.toLowerCase().includes(q) || k.name.toLowerCase().includes(q)
     );
     setKbliModalSearchResults(results);
@@ -837,7 +850,7 @@ readCount: ${targetClientId ? 1 : 0}`);
       return;
     }
 
-    const itemsToAdd: KbliItem[] = KBLI_DATA
+    const itemsToAdd: KbliItem[] = kbliPickerItems
       .filter((k: any) => selectedCodes.includes(k.code) || selectedCodes.includes(k.kode))
       .map((k: any) => ({
         id: crypto.randomUUID(),
