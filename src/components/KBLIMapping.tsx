@@ -157,22 +157,116 @@ const getAutoIzin = (tingkatRisiko: string) => {
   return "-";
 };
 
-const getKbli2025Judul = (kode: string): string => {
-  const match = ((kbli2025Data as any).data || []).find(
-    (k: any) => k.kode === kode,
-  );
-  return match ? match.judul || "" : "";
+// ---- Data KBLI 2025 baru (1.559 kode) + blegal + DPB lokal ----
+// Semua dimuat dari /data/kbli-2025/ (sudah ter-bundle di public/),
+// sekali per sesi halaman, dengan cache module-level. Pola yang sama
+// dipakai menu KBLI 2025 (Kbli2025.tsx) dan Saran KBLI
+// (KBLISuggestions.tsx). Bila salah satu file gagal dimuat, fitur
+// terkait jatuh kembali ke data lama / nilai default — menu tetap jalan.
+// Data lama (kbli_2025.json, 1.541 kode) dipertahankan sebagai fallback
+// karena 18 kode baru (mis. 53200 Kurir, 96210 Pangkas Rambut) hanya ada
+// di data baru, dan 0 kode lama yang hilang (rekonsiliasi 2026-12-09).
+interface BlegalRecord {
+  kode: string;
+  judul: string;
+  uraian: string;
+  padanan: string;
+  jenisPerubahan: string;
+  skalaRisiko: Record<string, string[]>;
+  perizinan: string[];
+  jangkaWaktu: string[];
+}
+
+let kbli2025BaruPromise: Promise<KBLIEntry[] | null> | null = null;
+function loadKbli2025Baru(): Promise<KBLIEntry[] | null> {
+  if (!kbli2025BaruPromise) {
+    kbli2025BaruPromise = fetch("/data/kbli-2025/05_kelompok.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((arr) => {
+        if (!Array.isArray(arr)) return null;
+        const out: KBLIEntry[] = arr
+          .map((k: any) => ({
+            kode: String(k.code || ""),
+            judul: String(k.title || ""),
+            uraian: String(k.description || ""),
+          }))
+          .filter((k: KBLIEntry) => /^\d{5}$/.test(k.kode));
+        return out.length > 0 ? out : null;
+      })
+      .catch(() => null);
+  }
+  return kbli2025BaruPromise;
+}
+
+let blegalPromise: Promise<Map<string, BlegalRecord> | null> | null = null;
+function loadBlegal(): Promise<Map<string, BlegalRecord> | null> {
+  if (!blegalPromise) {
+    blegalPromise = fetch("/data/kbli-2025/blegal-kbli.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((arr) => {
+        if (!Array.isArray(arr)) return null;
+        return new Map<string, BlegalRecord>(
+          arr.map((b: any) => [String(b.kode), b as BlegalRecord]),
+        );
+      })
+      .catch(() => null);
+  }
+  return blegalPromise;
+}
+
+// DPB lokal — pengganti endpoint dpb.unpad.ac.id yang sudah mati
+// (wp-json/dpb/v1/kbli2025-detail tidak lagi ada). Data bulk-save
+// 1.559 kode yang sama dipakai Saran KBLI.
+let dpbLocalPromise: Promise<Record<string, any> | null> | null = null;
+function loadDpbLocalData(): Promise<Record<string, any> | null> {
+  if (!dpbLocalPromise) {
+    dpbLocalPromise = fetch("/data/kbli-2025/dpb-ruang-lingkup.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+  }
+  return dpbLocalPromise;
+}
+
+async function loadDpbScopesLocal(kode: string): Promise<DpbScopeData[] | null> {
+  const local = await loadDpbLocalData().catch(() => null);
+  const d = local?.[kode];
+  if (!d || !Array.isArray(d.ruangLingkup)) return null;
+  const out: DpbScopeData[] = [];
+  for (const s of d.ruangLingkup) {
+    const ket = Array.isArray(s.ketentuan) ? s.ketentuan : [];
+    if (ket.length === 0) {
+      out.push({ ruangLingkup: s.nama, skalaUsaha: "Semua", tingkatRisiko: "", izin: "" });
+    } else {
+      for (const k of ket) {
+        out.push({
+          ruangLingkup: s.nama,
+          skalaUsaha: k.skala || "Semua",
+          tingkatRisiko: k.tingkatRisiko || "",
+          izin: k.perizinan || "",
+        });
+      }
+    }
+  }
+  return out.length > 0 ? out : null;
+}
+
+// Daftar KBLI 2025 lama (fallback bila data baru gagal dimuat).
+const kbli2025Lama: KBLIEntry[] = (((kbli2025Data as any).data || []) as KBLIEntry[]);
+
+const findKbli2025 = (kode: string, list?: KBLIEntry[] | null): KBLIEntry | undefined =>
+  (list && list.length > 0 ? list : kbli2025Lama).find((k) => k.kode === kode);
+
+const getKbli2025Judul = (kode: string, list?: KBLIEntry[] | null): string => {
+  return findKbli2025(kode, list)?.judul || "";
 };
 
-const getKbli2025Uraian = (kode: string): string => {
-  const match = ((kbli2025Data as any).data || []).find(
-    (k: any) => k.kode === kode,
-  );
-  return match ? match.uraian || "" : "";
+const getKbli2025Uraian = (kode: string, list?: KBLIEntry[] | null): string => {
+  return findKbli2025(kode, list)?.uraian || "";
 };
 
-const expandKblis = (items: KBLIMappingItem[]): KBLIMappingItem[] => {
+const expandKblis = (items: KBLIMappingItem[], list?: KBLIEntry[] | null): KBLIMappingItem[] => {
   const expanded: KBLIMappingItem[] = [];
+  const base = list && list.length > 0 ? list : kbli2025Lama;
   for (const item of items) {
     if (!item) continue;
     if (Array.isArray(item.kbli_2025)) {
@@ -180,7 +274,7 @@ const expandKblis = (items: KBLIMappingItem[]): KBLIMappingItem[] => {
         expanded.push(...expandKblis([{
           ...item,
           kbli_2025: subK25,
-        }]));
+        }], list));
       });
       continue;
     }
@@ -191,9 +285,7 @@ const expandKblis = (items: KBLIMappingItem[]): KBLIMappingItem[] => {
         .map((k) => k.trim())
         .filter(Boolean);
       parts.forEach((part) => {
-        const matchKbli = ((kbli2025Data as any).data || []).find(
-          (k: any) => k.kode === part,
-        );
+        const matchKbli = findKbli2025(part, list);
         if (matchKbli) {
           expanded.push({
             kbli_2020: item.kbli_2020,
@@ -209,16 +301,16 @@ const expandKblis = (items: KBLIMappingItem[]): KBLIMappingItem[] => {
             kbli_2020: item.kbli_2020,
             kbli_2025: {
               kode: part,
-              judul: getKbli2025Judul(part) || "Dihapus/Dialihkan",
-              uraian: getKbli2025Uraian(part),
+              judul: getKbli2025Judul(part, list) || "Dihapus/Dialihkan",
+              uraian: getKbli2025Uraian(part, list),
             },
             jenis_perubahan: item.jenis_perubahan,
           });
         }
       });
     } else if (targetKode && targetKode.length === 4) {
-      // Cari KBLI 5 digit di kbli_2025.json yang diawali dengan targetKode
-      const match5Digits = ((kbli2025Data as any).data || []).filter(
+      // Cari KBLI 5 digit di data KBLI 2025 baru yang diawali dengan targetKode
+      const match5Digits = base.filter(
         (k: any) =>
           k.kode && k.kode.startsWith(targetKode) && k.kode.length === 5,
       );
@@ -239,8 +331,8 @@ const expandKblis = (items: KBLIMappingItem[]): KBLIMappingItem[] => {
           ...item,
           kbli_2025: {
             ...item.kbli_2025,
-            judul: item.kbli_2025?.judul || getKbli2025Judul(targetKode),
-            uraian: getKbli2025Uraian(targetKode),
+            judul: item.kbli_2025?.judul || getKbli2025Judul(targetKode, list),
+            uraian: getKbli2025Uraian(targetKode, list),
           },
         });
       }
@@ -249,8 +341,8 @@ const expandKblis = (items: KBLIMappingItem[]): KBLIMappingItem[] => {
         ...item,
         kbli_2025: {
           ...item.kbli_2025,
-          judul: item.kbli_2025?.judul || getKbli2025Judul(targetKode),
-          uraian: getKbli2025Uraian(targetKode),
+          judul: item.kbli_2025?.judul || getKbli2025Judul(targetKode, list),
+          uraian: getKbli2025Uraian(targetKode, list),
         },
       });
     } else {
@@ -323,6 +415,7 @@ const KBLIMapping: React.FC = () => {
   >([]);
   const [isLoadingDetails, setIsLoadingDetails] = useState<string | null>(null);
   const [dpbCache, setDpbCache] = useState<Record<string, DpbScopeData[]>>({});
+  const [blegalByCode, setBlegalByCode] = useState<Map<string, BlegalRecord> | null>(null);
 
   const [isSavingRecord, setIsSavingRecord] = useState(false);
   const [savedRecords, setSavedRecords] = useState<any[]>([]);
@@ -342,6 +435,9 @@ const KBLIMapping: React.FC = () => {
 
   useEffect(() => {
     loadMappingRecords();
+    loadBlegal().then((m) => {
+      if (m) setBlegalByCode(m);
+    });
   }, []);
 
   const handleSaveToFirestore = async () => {
@@ -522,6 +618,18 @@ const KBLIMapping: React.FC = () => {
     return { tingkatResiko: defaultRisk, izin: getAutoIzin(defaultRisk) };
   };
 
+  // Risiko & perizinan per kode KBLI 2025 dari data blegal, mengikuti
+  // skala usaha yang dipilih (Mikro/Kecil/Menengah/Besar).
+  const getBlegalRisiko = (kode: string): string => {
+    const arr = blegalByCode?.get(kode)?.skalaRisiko?.[kelompokUsaha.toLowerCase()] || [];
+    return arr.length > 0 ? arr.join(", ") : "-";
+  };
+
+  const getBlegalPerizinan = (kode: string): string => {
+    const arr = blegalByCode?.get(kode)?.perizinan || [];
+    return arr.length > 0 ? arr.join(", ") : "-";
+  };
+
   useEffect(() => {
     setSelectedMappings((prev) =>
       prev.map((m) => {
@@ -546,7 +654,7 @@ const KBLIMapping: React.FC = () => {
     );
   }, [kelompokUsaha, dpbCache]);
 
-  const handleSearch = (e: React.FormEvent) => {
+  const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     const sTerm = searchTerm.trim().toLowerCase();
     if (!sTerm) {
@@ -556,6 +664,11 @@ const KBLIMapping: React.FC = () => {
     }
 
     try {
+      // Data KBLI 2025 baru (1.559 kode); bila gagal dimuat, pakai data lama.
+      const kbli2025Baru = await loadKbli2025Baru();
+      const kbli2025List: KBLIEntry[] =
+        kbli2025Baru && kbli2025Baru.length > 0 ? kbli2025Baru : kbli2025Lama;
+
       const allData = ((mappingData as any).data || []) as KBLIMappingItem[];
       const filtered = allData.filter((item) => {
         if (!item) return false;
@@ -589,16 +702,11 @@ const KBLIMapping: React.FC = () => {
       );
       const fullGroupedResults = expandKblis(
         allData.filter((item) => item.kbli_2020?.kode && matchingKodes.has(item.kbli_2020.kode)),
+        kbli2025List,
       );
 
-      // Look for matches in kbli2025Data
-      const kbli2025List = ((kbli2025Data as any).data || []) as {
-        kode: string;
-        judul: string;
-        uraian?: string;
-        level?: string;
-      }[];
-
+      // Cari juga di daftar KBLI 2025 baru (kode baru yang tidak ada di
+      // file pemetaan, mis. 53200 Kurir, tetap ketemu di sini).
       const matching2025 = kbli2025List.filter(
         (k) =>
           (k.kode || "").toLowerCase() === sTerm ||
@@ -645,7 +753,8 @@ const KBLIMapping: React.FC = () => {
     if (group.length === 0) {
       group = results.filter((item) => item.kbli_2020?.kode === kode2020);
     }
-    const expandedGroup = expandKblis(group);
+    const kbli2025Baru = await loadKbli2025Baru();
+    const expandedGroup = expandKblis(group, kbli2025Baru);
 
     const newItemsToProcess = expandedGroup.filter(
       (item) =>
@@ -672,115 +781,16 @@ const KBLIMapping: React.FC = () => {
           if (tempCache[targetKode]) {
             availableDpb = tempCache[targetKode];
           } else {
-            console.log(`[Fetching] API untuk KBLI 2025 ${targetKode}...`);
-            const response = await fetch(
-              `https://dpb.unpad.ac.id/wp-json/dpb/v1/kbli2025-detail?kode=${targetKode}`,
-            );
-            const data = await response.json();
-
-            if (data.success && data.html) {
-              const parser = new DOMParser();
-              const doc = parser.parseFromString(data.html, "text/html");
-
-              const rawScopes: DpbScopeData[] = [];
-              const sections = Array.from(
-                doc.querySelectorAll(".dpb-oss-section"),
-              );
-              const rlSection = sections.find((sec) => {
-                const title = sec.querySelector(".dpb-oss-section-title");
-                return (
-                  title &&
-                  title.textContent?.trim().toLowerCase() === "ruang lingkup"
-                );
-              });
-
-              if (rlSection) {
-                const accordions = Array.from(
-                  rlSection.querySelectorAll(".dpb-oss-accordion-item"),
-                );
-                const cards = Array.from(
-                  rlSection.querySelectorAll(".dpb-oss-scope-card"),
-                );
-
-                if (accordions.length > 0) {
-                  accordions.forEach((acc) => {
-                    const titleSpan = acc.querySelector(
-                      ".dpb-oss-accordion-head span",
-                    );
-                    const ruangLingkup = titleSpan
-                      ? titleSpan.textContent?.trim() || ""
-                      : "";
-
-                    const panels = acc.querySelectorAll(".dpb-oss-tab-panel");
-                    if (panels.length > 0) {
-                      panels.forEach((panel) => {
-                        let skala = "Semua";
-                        const dataPanel =
-                          panel.getAttribute("data-panel") || "";
-                        if (dataPanel.includes("mikro")) skala = "Mikro";
-                        else if (dataPanel.includes("kecil")) skala = "Kecil";
-                        else if (dataPanel.includes("menengah"))
-                          skala = "Menengah";
-                        else if (dataPanel.includes("besar")) skala = "Besar";
-
-                        const infoItems =
-                          panel.querySelectorAll(".dpb-oss-info-item");
-                        let risiko = "";
-                        let izin = "";
-
-                        infoItems.forEach((item) => {
-                          const label = item
-                            .querySelector(".dpb-oss-info-label")
-                            ?.textContent?.trim();
-                          const value = item
-                            .querySelector(".dpb-oss-info-value")
-                            ?.textContent?.trim();
-                          if (label === "Tingkat Risiko") risiko = value || "";
-                          if (label === "Perizinan Berusaha")
-                            izin = value || "";
-                        });
-
-                        if (ruangLingkup) {
-                          rawScopes.push({
-                            ruangLingkup,
-                            skalaUsaha: skala,
-                            tingkatRisiko: risiko,
-                            izin,
-                          });
-                        }
-                      });
-                    } else {
-                      if (ruangLingkup) {
-                        rawScopes.push({
-                          ruangLingkup,
-                          skalaUsaha: "Semua",
-                          tingkatRisiko: "",
-                          izin: "",
-                        });
-                      }
-                    }
-                  });
-                } else if (cards.length > 0) {
-                  cards.forEach((card) => {
-                    const ruangLingkup = card.textContent?.trim();
-                    if (ruangLingkup) {
-                      rawScopes.push({
-                        ruangLingkup,
-                        skalaUsaha: "Semua",
-                        tingkatRisiko: "",
-                        izin: "",
-                      });
-                    }
-                  });
-                }
-              }
-
-              tempCache[targetKode] = rawScopes;
-              availableDpb = rawScopes;
+            // Ruang lingkup dari data DPB lokal (bulk-save 1.559 kode) —
+            // endpoint dpb.unpad.ac.id sudah mati, jangan dipakai lagi.
+            const localScopes = await loadDpbScopesLocal(targetKode);
+            if (localScopes) {
+              tempCache[targetKode] = localScopes;
+              availableDpb = localScopes;
             }
           }
         } catch (error) {
-          console.warn(`Error fetching KBLI ${targetKode} details:`, error);
+          console.warn(`Error loading KBLI ${targetKode} details:`, error);
         }
       }
 
@@ -2499,6 +2509,11 @@ const KBLIMapping: React.FC = () => {
                                   {sub.kbli_2025.uraian}
                                 </div>
                               )}
+                              {sub.kbli_2025?.kode && blegalByCode?.has(sub.kbli_2025.kode) && (
+                                <div className="text-[11px] text-slate-500 leading-snug border-t border-emerald-100/30 pt-1 mt-1">
+                                  Risiko ({kelompokUsaha}): {getBlegalRisiko(sub.kbli_2025.kode)} • Izin: {getBlegalPerizinan(sub.kbli_2025.kode)}
+                                </div>
+                              )}
                             </div>
                           ))}
                         </div>
@@ -2716,6 +2731,19 @@ const KBLIMapping: React.FC = () => {
                           </div>
                         )}
                       </div>
+
+                      {sub.kbli_2025?.kode && blegalByCode?.has(sub.kbli_2025.kode) && (
+                        <div className="px-4 py-2.5 bg-white border-b border-emerald-100 flex flex-wrap gap-x-6 gap-y-1 text-[12px]">
+                          <span className="text-slate-600">
+                            <span className="font-bold text-slate-700">Tingkat Risiko ({kelompokUsaha}): </span>
+                            {getBlegalRisiko(sub.kbli_2025.kode)}
+                          </span>
+                          <span className="text-slate-600">
+                            <span className="font-bold text-slate-700">Perizinan Berusaha: </span>
+                            {getBlegalPerizinan(sub.kbli_2025.kode)}
+                          </span>
+                        </div>
+                      )}
 
                       {sub.kbli_2025?.uraian && (
                         <div className="px-4 py-3 bg-slate-50 border-b border-emerald-100/30 text-[12px] text-slate-600 leading-relaxed border-t border-slate-100">
