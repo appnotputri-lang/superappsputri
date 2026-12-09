@@ -13,3 +13,20 @@ tidak diedit, sesuai ketentuan lisensi repo sumber.
 Diunduh: 2026-12-09.
 Isi: 22 kategori, 87 golongan pokok, 257 golongan, 519 subgolongan,
 1.559 kelompok (kode 5 digit).
+
+## Data tambahan (blegal-kbli.json)
+
+Sumber: https://github.com/brofatkur/blegal-kbli — aplikasi pencarian
+KBLI 2025 (data dibangun dari CSV `KBLI-2025-Lengkap.csv`). File ini
+adalah salinan dari `public/data/kbli.json` repo tersebut, dengan SATU
+perubahan teknis: field internal `tokens` (indeks pencarian aplikasi
+itu, ~787 KB) dihapus karena tidak dipakai menu ini — isi 8 field data
+lainnya tidak diubah sama sekali.
+
+Dipakai untuk kolom tambahan di menu KBLI 2025: padanan KBLI 2020,
+jenis perubahan, tingkat risiko per skala usaha, perizinan berusaha,
+dan jangka waktu penerbitan.
+
+Catatan: repo blegal tidak mencantumkan lisensi di halamannya dan asal
+CSV-nya tidak dijelaskan sedetail repo tiomultazem; perlakukan data
+tambahannya sebagai referensi, sama seperti data utama.

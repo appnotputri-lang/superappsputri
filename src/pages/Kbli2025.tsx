@@ -10,6 +10,15 @@ interface KbliLevelItem {
   golongan_code?: string;
 }
 
+interface BlegalRecord {
+  kode: string;
+  padanan?: string;
+  jenisPerubahan?: string;
+  skalaRisiko?: Record<string, string[]>;
+  perizinan?: string[];
+  jangkaWaktu?: string[];
+}
+
 interface KelompokView {
   code: string;
   title: string;
@@ -22,10 +31,27 @@ interface KelompokView {
   golonganTitle: string;
   subgolonganCode: string;
   subgolonganTitle: string;
+  padanan: string[];
+  jenisPerubahan: string;
+  skalaRisiko: Record<string, string[]>;
+  perizinan: string[];
+  jangkaWaktu: string[];
 }
 
 const DATA_BASE = '/data/kbli-2025';
 const PAGE_SIZE = 20;
+const SKALA_USAHA = ['mikro', 'kecil', 'menengah', 'besar'] as const;
+const RISIKO_LEVELS = ['Rendah', 'Menengah Rendah', 'Menengah Tinggi', 'Tinggi'];
+
+function jenisBadgeClass(jenis: string): string {
+  if (jenis.startsWith('Hapus')) return 'bg-red-50 text-red-700 border-red-200';
+  if (jenis === 'Tetap') return 'bg-slate-50 text-slate-600 border-slate-200';
+  if (jenis.includes('Recoding')) return 'bg-amber-50 text-amber-700 border-amber-200';
+  if (jenis.startsWith('Gabung')) return 'bg-blue-50 text-blue-700 border-blue-200';
+  if (jenis.startsWith('Pecah')) return 'bg-violet-50 text-violet-700 border-violet-200';
+  if (jenis.startsWith('Kode/Cakupan Baru')) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  return 'bg-slate-50 text-slate-600 border-slate-200';
+}
 
 async function fetchJson<T>(file: string): Promise<T> {
   const res = await fetch(`${DATA_BASE}/${file}`);
@@ -40,6 +66,9 @@ export const Kbli2025: React.FC = () => {
   const [categories, setCategories] = useState<KbliLevelItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [jenisFilter, setJenisFilter] = useState('');
+  const [risikoFilter, setRisikoFilter] = useState('');
+  const [blegalWarning, setBlegalWarning] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [expandedCode, setExpandedCode] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -56,6 +85,16 @@ export const Kbli2025: React.FC = () => {
           fetchJson<KbliLevelItem[]>('05_kelompok.json'),
         ]);
         if (cancelled) return;
+        // Data tambahan (padanan 2020, jenis perubahan, risiko, perizinan)
+        // dimuat terpisah: kalau gagal, menu tetap jalan dengan data dasar.
+        let blegalByCode = new Map<string, BlegalRecord>();
+        try {
+          const blegal = await fetchJson<BlegalRecord[]>('blegal-kbli.json');
+          blegalByCode = new Map(blegal.map((b) => [b.kode, b]));
+        } catch {
+          if (!cancelled) setBlegalWarning(true);
+        }
+        if (cancelled) return;
         const kategoriByCode = new Map(kategori.map((k) => [k.code, k]));
         const golPokokByCode = new Map(golPokok.map((k) => [k.code, k]));
         const golonganByCode = new Map(golongan.map((k) => [k.code, k]));
@@ -65,6 +104,7 @@ export const Kbli2025: React.FC = () => {
           const kat = gp?.kategori_code ? kategoriByCode.get(gp.kategori_code) : undefined;
           const gol = golonganByCode.get(k.code.slice(0, 3));
           const sub = subgolByCode.get(k.code.slice(0, 4));
+          const b = blegalByCode.get(k.code);
           return {
             code: k.code,
             title: k.title,
@@ -77,6 +117,11 @@ export const Kbli2025: React.FC = () => {
             golonganTitle: gol?.title || '',
             subgolonganCode: sub?.code || '',
             subgolonganTitle: sub?.title || '',
+            padanan: (b?.padanan || '').split('\n').map((s) => s.trim()).filter(Boolean),
+            jenisPerubahan: b?.jenisPerubahan || '',
+            skalaRisiko: b?.skalaRisiko || {},
+            perizinan: b?.perizinan || [],
+            jangkaWaktu: b?.jangkaWaktu || [],
           };
         });
         setCategories(kategori);
@@ -97,6 +142,8 @@ export const Kbli2025: React.FC = () => {
     const q = searchTerm.toLowerCase().trim();
     return items.filter((it) => {
       if (categoryFilter && it.kategoriLetter !== categoryFilter) return false;
+      if (jenisFilter && it.jenisPerubahan !== jenisFilter) return false;
+      if (risikoFilter && !Object.values(it.skalaRisiko).some((arr) => (arr || []).includes(risikoFilter))) return false;
       if (!q) return true;
       return (
         it.code.toLowerCase().includes(q) ||
@@ -104,7 +151,12 @@ export const Kbli2025: React.FC = () => {
         it.description.toLowerCase().includes(q)
       );
     });
-  }, [items, searchTerm, categoryFilter]);
+  }, [items, searchTerm, categoryFilter, jenisFilter, risikoFilter]);
+
+  const jenisOptions = useMemo(
+    () => [...new Set(items.map((it) => it.jenisPerubahan).filter((j) => j && j !== '-'))].sort(),
+    [items]
+  );
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = Math.min(currentPage, totalPages);
@@ -120,6 +172,16 @@ export const Kbli2025: React.FC = () => {
 
   const handleCategory = (value: string) => {
     setCategoryFilter(value);
+    setCurrentPage(1);
+  };
+
+  const handleJenis = (value: string) => {
+    setJenisFilter(value);
+    setCurrentPage(1);
+  };
+
+  const handleRisiko = (value: string) => {
+    setRisikoFilter(value);
     setCurrentPage(1);
   };
 
@@ -179,7 +241,8 @@ export const Kbli2025: React.FC = () => {
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">KBLI 2025</h1>
             <p className="text-xs text-slate-500 font-normal mt-0.5">
               Direktori Klasifikasi Baku Lapangan Usaha Indonesia 2025 — cari kode kelompok usaha
-              (5 digit) beserta uraian dan hierarkinya.
+              (5 digit) beserta uraian, padanan KBLI 2020, jenis perubahan, tingkat risiko,
+              dan perizinan berusaha.
             </p>
             <div className="flex flex-wrap gap-2 mt-3">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200">
@@ -221,7 +284,39 @@ export const Kbli2025: React.FC = () => {
               </option>
             ))}
           </select>
+          <select
+            value={jenisFilter}
+            onChange={(e) => handleJenis(e.target.value)}
+            className="border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:border-teal-600 focus:outline-none cursor-pointer"
+            title="Filter berdasarkan jenis perubahan dari KBLI 2020"
+          >
+            <option value="">Semua Jenis Perubahan</option>
+            {jenisOptions.map((j) => (
+              <option key={j} value={j}>
+                {j}
+              </option>
+            ))}
+          </select>
+          <select
+            value={risikoFilter}
+            onChange={(e) => handleRisiko(e.target.value)}
+            className="border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:border-teal-600 focus:outline-none cursor-pointer"
+            title="Filter berdasarkan tingkat risiko (di salah satu skala usaha)"
+          >
+            <option value="">Semua Tingkat Risiko</option>
+            {RISIKO_LEVELS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
         </div>
+        {blegalWarning && (
+          <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            Data tambahan (padanan KBLI 2020, jenis perubahan, risiko, perizinan) tidak bisa
+            dimuat — menampilkan data dasar KBLI 2025 saja.
+          </p>
+        )}
       </div>
 
       {/* Hasil */}
@@ -270,6 +365,51 @@ export const Kbli2025: React.FC = () => {
                       >
                         {expanded ? 'Tutup uraian' : 'Lihat uraian lengkap'}
                       </button>
+                    )}
+                    {(it.jenisPerubahan || it.padanan.length > 0 || it.perizinan.length > 0 || it.jangkaWaktu.length > 0 || Object.keys(it.skalaRisiko).length > 0) && (
+                      <div className="mt-3 pt-3 border-t border-slate-100 space-y-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {it.jenisPerubahan && it.jenisPerubahan !== '-' && (
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${jenisBadgeClass(it.jenisPerubahan)}`}>
+                              {it.jenisPerubahan}
+                            </span>
+                          )}
+                          {it.perizinan.map((p) => (
+                            <span key={p} className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-50 text-teal-700 border border-teal-200">
+                              {p}
+                            </span>
+                          ))}
+                          {it.jangkaWaktu.length > 0 && (
+                            <span className="text-[11px] text-slate-500">
+                              Jangka waktu: {it.jangkaWaktu.join(', ')}
+                            </span>
+                          )}
+                        </div>
+                        {it.padanan.length > 0 && (
+                          <p className="text-[11px] text-slate-500 leading-relaxed">
+                            <span className="font-semibold text-slate-600">Padanan KBLI 2020: </span>
+                            {it.padanan.map((p) => (
+                              <span key={p} className="block">
+                                {p}
+                              </span>
+                            ))}
+                          </p>
+                        )}
+                        {Object.keys(it.skalaRisiko).length > 0 && (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {SKALA_USAHA.map((skala) => (
+                              <div key={skala} className="bg-slate-50 border border-slate-100 rounded-lg px-2 py-1.5">
+                                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                                  {skala === 'menengah' ? 'Menengah' : skala.charAt(0).toUpperCase() + skala.slice(1)}
+                                </p>
+                                <p className="text-[11px] font-semibold text-slate-600 leading-snug">
+                                  {(it.skalaRisiko[skala] || []).join(', ') || '—'}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                   <button
@@ -325,7 +465,9 @@ export const Kbli2025: React.FC = () => {
       {/* Sumber data */}
       <p className="text-[11px] text-slate-400 text-center leading-relaxed">
         Sumber data: KBLI 2025, Badan Pusat Statistik (publikasi 24 Desember 2025),
-        via github.com/tiomultazem/kbli-2025. Data diekstrak otomatis dari dokumen resmi BPS.
+        via github.com/tiomultazem/kbli-2025. Data tambahan (padanan KBLI 2020, jenis
+        perubahan, tingkat risiko, perizinan, jangka waktu) via github.com/brofatkur/blegal-kbli.
+        Data diekstrak otomatis dari dokumen resmi BPS.
       </p>
     </div>
   );
