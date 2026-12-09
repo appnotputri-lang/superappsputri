@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Search, Database, Copy, Check, ChevronLeft, ChevronRight, Loader2, AlertTriangle, BookOpen, X } from 'lucide-react';
+import { Search, Database, Copy, Check, ChevronLeft, ChevronRight, ChevronDown, Loader2, AlertTriangle, BookOpen, X } from 'lucide-react';
 
 interface KbliLevelItem {
   code: string;
@@ -95,6 +95,304 @@ async function fetchJson<T>(file: string): Promise<T> {
   if (!res.ok) throw new Error(`Gagal memuat ${file} (HTTP ${res.status})`);
   return res.json() as Promise<T>;
 }
+
+// ---- Ruang Lingkup OSS (DPB Unpad) ----
+// Satu "Ketentuan" = satu tab skala usaha di dalam satu ruang lingkup:
+// Skala, Luas Lahan, Tingkat Risiko, Perizinan Berusaha.
+interface DpbKetentuan {
+  skala: string;
+  luasLahan: string;
+  tingkatRisiko: string;
+  perizinan: string;
+}
+
+// Satu ruang lingkup = satu accordion di halaman DPB
+// (mis. 46100: "Penyelenggara pasar lelang komoditas (Bappebti)").
+interface DpbRuangLingkup {
+  nama: string;
+  ketentuan: DpbKetentuan[];
+}
+
+interface DpbDetail {
+  ruangLingkup: DpbRuangLingkup[];
+  pbUmku: string[];
+}
+
+const DPB_API = 'https://dpb.unpad.ac.id/wp-json/dpb/v1/kbli2025-detail';
+
+// Urutan tab skala usaha seperti di DPB.
+const DPB_SKALA_ORDER = ['Mikro', 'Kecil', 'Menengah', 'Besar'];
+
+function risikoBadgeClass(risiko: string): string {
+  const r = (risiko || '').toLowerCase();
+  if (r === 'rendah') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  if (r === 'menengah rendah') return 'bg-yellow-50 text-yellow-700 border-yellow-200';
+  if (r === 'menengah tinggi') return 'bg-orange-50 text-orange-700 border-orange-200';
+  if (r === 'tinggi') return 'bg-red-50 text-red-700 border-red-200';
+  return 'bg-slate-50 text-slate-600 border-slate-200';
+}
+
+// Parse HTML dari endpoint DPB (struktur yang sama dipakai menu Mapping:
+// .dpb-oss-section > .dpb-oss-accordion-item > .dpb-oss-tab-panel >
+// .dpb-oss-info-item dengan label/nilai). Label info-item dibaca generik
+// supaya "Luas Lahan" (dan label baru lain) ikut tertangkap.
+export function parseDpbDetail(html: string): DpbDetail {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const sections = Array.from(doc.querySelectorAll('.dpb-oss-section'));
+  const findSection = (title: string) =>
+    sections.find(
+      (sec) =>
+        sec.querySelector('.dpb-oss-section-title')?.textContent?.trim().toLowerCase() === title,
+    );
+
+  const ruangLingkup: DpbRuangLingkup[] = [];
+  const rlSection = findSection('ruang lingkup');
+  if (rlSection) {
+    const accordions = Array.from(rlSection.querySelectorAll('.dpb-oss-accordion-item'));
+    if (accordions.length > 0) {
+      accordions.forEach((acc) => {
+        const nama = acc.querySelector('.dpb-oss-accordion-head span')?.textContent?.trim() || '';
+        if (!nama) return;
+        const ketentuan: DpbKetentuan[] = [];
+        acc.querySelectorAll('.dpb-oss-tab-panel').forEach((panel) => {
+          const dataPanel = panel.getAttribute('data-panel') || '';
+          let skala = '';
+          if (dataPanel.includes('mikro')) skala = 'Mikro';
+          else if (dataPanel.includes('kecil')) skala = 'Kecil';
+          else if (dataPanel.includes('menengah')) skala = 'Menengah';
+          else if (dataPanel.includes('besar')) skala = 'Besar';
+          const info = new Map<string, string>();
+          panel.querySelectorAll('.dpb-oss-info-item').forEach((item) => {
+            const label = item.querySelector('.dpb-oss-info-label')?.textContent?.trim() || '';
+            const value = item.querySelector('.dpb-oss-info-value')?.textContent?.trim() || '';
+            if (label && value) info.set(label, value);
+          });
+          if (skala || info.size > 0) {
+            ketentuan.push({
+              skala: info.get('Skala') || skala || 'Semua',
+              luasLahan: info.get('Luas Lahan') || '',
+              tingkatRisiko: info.get('Tingkat Risiko') || '',
+              perizinan: info.get('Perizinan Berusaha') || '',
+            });
+          }
+        });
+        ruangLingkup.push({ nama, ketentuan });
+      });
+    } else {
+      // Bentuk sederhana: kartu teks tanpa accordion.
+      rlSection.querySelectorAll('.dpb-oss-scope-card').forEach((card) => {
+        const nama = card.textContent?.trim() || '';
+        if (nama) ruangLingkup.push({ nama, ketentuan: [] });
+      });
+    }
+  }
+
+  // PB UMKU (Perizinan Berusaha Untuk Menunjang Kegiatan Usaha):
+  // daftar judul saja, tanpa rincian skala/risiko.
+  const pbUmku: string[] = [];
+  const pbSection = findSection('pb umku');
+  if (pbSection) {
+    pbSection.querySelectorAll('.dpb-oss-accordion-head span').forEach((el) => {
+      const t = el.textContent?.trim();
+      if (t) pbUmku.push(t);
+    });
+    if (pbUmku.length === 0) {
+      pbSection.querySelectorAll('.dpb-oss-scope-card').forEach((card) => {
+        const t = card.textContent?.trim();
+        if (t) pbUmku.push(t);
+      });
+    }
+  }
+
+  return { ruangLingkup, pbUmku };
+}
+
+async function fetchDpbDetail(code: string): Promise<DpbDetail> {
+  const res = await fetch(`${DPB_API}?kode=${code}`);
+  if (!res.ok) throw new Error(`DPB HTTP ${res.status}`);
+  const data = await res.json();
+  if (!data?.success || !data?.html) throw new Error('DPB tidak mengembalikan data');
+  return parseDpbDetail(data.html);
+}
+
+// Bagian "Ruang Lingkup (OSS)" di tiap kartu hasil: diambil live dari DPB
+// saat dibuka (di-cache per kode selama halaman ini dibuka). Kalau DPB gagal,
+// tampilkan pesan — grid agregat blegal di atas tetap terlihat.
+const RuangLingkupSection: React.FC<{ code: string }> = ({ code }) => {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle');
+  const [detail, setDetail] = useState<DpbDetail | null>(null);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [openScope, setOpenScope] = useState(0);
+  const [activeSkala, setActiveSkala] = useState<Record<number, string>>({});
+
+  const load = () => {
+    setStatus('loading');
+    fetchDpbDetail(code)
+      .then((d) => {
+        setDetail(d);
+        setStatus('ok');
+      })
+      .catch((e: any) => {
+        setErrorMsg(e?.message || 'Gagal memuat');
+        setStatus('error');
+      });
+  };
+
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    if (next && status === 'idle') load();
+  };
+
+  return (
+    <div className="mt-3 pt-3 border-t border-slate-100">
+      <button
+        type="button"
+        onClick={toggle}
+        className="w-full flex items-center justify-between gap-2 text-xs font-bold text-slate-700 hover:text-teal-700 cursor-pointer"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          Ruang Lingkup (OSS)
+          {status === 'ok' && detail && detail.ruangLingkup.length > 0 && (
+            <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-1.5 py-0.5">
+              {detail.ruangLingkup.length} ruang lingkup
+            </span>
+          )}
+        </span>
+        <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="mt-2">
+          {status === 'loading' && (
+            <p className="flex items-center gap-2 text-xs text-slate-500 py-2">
+              <Loader2 className="w-4 h-4 animate-spin" /> Memuat ruang lingkup dari DPB…
+            </p>
+          )}
+          {status === 'error' && (
+            <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              <p>Ruang lingkup tidak bisa dimuat ({errorMsg}) — menampilkan data dasar di atas.</p>
+              <button
+                type="button"
+                onClick={load}
+                className="font-bold underline mt-1 cursor-pointer"
+              >
+                Coba lagi
+              </button>
+            </div>
+          )}
+          {status === 'ok' && detail && detail.ruangLingkup.length === 0 && detail.pbUmku.length === 0 && (
+            <p className="text-xs text-slate-500 py-2">
+              DPB tidak menampilkan ruang lingkup untuk kode ini.
+            </p>
+          )}
+          {status === 'ok' && detail && detail.ruangLingkup.length > 0 && (
+            <div className="space-y-2">
+              {detail.ruangLingkup.map((scope, si) => {
+                const scopesOpen = openScope === si;
+                const skalaList = DPB_SKALA_ORDER.filter((s) =>
+                  scope.ketentuan.some((k) => k.skala === s),
+                );
+                const skalaAktif = activeSkala[si] || skalaList[0] || '';
+                const ketentuanAktif = scope.ketentuan.filter((k) => k.skala === skalaAktif);
+                return (
+                  <div key={`${scope.nama}-${si}`} className="border border-slate-200 rounded-lg overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setOpenScope(scopesOpen ? -1 : si)}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold text-left text-slate-700 bg-slate-50 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <span>{scope.nama}</span>
+                      <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${scopesOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {scopesOpen && (
+                      <div className="px-3 py-2 space-y-2">
+                        {scope.ketentuan.length === 0 ? (
+                          <p className="text-xs text-slate-500">
+                            Tidak ada rincian skala usaha untuk ruang lingkup ini.
+                          </p>
+                        ) : (
+                          <>
+                            <div className="flex flex-wrap gap-1.5">
+                              {skalaList.map((s) => (
+                                <button
+                                  key={s}
+                                  type="button"
+                                  onClick={() => setActiveSkala((m) => ({ ...m, [si]: s }))}
+                                  className={`text-[11px] font-bold px-2.5 py-1 rounded-md border cursor-pointer ${
+                                    s === skalaAktif
+                                      ? 'bg-red-700 text-white border-red-700'
+                                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  Usaha {s}
+                                </button>
+                              ))}
+                            </div>
+                            {ketentuanAktif.map((k, ki) => (
+                              <div key={ki}>
+                                {ketentuanAktif.length > 1 && (
+                                  <p className="text-xs font-bold text-red-700 mb-1.5">Ketentuan #{ki + 1}</p>
+                                )}
+                                <div className="grid grid-cols-2 gap-2">
+                                  <div className="border border-slate-200 rounded-lg px-2.5 py-2">
+                                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Skala</p>
+                                    <p className="text-xs font-semibold text-slate-700 mt-0.5">{k.skala ? `Usaha ${k.skala}` : '—'}</p>
+                                  </div>
+                                  <div className="border border-slate-200 rounded-lg px-2.5 py-2">
+                                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Luas Lahan</p>
+                                    <p className="text-xs font-semibold text-slate-700 mt-0.5">{k.luasLahan || '—'}</p>
+                                  </div>
+                                  <div className="border border-slate-200 rounded-lg px-2.5 py-2">
+                                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Tingkat Risiko</p>
+                                    <p className="mt-1">
+                                      {k.tingkatRisiko ? (
+                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border ${risikoBadgeClass(k.tingkatRisiko)}`}>
+                                          {k.tingkatRisiko}
+                                        </span>
+                                      ) : (
+                                        <span className="text-xs font-semibold text-slate-700">—</span>
+                                      )}
+                                    </p>
+                                  </div>
+                                  <div className="border border-slate-200 rounded-lg px-2.5 py-2">
+                                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Perizinan Berusaha</p>
+                                    <p className="text-xs font-semibold text-slate-700 mt-0.5 leading-snug">{k.perizinan || '—'}</p>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {status === 'ok' && detail && detail.pbUmku.length > 0 && (
+            <div className="mt-2">
+              <p className="text-xs font-bold text-slate-700 mb-1.5">PB UMKU</p>
+              <ul className="space-y-1.5">
+                {detail.pbUmku.map((p, i) => (
+                  <li key={i} className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                    {p}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {status === 'ok' && detail && (
+            <p className="text-[11px] text-slate-400 mt-2">
+              Sumber: dpb.unpad.ac.id (DPB Unpad) — data OSS RBA.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const Kbli2025: React.FC = () => {
   const [loading, setLoading] = useState(true);
@@ -310,7 +608,7 @@ export const Kbli2025: React.FC = () => {
             <p className="text-xs text-slate-500 font-normal mt-0.5">
               Direktori Klasifikasi Baku Lapangan Usaha Indonesia 2025 — cari kode kelompok usaha
               (5 digit) beserta uraian, padanan KBLI 2020, jenis perubahan, tingkat risiko,
-              dan perizinan berusaha.
+              perizinan berusaha, dan ruang lingkup OSS dari DPB Unpad.
             </p>
             <div className="flex flex-wrap gap-2 mt-3">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200">
@@ -501,6 +799,7 @@ export const Kbli2025: React.FC = () => {
                         )}
                       </div>
                     )}
+                    <RuangLingkupSection code={it.code} />
                   </div>
                   <button
                     type="button"
@@ -577,6 +876,7 @@ export const Kbli2025: React.FC = () => {
         Sumber data: KBLI 2025, Badan Pusat Statistik (publikasi 24 Desember 2025),
         via github.com/tiomultazem/kbli-2025. Data tambahan (padanan KBLI 2020, jenis
         perubahan, tingkat risiko, perizinan, jangka waktu) via github.com/brofatkur/blegal-kbli.
+        Ruang lingkup &amp; PB UMKU diambil live dari dpb.unpad.ac.id (DPB Unpad).
         Data diekstrak otomatis dari dokumen resmi BPS.
       </p>
     </div>
