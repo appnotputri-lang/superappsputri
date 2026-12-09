@@ -238,9 +238,10 @@ function pickScaleBarDist(metersPerMm: number): { dist: number; mm: number } {
 }
 
 // Jalan dari Overpass API (data OpenStreetMap) — digambar merah di PDF seperti QGIS.
+// Semua jalan kendaraan (bernama maupun tidak) diambil; yang bernama dilabeli.
 // Instance dicoba berurutan (Kumi dulu, lalu overpass-api.de, lalu NCHC);
 // bila semua gagal, PDF tetap jadi tanpa jalan.
-type RoadLine = { name: string; pts: Array<[number, number]> }; // [lat, lng]
+type RoadLine = { name: string | null; hw: string; pts: Array<[number, number]> }; // [lat, lng]
 
 const OVERPASS_URLS = [
   'https://overpass.kumi.systems/api/interpreter',
@@ -260,11 +261,58 @@ const ROAD_HIGHWAYS = new Set([
   'road',
 ]);
 
+// Setengah lebar jalan di PDF (mm) — dua garis digambar di kiri/kanan as jalan
+// seperti casing jalan di QGIS (bukan lebar asli dalam meter supaya tidak
+// menutupi peta; jalan besar sedikit lebih lebar dari jalan kecil).
+function roadHalfGap(hw: string): number {
+  if (hw === 'motorway' || hw === 'trunk' || hw === 'primary') return 1.5;
+  if (hw === 'secondary' || hw === 'tertiary') return 1.25;
+  if (hw === 'living_street' || hw === 'service') return 0.75;
+  return 1; // unclassified, residential, road
+}
+
+// Geser polyline tegak lurus sebesar offset (mm, koordinat PDF).
+// Titik ujung pakai normal satu segmen; titik tengah pakai miter (dibatasi
+// supaya tidak runcing di belokan tajam).
+function offsetPolyline(pts: Array<[number, number]>, offset: number): Array<[number, number]> {
+  const n = pts.length;
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    if (i === 0 || i === n - 1) {
+      const a = i === 0 ? pts[0] : pts[n - 2];
+      const b = i === 0 ? pts[1] : pts[n - 1];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy) || 1;
+      out.push([p[0] + (-dy / len) * offset, p[1] + (dx / len) * offset]);
+      continue;
+    }
+    let nx = 0;
+    let ny = 0;
+    for (const [a, b] of [
+      [pts[i - 1], p],
+      [p, pts[i + 1]],
+    ] as Array<Array<[number, number]>>) {
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy) || 1;
+      nx += -dy / len;
+      ny += dx / len;
+    }
+    const sl = Math.hypot(nx, ny) || 1;
+    const cosHalf = Math.max(0.5, sl / 2);
+    const scale = offset / cosHalf;
+    out.push([p[0] + (nx / sl) * scale, p[1] + (ny / sl) * scale]);
+  }
+  return out;
+}
+
 // Ambil jalan bernama dari Overpass (paralel ke semua instance, yang pertama
 // berhasil dipakai). Bila semua gagal, fallback ke OSM API (map call).
 // Mengembalikan null bila tidak ada sumber yang merespons sama sekali.
 async function fetchRoadsOverpass(b: { west: number; east: number; south: number; north: number }): Promise<RoadLine[] | null> {
-  const query = `[out:json][timeout:25];(way["highway"]["name"](${b.south},${b.west},${b.north},${b.east}););out geom;`;
+  const query = `[out:json][timeout:25];(way["highway"](${b.south},${b.west},${b.north},${b.east}););out geom;`;
   const attempts = OVERPASS_URLS.map(async (base): Promise<RoadLine[]> => {
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), 15000);
@@ -276,10 +324,14 @@ async function fetchRoadsOverpass(b: { west: number; east: number; south: number
       const roads: RoadLine[] = [];
       for (const el of (json as any).elements) {
         const tags = el.tags || {};
-        if (!tags.name || !ROAD_HIGHWAYS.has(tags.highway)) continue;
+        if (!ROAD_HIGHWAYS.has(tags.highway)) continue;
         const geom = el.geometry || [];
         if (geom.length < 2) continue;
-        roads.push({ name: String(tags.name), pts: geom.map((g: any) => [g.lat, g.lon] as [number, number]) });
+        roads.push({
+          name: tags.name ? String(tags.name) : null,
+          hw: String(tags.highway),
+          pts: geom.map((g: any) => [g.lat, g.lon] as [number, number]),
+        });
       }
       return roads;
     } finally {
@@ -312,7 +364,7 @@ function parseOsmXml(xml: string): RoadLine[] {
     const body = m[1];
     const hw = /<tag k="highway" v="([^"]+)"\s*\/>/.exec(body);
     const nm = /<tag k="name" v="([^"]+)"\s*\/>/.exec(body);
-    if (!hw || !nm || !ROAD_HIGHWAYS.has(hw[1])) continue;
+    if (!hw || !ROAD_HIGHWAYS.has(hw[1])) continue;
     const pts: Array<[number, number]> = [];
     const ndRe = /<nd ref="(\d+)"\s*\/>/g;
     let nd: RegExpExecArray | null;
@@ -320,7 +372,7 @@ function parseOsmXml(xml: string): RoadLine[] {
       const pt = nodes.get(nd[1]);
       if (pt) pts.push(pt);
     }
-    if (pts.length >= 2) roads.push({ name: nm[1], pts });
+    if (pts.length >= 2) roads.push({ name: nm ? nm[1] : null, hw: hw[1], pts });
   }
   return roads;
 }
@@ -508,15 +560,20 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     doc.lines(rel, x0, y0, [1, 1], 'S', true);
   };
 
-  // Jalan merah (Overpass) di atas peta, di bawah polygon.
+  // Jalan merah (Overpass) di atas peta, di bawah polygon — tiap jalan dua garis
+  // (kiri/kanan as jalan) seperti casing jalan di QGIS; semua jalan kendaraan
+  // digambar, hanya yang bernama yang dilabeli.
   if (d.roads.length > 0) {
     doc.setDrawColor(220, 38, 38);
-    doc.setLineWidth(0.5);
+    doc.setLineWidth(0.4);
     for (const road of d.roads) {
       const pts = road.pts.map(([lat, lng]) => toPdfIn(lat, lng, d.bounds, frameX, frameY, frameW, frameH));
-      for (let i = 0; i + 1 < pts.length; i++) {
-        const seg = clipSegment(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], frameX, frameY, frameW, frameH);
-        if (seg) doc.line(seg[0][0], seg[0][1], seg[1][0], seg[1][1]);
+      const gap = roadHalfGap(road.hw);
+      for (const side of [offsetPolyline(pts, gap), offsetPolyline(pts, -gap)]) {
+        for (let i = 0; i + 1 < side.length; i++) {
+          const seg = clipSegment(side[i][0], side[i][1], side[i + 1][0], side[i + 1][1], frameX, frameY, frameW, frameH);
+          if (seg) doc.line(seg[0][0], seg[0][1], seg[1][0], seg[1][1]);
+        }
       }
     }
     // Label nama jalan: satu per nama, di segmen terpanjang yang muat.
@@ -525,6 +582,7 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     doc.setTextColor(15, 23, 42);
     const byName = new Map<string, { len: number; mx: number; my: number; angle: number }>();
     for (const road of d.roads) {
+      if (!road.name) continue;
       const pts = road.pts.map(([lat, lng]) => toPdfIn(lat, lng, d.bounds, frameX, frameY, frameW, frameH));
       for (let i = 0; i + 1 < pts.length; i++) {
         const seg = clipSegment(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], frameX, frameY, frameW, frameH);
@@ -721,10 +779,11 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     d.totalArea > 0 ? `Lokasi Usaha (Total Luas = ${Math.round(d.totalArea).toLocaleString('id-ID')} m²)` : 'Lokasi Usaha';
   doc.text(luasTxt, px + 18, ky);
   ky += 9;
-  // Legenda Jalan (garis merah).
+  // Legenda Jalan (dua garis merah).
   doc.setDrawColor(220, 38, 38);
-  doc.setLineWidth(0.7);
-  doc.line(px + 4, ky - 2, px + 14, ky - 2);
+  doc.setLineWidth(0.4);
+  doc.line(px + 4, ky - 3.5, px + 14, ky - 3.5);
+  doc.line(px + 4, ky - 0.5, px + 14, ky - 0.5);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(15, 23, 42);
