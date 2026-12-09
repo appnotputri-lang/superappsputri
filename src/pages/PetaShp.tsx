@@ -5,6 +5,7 @@
 // Peta: Leaflet + Leaflet.draw (allowIntersection: false, min 3 titik).
 // Export: @mapbox/shp-write (write) + JSZip (tambah .prj WGS84 + .cpg UTF-8).
 // Luas memakai @turf/area (m2), centroid memakai @turf/centroid.
+// Redeploy trigger 2026-12-09: menu belum live (bundle produksi masih lama).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
