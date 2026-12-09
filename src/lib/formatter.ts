@@ -281,9 +281,12 @@ export function cleanCompanyName(name: string): string {
   if (!name) return "";
   let cleanName = name.trim();
   
+  // Urutan penting: bentuk bertitik dulu ("PT.") sebelum bentuk polos ("PT"),
+  // karena alternasi regex mengambil yang pertama cocok — "PT" saja akan
+  // menyisakan titik (dulu "PT. X" jadi ". X").
   const allPrefixes = [
-    'PT', 'PT\\.', 'P\\.T\\.', 'P\\.T', 'PERSEROAN TERBATAS',
-    'CV', 'CV\\.', 'C\\.V\\.', 'C\\.V', 'COMMANDITAIRE VENNOOTSCHAP',
+    'PT\\.', 'PT', 'P\\.T\\.', 'P\\.T', 'PERSEROAN TERBATAS',
+    'CV\\.', 'CV', 'C\\.V\\.', 'C\\.V', 'COMMANDITAIRE VENNOOTSCHAP',
     'YAYASAN', 'KOPERASI', 'FIRMA', 'PERKUMPULAN'
   ];
   

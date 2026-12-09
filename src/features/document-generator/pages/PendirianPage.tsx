@@ -258,11 +258,30 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
       ];
     }
     const isCV = item.documentTypeLabel.includes('CV');
+    if (isCV) {
+      return [
+        {
+          label: 'Akta Pendirian CV',
+          subLabel: 'Format Dokumen Word (.docx)',
+          format: 'pendirian_cv'
+        }
+      ];
+    }
     return [
       {
-        label: isCV ? 'Akta Pendirian CV' : 'Akta Pendirian PT',
+        label: 'Akta Pendirian PT',
         subLabel: 'Format Dokumen Word (.docx)',
-        format: isCV ? 'pendirian_cv' : 'pendirian_pt'
+        format: 'pendirian_pt'
+      },
+      {
+        label: 'Surat Pernyataan Setor Saham',
+        subLabel: 'Format Dokumen Word (.docx)',
+        format: 'pernyataan_setor_saham'
+      },
+      {
+        label: 'Surat Pernyataan Alamat Perseroan',
+        subLabel: 'Format Dokumen Word (.docx)',
+        format: 'pernyataan_alamat'
       }
     ];
   };
@@ -273,6 +292,12 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
       if (format === 'perubahan_cv' || (item.rawData as any)?.jobType === 'perubahan_cv') {
         const { generatePerubahanCVDocx } = await import('../../../lib/generatePerubahanCVDocx');
         await generatePerubahanCVDocx(dataToExport as any);
+      } else if (format === 'pernyataan_setor_saham') {
+        const { generatePernyataanSetorSahamDocx } = await import('../../../lib/generatePernyataanSetorSahamDocx');
+        await generatePernyataanSetorSahamDocx(dataToExport as any);
+      } else if (format === 'pernyataan_alamat') {
+        const { generatePernyataanAlamatDocx } = await import('../../../lib/generatePernyataanAlamatDocx');
+        await generatePernyataanAlamatDocx(dataToExport as any);
       } else if (format === 'pendirian_cv' || item.documentTypeLabel.includes('CV')) {
         const { generatePendirianCVDocx } = await import('../../../lib/generatePendirianCVDocx');
         await generatePendirianCVDocx(dataToExport);

@@ -175,7 +175,11 @@ export class DocumentGenerationService {
 
     let kinds: DocKindToGenerate[] = [];
     if (jobType === 'pendirian_pt') {
-      kinds = [{ kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Pendirian', title: 'Akta Pendirian' }];
+      kinds = [
+        { kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Pendirian', title: 'Akta Pendirian' },
+        { kind: 'pernyataan', category: 'surat_pernyataan', label: 'Surat Pernyataan Setor Saham', title: 'Surat Pernyataan Setor Saham' },
+        { kind: 'pernyataan', category: 'surat_pernyataan', label: 'Surat Pernyataan Alamat Perseroan', title: 'Surat Pernyataan Alamat Perseroan' },
+      ];
     } else if (jobType === 'pendirian_cv') {
       kinds = [{ kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Pendirian', title: 'Akta Pendirian CV' }];
     } else if (jobType === 'perubahan_cv') {
@@ -263,7 +267,15 @@ export class DocumentGenerationService {
 
         genResult = { filename, blob };
       } else {
-        if (jobType === 'rups_t' || jobType === 'sirkuler') {
+        if (jobType === 'pendirian_pt' && item.kind === 'pernyataan') {
+          if (item.title === 'Surat Pernyataan Setor Saham') {
+            const { generatePernyataanSetorSahamDocx } = await import('../lib/generatePernyataanSetorSahamDocx');
+            genResult = await generatePernyataanSetorSahamDocx(dataToUse, true) as any;
+          } else if (item.title === 'Surat Pernyataan Alamat Perseroan') {
+            const { generatePernyataanAlamatDocx } = await import('../lib/generatePernyataanAlamatDocx');
+            genResult = await generatePernyataanAlamatDocx(dataToUse, true) as any;
+          }
+        } else if (jobType === 'rups_t' || jobType === 'sirkuler') {
           if (item.kind === 'notulen') {
             if (mergedData.rupstType === 'sirkuler') {
               const { generateSirkulerLaporanDocx } = await import('../lib/generateSirkulerLaporanDocx');
