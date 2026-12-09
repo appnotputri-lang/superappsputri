@@ -4,14 +4,18 @@ import { createJsonResponse, createErrorResponse, handleOptions } from '../../..
 // Binding: Workers AI dengan nama variabel `AI` (dashboard Cloudflare
 // Pages: Settings → Functions → Bindings → tambah Workers AI, nama
 // variabel AI, lalu redeploy). Tanpa binding, function ini 503.
-// Model: Llama 3.1 8B instruct. Tier gratis: 10.000 neuron/hari
-// (kira-kira 200-an pertanyaan kecil per hari, tergantung panjang prompt).
+// Model: Llama 3.1 8B (varian FP8). Model non-FP8
+// `@cf/meta/llama-3.1-8b-instruct` SUDAH DEPRECATED Cloudflare sejak
+// 2026-05-30 (error 5028) — jangan dipakai lagi. Model bisa diganti tanpa
+// ubah kode lewat env `CF_AI_MODEL` di dashboard Pages.
+// Tier gratis: 10.000 neuron/hari (kira-kira 200-an pertanyaan kecil
+// per hari, tergantung panjang prompt).
 // Arsitektur: client TIDAK pernah memegang key. Client hanya mengirim
 // deskripsi usaha + daftar kandidat (maks 40 kode, sudah disaring dari
 // kbli_2025.json di browser). Function ini yang memanggil model, lalu
 // memvalidasi jawaban ke daftar kandidat supaya AI tidak bisa mengarang
 // kode di luar KBLI 2025.
-const MODEL = '@cf/meta/llama-3.1-8b-instruct';
+const DEFAULT_MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8';
 const MAX_CANDIDATES = 40;
 const MAX_SARAN = 5;
 
@@ -70,7 +74,19 @@ function parseSaranResponse(text: string, candidates: AiCandidate[]) {
   try {
     parsed = JSON.parse(text);
   } catch {
-    return null;
+    // Model tanpa JSON mode kadang membungkus jawaban dengan prose — ambil
+    // blok { ... } pertama sebagai cadangan.
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        parsed = JSON.parse(text.slice(start, end + 1));
+      } catch {
+        return null;
+      }
+    } else {
+      return null;
+    }
   }
   const raw = Array.isArray(parsed?.saran) ? parsed.saran : [];
   const allowed = new Set(candidates.map((c) => c.kode));
@@ -121,12 +137,22 @@ export const onRequestPost = async (context: any) => {
   }));
 
   try {
-    const result: any = await env.AI.run(MODEL, {
+    const model = String(env?.CF_AI_MODEL || DEFAULT_MODEL);
+    const baseInputs = {
       messages: buildMessages(deskripsi, cleanCandidates),
-      response_format: SARAN_SCHEMA,
       temperature: 0.2,
       max_tokens: 1024,
-    });
+    };
+    let result: any;
+    try {
+      result = await env.AI.run(model, { ...baseInputs, response_format: SARAN_SCHEMA });
+    } catch (schemaErr: any) {
+      // Model tidak dukung response_format json_schema — coba lagi tanpa
+      // itu (prompt sudah memerintahkan JSON saja; parseSaranResponse
+      // punya cadangan ekstraksi blok JSON).
+      if (!/response_format|json_schema/i.test(String(schemaErr?.message || ''))) throw schemaErr;
+      result = await env.AI.run(model, baseInputs);
+    }
     const text = String(result?.response || '');
     if (!text) {
       return createErrorResponse('Workers AI tidak mengembalikan jawaban.', 502);
