@@ -597,7 +597,7 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     doc.setFontSize(7.5);
     doc.setTextColor(148, 163, 184);
     doc.text(
-      'Dibuat melalui aplikasi Notaris Putri — Peta Lokasi Usaha (SHP) • Sumber basemap: © OpenStreetMap contributors / CARTO / Esri, Maxar, Earthstar Geographics',
+      'Dibuat melalui aplikasi Notaris Putri — Peta Lokasi Usaha (SHP) • Sumber basemap: © OpenStreetMap contributors / Esri, HERE, Garmin, Maxar, Earthstar Geographics',
       A3_W / 2,
       A3_H - 4,
       { align: 'center' },
@@ -614,9 +614,9 @@ export function PetaShp({ companyData }: { companyData?: any }) {
   const basemapsRef = useRef<{
     osm: L.TileLayer | null;
     esri: L.TileLayer | null;
-    positron: L.TileLayer | null;
+    light: L.TileLayer | null;
     active: string;
-  }>({ osm: null, esri: null, positron: null, active: 'Peta (OSM)' });
+  }>({ osm: null, esri: null, light: null, active: 'Peta (OSM)' });
   const prefilledRef = useRef(false);
 
   const [pemrakarsa, setPemrakarsa] = useState('');
@@ -723,20 +723,24 @@ export function PetaShp({ companyData }: { companyData?: any }) {
         attribution: 'Esri, Maxar, Earthstar Geographics',
       },
     );
-    const positron = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      maxZoom: 20,
-      maxNativeZoom: 19,
-      subdomains: 'abcd',
-      crossOrigin: true,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    });
+    // Basemap terang (putih, jalan abu-abu) — Esri Light Gray Canvas, gratis
+    // tanpa API key. Data tile-nya hanya sampai zoom 16 (di atas itu tile
+    // diperbesar dari zoom 16), jadi maxNativeZoom: 16.
+    const light = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      {
+        maxZoom: 20,
+        maxNativeZoom: 16,
+        crossOrigin: true,
+        attribution: 'Esri, HERE, Garmin, FAO, NOAA, USGS',
+      },
+    );
     osm.addTo(map);
-    basemapsRef.current = { osm, esri, positron, active: 'Peta (OSM)' };
+    basemapsRef.current = { osm, esri, light, active: 'Peta (OSM)' };
     map.on('baselayerchange', (e: any) => {
       basemapsRef.current.active = e.name;
     });
-    L.control.layers({ 'Peta (OSM)': osm, 'Satelit (Esri)': esri, 'Peta Putih (Terang)': positron }).addTo(map);
+    L.control.layers({ 'Peta (OSM)': osm, 'Satelit (Esri)': esri, 'Peta Terang (Esri)': light }).addTo(map);
 
     const drawnItems = new L.FeatureGroup();
     map.addLayer(drawnItems);
@@ -983,11 +987,11 @@ export function PetaShp({ companyData }: { companyData?: any }) {
           if (controlsEl) controlsEl.style.display = 'none';
           if (drawn) map.removeLayer(drawn);
           if (marker) map.removeLayer(marker);
-          // Basemap putih (CartoDB Positron) khusus tangkapan PDF.
-          if (bm.positron && prevActive !== 'Peta Putih (Terang)') {
+          // Basemap terang (Esri Light Gray) khusus tangkapan PDF.
+          if (bm.light && prevActive !== 'Peta Terang (Esri)') {
             if (bm.osm && map.hasLayer(bm.osm)) map.removeLayer(bm.osm);
             if (bm.esri && map.hasLayer(bm.esri)) map.removeLayer(bm.esri);
-            bm.positron.addTo(map);
+            bm.light.addTo(map);
             await sleep(1200);
           }
           // Peta dibuat persegi supaya mengisi bingkai A3 (hampir setinggi halaman).
@@ -1010,8 +1014,8 @@ export function PetaShp({ companyData }: { companyData?: any }) {
         } finally {
           // Kembalikan semua seperti semula.
           map.setView(center, zoom, { animate: false });
-          if (bm.positron && prevActive !== 'Peta Putih (Terang)') {
-            if (map.hasLayer(bm.positron)) map.removeLayer(bm.positron);
+          if (bm.light && prevActive !== 'Peta Terang (Esri)') {
+            if (map.hasLayer(bm.light)) map.removeLayer(bm.light);
             if (prevActive === 'Peta (OSM)' && bm.osm) bm.osm.addTo(map);
             if (prevActive === 'Satelit (Esri)' && bm.esri) bm.esri.addTo(map);
           }
