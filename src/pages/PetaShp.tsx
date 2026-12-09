@@ -6,7 +6,8 @@
 // Export: @mapbox/shp-write (write) + JSZip (tambah .prj WGS84 + .cpg UTF-8).
 // Luas memakai @turf/area (m2), centroid memakai @turf/centroid.
 // Print PDF A3 via jsPDF + html-to-image (gaya QGIS: peta putih + polygon
-// merah + grid meter EPSG:3857, kolom kanan, inset peta jalan, tabel DMS hal. 2).
+// merah arsir silang + grid DMS, kompas + skala di atas peta, kolom kanan,
+// inset peta jalan, tabel DMS hal. 2).
 // Redeploy trigger 2026-12-09: menu belum live (bundle produksi masih lama).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
@@ -171,21 +172,12 @@ function writeShapefile(props: any[], geoms: number[][][][]): Promise<{ shp: Dat
 }
 
 // ---------- PDF A3 (Peta Lokasi Usaha, gaya QGIS) ----------
-// A3 landscape (420 x 297 mm): peta putih + polygon merah + grid meter
-// (EPSG:3857, seperti "11887150.000E / 702000.000S"), kolom kanan
-// (judul, KETERANGAN + panah utara + skala, alamat, inset peta jalan),
-// tabel koordinat (DMS) di halaman 2.
+// A3 landscape (420 x 297 mm): peta putih + polygon merah arsir silang +
+// grid DMS (derajat, seperti "107°3'43\"E / 6°47'53\"S"), kompas + skala di
+// kiri atas peta, kolom kanan (judul RIK, KETERANGAN, alamat, inset peta
+// jalan), tabel koordinat (DMS) di halaman 2.
 const A3_W = 420;
 const A3_H = 297;
-
-// Proyeksi Web Mercator (EPSG:3857) — meter, sama seperti yang dipakai Leaflet.
-const R3857 = 6378137;
-function project3857(lat: number, lng: number): { x: number; y: number } {
-  return {
-    x: (lng * Math.PI * R3857) / 180,
-    y: R3857 * Math.log(Math.tan(Math.PI / 4 + ((lat * Math.PI) / 180) / 2)),
-  };
-}
 
 function toDMS(value: number, isLat: boolean): string {
   const hemi = isLat ? (value >= 0 ? 'LU' : 'LS') : value >= 0 ? 'BT' : 'BB';
@@ -197,10 +189,28 @@ function toDMS(value: number, isLat: boolean): string {
   return `${d}°${String(m).padStart(2, '0')}'${s.toFixed(2).padStart(5, '0')}" ${hemi}`;
 }
 
-function niceMeterStep(spanM: number): number {
-  const steps = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
-  for (const s of steps) if (spanM / s <= 6) return s;
-  return 5000;
+// Label grid DMS ala QGIS ("107°3'43\"E", "6°47'53\"S") — tanpa nol depan.
+function fmtDmsLabel(dec: number, isLat: boolean): string {
+  const hemi = isLat ? (dec >= 0 ? 'N' : 'S') : dec >= 0 ? 'E' : 'W';
+  const a = Math.abs(dec);
+  let d = Math.floor(a);
+  let m = Math.floor((a - d) * 60);
+  let s = Math.round(((a - d) * 60 - m) * 60);
+  if (s === 60) {
+    s = 0;
+    m += 1;
+  }
+  if (m === 60) {
+    m = 0;
+    d += 1;
+  }
+  return `${d}°${m}'${s}"${hemi}`;
+}
+
+function niceDmsStep(spanSec: number): number {
+  const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300];
+  for (const s of steps) if (spanSec / s <= 6) return s;
+  return 300;
 }
 
 function niceScaleDenom(raw: number): number {
@@ -210,24 +220,55 @@ function niceScaleDenom(raw: number): number {
   return best;
 }
 
-// Batang skala: pilih jarak total supaya panjang di kertas 40-70 mm.
+// Batang skala (4 segmen): pilih jarak total supaya panjang di kertas 40-50 mm
+// (tidak lebih dari 52 mm supaya muat di kotak putih kompas).
 function pickScaleBarDist(metersPerMm: number): { dist: number; mm: number } {
   if (!metersPerMm || !Number.isFinite(metersPerMm) || metersPerMm <= 0) return { dist: 0, mm: 0 };
-  const cands = [10, 20, 25, 50, 100, 200, 500];
+  const cands = [5, 10, 20, 40, 50, 100, 200, 500];
   for (const d of cands) {
     const mm = d / metersPerMm;
-    if (mm >= 40 && mm <= 70) return { dist: d, mm };
+    if (mm >= 40 && mm <= 50) return { dist: d, mm };
   }
+  const score = (mm: number) => (mm > 52 ? 1000 + mm : Math.abs(mm - 45));
   let best = cands[0];
   for (const d of cands) {
-    if (Math.abs(d / metersPerMm - 55) < Math.abs(best / metersPerMm - 55)) best = d;
+    if (score(d / metersPerMm) < score(best / metersPerMm)) best = d;
   }
   return { dist: best, mm: best / metersPerMm };
 }
 
-function fmtMeterLabel(v: number, isX: boolean): string {
-  if (isX) return `${v.toFixed(3)}E`;
-  return `${Math.abs(v).toFixed(3)}${v < 0 ? 'S' : 'N'}`;
+// Arsir silang merah di dalam polygon (garis diagonal 45° dua arah, dipotong
+// tepat di tepi polygon lewat hitung perpotongan garis-sisi).
+function hatchPolygon(doc: jsPDF, pts: Array<[number, number]>, spacing: number): void {
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  doc.setDrawColor(220, 38, 38);
+  doc.setLineWidth(0.25);
+  for (const dir of [1, -1]) {
+    const cMin = dir === 1 ? minX - maxY : minX + minY;
+    const cMax = dir === 1 ? maxX - minY : maxX + maxY;
+    for (let c = Math.ceil(cMin / spacing) * spacing; c <= cMax; c += spacing) {
+      const hits: Array<[number, number]> = [];
+      for (let i = 0; i < pts.length; i++) {
+        const [x1, y1] = pts[i];
+        const [x2, y2] = pts[(i + 1) % pts.length];
+        const f1 = dir === 1 ? x1 - y1 - c : x1 + y1 - c;
+        const f2 = dir === 1 ? x2 - y2 - c : x2 + y2 - c;
+        if ((f1 < 0 && f2 >= 0) || (f1 >= 0 && f2 < 0)) {
+          const t = f1 / (f1 - f2);
+          hits.push([x1 + (x2 - x1) * t, y1 + (y2 - y1) * t]);
+        }
+      }
+      hits.sort((a, b) => a[0] - b[0]);
+      for (let i = 0; i + 1 < hits.length; i += 2) {
+        doc.line(hits[i][0], hits[i][1], hits[i + 1][0], hits[i + 1][1]);
+      }
+    }
+  }
 }
 
 type A3PdfInput = {
@@ -237,8 +278,8 @@ type A3PdfInput = {
   insetDataUrl: string | null;
   insetImgW: number;
   insetImgH: number;
-  bounds: { west: number; east: number; south: number; north: number }; // meter EPSG:3857
-  insetBounds: { west: number; east: number; south: number; north: number }; // meter EPSG:3857
+  bounds: { west: number; east: number; south: number; north: number }; // derajat (lng/lat)
+  insetBounds: { west: number; east: number; south: number; north: number }; // derajat (lng/lat)
   zoom: number;
   centerLat: number;
   pemrakarsa: string;
@@ -250,7 +291,6 @@ type A3PdfInput = {
 
 function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
   const M = 10;
-  const dateStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   const metersPerPixel = (156543.03392 * Math.cos((d.centerLat * Math.PI) / 180)) / Math.pow(2, d.zoom);
 
   // ----- Peta (halaman 1, kiri, hampir setinggi halaman) -----
@@ -279,7 +319,9 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     doc.text('Peta tidak dapat dimuat', frameX + frameW / 2, frameY + frameH / 2, { align: 'center' });
   }
 
-  // Proyeksi meter -> posisi PDF (dipakai polygon utama + inset).
+  // Proyeksi derajat -> posisi PDF (dipakai polygon utama + inset).
+  // x linier terhadap bujur (persis), y linier terhadap lintang (galat <0,1 mm
+  // pada rentang kecil seperti ini).
   const toPdfIn = (
     lat: number,
     lng: number,
@@ -288,13 +330,10 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     fy: number,
     fw: number,
     fh: number,
-  ): [number, number] => {
-    const p = project3857(lat, lng);
-    return [
-      fx + ((p.x - b.west) / (b.east - b.west)) * fw,
-      fy + ((b.north - p.y) / (b.north - b.south)) * fh,
-    ];
-  };
+  ): [number, number] => [
+    fx + ((lng - b.west) / (b.east - b.west)) * fw,
+    fy + ((b.north - lat) / (b.north - b.south)) * fh,
+  ];
   const drawPolygonRed = (
     ring: Array<[number, number]>,
     b: { west: number; east: number; south: number; north: number },
@@ -303,21 +342,22 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     fw: number,
     fh: number,
     lineW: number,
+    hatch: boolean,
   ): void => {
     if (ring.length < 3) return;
     const pts = ring.map(([lat, lng]) => toPdfIn(lat, lng, b, fx, fy, fw, fh));
+    if (hatch) hatchPolygon(doc, pts, 2.5);
     const [x0, y0] = pts[0];
     const rel: Array<[number, number]> = [];
     for (let i = 1; i < pts.length; i++) rel.push([pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]]);
-    doc.setFillColor(254, 242, 242);
     doc.setDrawColor(220, 38, 38);
     doc.setLineWidth(lineW);
-    doc.lines(rel, x0, y0, [1, 1], 'FD', true);
+    doc.lines(rel, x0, y0, [1, 1], 'S', true);
   };
 
-  // Polygon merah di atas peta + label nama perusahaan di tengah polygon pertama.
+  // Polygon merah arsir silang di atas peta + label nama perusahaan di tengah polygon pertama.
   for (const ring of d.polygons) {
-    drawPolygonRed(ring, d.bounds, frameX, frameY, frameW, frameH, 0.8);
+    drawPolygonRed(ring, d.bounds, frameX, frameY, frameW, frameH, 0.8, true);
   }
   if (d.polygons.length > 0 && d.polygons[0].length >= 3) {
     const ring = d.polygons[0];
@@ -334,33 +374,115 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     doc.text(d.pemrakarsa || 'Lokasi Usaha', sx / ring.length, sy / ring.length, { align: 'center' });
   }
 
-  // Bingkai + grid meter (label di keempat tepi, seperti QGIS).
-  const stepX = niceMeterStep(d.bounds.east - d.bounds.west);
-  const stepY = niceMeterStep(d.bounds.north - d.bounds.south);
+  // Bingkai + grid DMS (label biru di keempat tepi, seperti QGIS).
+  const stepX = niceDmsStep((d.bounds.east - d.bounds.west) * 3600);
+  const stepY = niceDmsStep((d.bounds.north - d.bounds.south) * 3600);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(30, 130, 200);
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.6);
   doc.rect(frameX, frameY, frameW, frameH, 'S');
   doc.setLineWidth(0.4);
-  for (let k = Math.ceil(d.bounds.west / stepX); k * stepX <= d.bounds.east; k++) {
-    const e = k * stepX;
-    const x = frameX + ((e - d.bounds.west) / (d.bounds.east - d.bounds.west)) * frameW;
+  for (let k = Math.ceil((d.bounds.west * 3600) / stepX); (k * stepX) / 3600 <= d.bounds.east; k++) {
+    const lng = (k * stepX) / 3600;
+    const x = frameX + ((lng - d.bounds.west) / (d.bounds.east - d.bounds.west)) * frameW;
     doc.line(x, frameY - 2, x, frameY);
     doc.line(x, frameY + frameH, x, frameY + frameH + 2);
-    doc.text(fmtMeterLabel(e, true), x, frameY - 3.5, { align: 'center' });
-    doc.text(fmtMeterLabel(e, true), x, frameY + frameH + 6, { align: 'center' });
+    doc.text(fmtDmsLabel(lng, false), x, frameY - 3.5, { align: 'center' });
+    doc.text(fmtDmsLabel(lng, false), x, frameY + frameH + 6, { align: 'center' });
   }
-  for (let k = Math.ceil(d.bounds.south / stepY); k * stepY <= d.bounds.north; k++) {
-    const n = k * stepY;
-    const y = frameY + ((d.bounds.north - n) / (d.bounds.north - d.bounds.south)) * frameH;
+  for (let k = Math.ceil((d.bounds.south * 3600) / stepY); (k * stepY) / 3600 <= d.bounds.north; k++) {
+    const lat = (k * stepY) / 3600;
+    const y = frameY + ((d.bounds.north - lat) / (d.bounds.north - d.bounds.south)) * frameH;
     doc.line(frameX - 2, y, frameX, y);
     doc.line(frameX + frameW, y, frameX + frameW + 2, y);
-    doc.text(fmtMeterLabel(n, false), frameX - 2.5, y + 1.2, { align: 'right' });
-    const label = fmtMeterLabel(n, false);
+    doc.text(fmtDmsLabel(lat, true), frameX - 2.5, y + 1.2, { align: 'right' });
+    const label = fmtDmsLabel(lat, true);
     const w = doc.getTextWidth(label);
     doc.text(label, frameX + frameW + 4.5, y + w / 2, { angle: 90 });
+  }
+
+  // Kompas + skala di kiri atas peta (seperti contoh QGIS).
+  const metersPerMm = d.mapDataUrl && d.imgW > 0 ? (metersPerPixel * d.imgW) / Math.max(1, frameW) : 0;
+  if (metersPerMm > 0) {
+    const bx = frameX + 6;
+    const by = frameY + 6;
+    const bw = 58;
+    const bh = 60;
+    doc.setFillColor(255, 255, 255);
+    doc.rect(bx, by, bw, bh, 'F');
+    // Bintang kompas (N hitam, E/S/W putih, diagonal abu-abu).
+    const ccx = bx + 16;
+    const ccy = by + 16;
+    const R = 10;
+    const triAt = (angleDeg: number, len: number, halfW: number): void => {
+      const dx = Math.sin((angleDeg * Math.PI) / 180);
+      const dy = -Math.cos((angleDeg * Math.PI) / 180);
+      const px = -dy;
+      const py = dx;
+      doc.triangle(ccx + dx * len, ccy + dy * len, ccx + px * halfW, ccy + py * halfW, ccx - px * halfW, ccy - py * halfW, 'F');
+    };
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.5);
+    doc.setFillColor(255, 255, 255);
+    doc.circle(ccx, ccy, R + 1.5, 'FD');
+    for (const a of [0, 90, 180, 270]) {
+      if (a === 0) {
+        doc.setFillColor(15, 23, 42);
+        triAt(a, R, 2.2);
+      } else {
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(15, 23, 42);
+        doc.setLineWidth(0.4);
+        // Segitiga putih berbingkai: gambar isi lalu garis tepi manual.
+        const dx = Math.sin((a * Math.PI) / 180);
+        const dy = -Math.cos((a * Math.PI) / 180);
+        const px = -dy;
+        const py = dx;
+        doc.triangle(ccx + dx * R, ccy + dy * R, ccx + px * 2.2, ccy + py * 2.2, ccx - px * 2.2, ccy - py * 2.2, 'FD');
+      }
+    }
+    doc.setFillColor(150, 150, 150);
+    for (const a of [45, 135, 225, 315]) triAt(a, R * 0.6, 1.4);
+    doc.setFillColor(15, 23, 42);
+    doc.circle(ccx, ccy, 1, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(15, 23, 42);
+    doc.text('N', ccx, ccy - R - 4.5, { align: 'center' });
+    doc.text('E', ccx + R + 3, ccy + 3, { align: 'left' });
+    doc.text('S', ccx, ccy + R + 7, { align: 'center' });
+    doc.text('W', ccx - R - 3, ccy + 3, { align: 'right' });
+    // Skala numerik + batang skala 4 segmen.
+    const denom = niceScaleDenom(metersPerMm * 1000);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text(`SKALA 1:${denom}`, bx + bw / 2, by + 38, { align: 'center' });
+    const bar = pickScaleBarDist(metersPerMm);
+    const barX = bx + (bw - bar.mm) / 2;
+    const barY = by + 42;
+    const segW = bar.mm / 4;
+    for (let i = 0; i < 4; i++) {
+      if (i % 2 === 0) {
+        doc.setFillColor(15, 23, 42);
+        doc.rect(barX + i * segW, barY, segW, 3.5, 'F');
+      } else {
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(15, 23, 42);
+        doc.setLineWidth(0.4);
+        doc.rect(barX + i * segW, barY, segW, 3.5, 'FD');
+      }
+    }
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(15, 23, 42);
+    for (let i = 0; i <= 4; i++) {
+      const v = (bar.dist / 4) * i;
+      doc.text(v === 0 ? '0' : v.toLocaleString('id-ID'), barX + i * segW, barY + 8, { align: 'center' });
+    }
+    doc.setFontSize(7.5);
+    doc.text('Meters', bx + bw / 2, by + 56, { align: 'center' });
   }
 
   // ----- Kolom kanan -----
@@ -368,87 +490,44 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
   const pw = A3_W - M - px; // 118
   let py = 16;
 
-  // Kotak judul.
+  // Kotak judul ("RIK" + nama perusahaan, seperti contoh QGIS).
   const titleTop = py;
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.6);
-  doc.rect(px, titleTop, pw, 26, 'S');
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(100, 116, 139);
-  doc.text('PETA LOKASI USAHA', px + pw / 2, titleTop + 7, { align: 'center' });
+  doc.rect(px, titleTop, pw, 24, 'S');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
+  doc.setFontSize(12);
   doc.setTextColor(15, 23, 42);
+  doc.text('RIK', px + pw / 2, titleTop + 8, { align: 'center' });
+  doc.setFontSize(13);
   const nameLines = doc.splitTextToSize(d.pemrakarsa || 'Lokasi Usaha', pw - 10);
-  doc.text(nameLines, px + pw / 2, titleTop + 15, { align: 'center' });
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text(dateStr, px + pw / 2, titleTop + 15 + nameLines.length * 5 + 1, { align: 'center' });
-  py = titleTop + 26 + 4;
+  doc.text(nameLines, px + pw / 2, titleTop + 16, { align: 'center' });
+  py = titleTop + 24 + 4;
 
-  // Kotak KETERANGAN: legenda + panah utara + skala + batang skala + luas.
+  // Kotak KETERANGAN: legenda arsir + total luas.
   const ketTop = py;
-  let ky = ketTop + 6;
+  let ky = ketTop + 7;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(15, 23, 42);
   doc.text('KETERANGAN :', px + 4, ky);
   ky += 9;
+  // Swatch arsir silang.
   doc.setDrawColor(220, 38, 38);
   doc.setLineWidth(0.7);
   doc.rect(px + 4, ky - 4, 10, 6, 'S');
+  doc.setLineWidth(0.25);
+  doc.line(px + 4, ky + 2, px + 10, ky - 4);
+  doc.line(px + 4, ky - 1, px + 7, ky - 4);
+  doc.line(px + 7, ky + 2, px + 14, ky - 4);
+  doc.line(px + 14, ky + 2, px + 8, ky - 4);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(15, 23, 42);
-  doc.text('Lokasi Usaha', px + 18, ky);
-  ky += 12;
-  // Panah utara besar (tengah kotak).
-  const nx = px + pw / 2;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  doc.text('N', nx, ky + 2, { align: 'center' });
-  doc.setFillColor(15, 23, 42);
-  doc.triangle(nx, ky + 5, nx - 7, ky + 22, nx + 7, ky + 22, 'F');
-  ky += 28;
-  // Skala numerik + batang skala (hanya bila ada gambar peta).
-  const metersPerMm = d.mapDataUrl && d.imgW > 0 ? (metersPerPixel * d.imgW) / Math.max(1, frameW) : 0;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  if (metersPerMm > 0) {
-    const denom = niceScaleDenom(metersPerMm * 1000);
-    doc.text(`SKALA ± 1 : ${denom.toLocaleString('id-ID')}`, nx, ky, { align: 'center' });
-    ky += 8;
-    const bar = pickScaleBarDist(metersPerMm);
-    const barX = nx - bar.mm / 2;
-    const barY = ky;
-    doc.setFillColor(15, 23, 42);
-    doc.rect(barX, barY, bar.mm / 2, 3.5, 'F');
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(15, 23, 42);
-    doc.setLineWidth(0.4);
-    doc.rect(barX + bar.mm / 2, barY, bar.mm / 2, 3.5, 'FD');
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(15, 23, 42);
-    doc.text('0', barX, barY + 8, { align: 'center' });
-    doc.text((bar.dist / 2).toLocaleString('id-ID'), barX + bar.mm / 2, barY + 8, { align: 'center' });
-    doc.text(`${bar.dist.toLocaleString('id-ID')} m`, barX + bar.mm, barY + 8, { align: 'center' });
-    ky = barY + 13;
-  } else {
-    doc.text('SKALA ± 1 : -', nx, ky, { align: 'center' });
-    ky += 8 + 13;
-  }
-  doc.setFontSize(8.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text(
-    `Luas tapak: ${Math.round(d.totalArea).toLocaleString('id-ID')} m² (${(d.totalArea / 10000).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ha)`,
-    nx,
-    ky,
-    { align: 'center' },
-  );
-  ky += 5;
+  const luasTxt =
+    d.totalArea > 0 ? `Lokasi Usaha (Total Luas = ${Math.round(d.totalArea).toLocaleString('id-ID')} m²)` : 'Lokasi Usaha';
+  doc.text(luasTxt, px + 18, ky);
+  ky += 6;
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.6);
   doc.rect(px, ketTop, pw, ky - ketTop, 'S');
@@ -485,7 +564,7 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     const iy = insY + (insH2 - ih) / 2;
     doc.addImage(d.insetDataUrl, 'PNG', ix, iy, iw, ih);
     for (const ring of d.polygons) {
-      drawPolygonRed(ring, d.insetBounds, ix, iy, iw, ih, 0.5);
+      drawPolygonRed(ring, d.insetBounds, ix, iy, iw, ih, 0.5, false);
     }
     if (d.centroid) {
       const [clat, clng] = d.centroid;
@@ -937,17 +1016,16 @@ export function PetaShp({ companyData }: { companyData?: any }) {
         m.once('moveend', finish);
         window.setTimeout(finish, timeoutMs);
       });
-    const bounds3857 = (m: L.Map) => {
+    const boundsDeg = (m: L.Map) => {
       const b = m.getBounds();
-      const sw = project3857(b.getSouth(), b.getWest());
-      const ne = project3857(b.getNorth(), b.getEast());
-      return { west: sw.x, east: ne.x, south: sw.y, north: ne.y };
+      return { west: b.getWest(), east: b.getEast(), south: b.getSouth(), north: b.getNorth() };
     };
-    const fallbackBounds = () => {
-      const sw = project3857(DEFAULT_CENTER[0] - 0.05, DEFAULT_CENTER[1] - 0.05);
-      const ne = project3857(DEFAULT_CENTER[0] + 0.05, DEFAULT_CENTER[1] + 0.05);
-      return { west: sw.x, east: ne.x, south: sw.y, north: ne.y };
-    };
+    const fallbackBounds = () => ({
+      west: DEFAULT_CENTER[1] - 0.05,
+      east: DEFAULT_CENTER[1] + 0.05,
+      south: DEFAULT_CENTER[0] - 0.05,
+      north: DEFAULT_CENTER[0] + 0.05,
+    });
     try {
       const map = mapRef.current;
       const mapEl = mapElRef.current;
@@ -973,15 +1051,21 @@ export function PetaShp({ companyData }: { companyData?: any }) {
       let zoom = DEFAULT_ZOOM;
       let centerLat = DEFAULT_CENTER[0];
       if (map && mapEl) {
-        const center = map.getCenter();
-        zoom = map.getZoom();
-        centerLat = center.lat;
+        const origCenter = map.getCenter();
+        const origZoom = map.getZoom();
         const bm = basemapsRef.current;
         const prevActive = bm.active;
         const prevHeight = mapEl.style.height;
         const controlsEl = mapEl.querySelector('.leaflet-control-container') as HTMLElement | null;
         const drawn = drawnRef.current;
         const marker = markerRef.current;
+        // Batas gabungan semua polygon (untuk auto-fit).
+        let polyBounds: L.LatLngBounds | null = null;
+        for (const ring of polyRings) {
+          if (ring.length < 3) continue;
+          const b = L.latLngBounds(ring.map(([lat, lng]) => L.latLng(lat, lng)));
+          polyBounds = polyBounds ? polyBounds.extend(b) : b;
+        }
         try {
           // Sembunyikan UI + polygon/marker (PDF gambar ulang polygon merah).
           if (controlsEl) controlsEl.style.display = 'none';
@@ -998,22 +1082,32 @@ export function PetaShp({ companyData }: { companyData?: any }) {
           mapEl.style.height = `${mapEl.clientWidth}px`;
           map.invalidateSize();
           await sleep(900);
+          // Auto-fit ke polygon (maks. zoom 19) supaya polygon mengisi bingkai
+          // seperti contoh QGIS; bila tanpa polygon, pakai tampilan sekarang.
+          if (polyBounds) {
+            map.fitBounds(polyBounds, { padding: [60, 60], maxZoom: 19, animate: false });
+            await waitMoveEnd(map, 1500);
+            await sleep(1000);
+          }
+          const fitCenter = map.getCenter();
+          zoom = map.getZoom();
+          centerLat = fitCenter.lat;
           imgW = mapEl.clientWidth;
           imgH = mapEl.clientHeight;
-          bounds = bounds3857(map);
+          bounds = boundsDeg(map);
           mapDataUrl = await toPng(mapEl, { cacheBust: true, pixelRatio: 2 }).catch(() => null);
-          // Inset: zoom out 4 tingkat dari posisi yang sama.
+          // Inset: zoom out 4 tingkat dari posisi polygon.
           const insetZoom = Math.max(10, zoom - 4);
-          map.setView(center, insetZoom, { animate: false });
+          map.setView(fitCenter, insetZoom, { animate: false });
           await waitMoveEnd(map, 1500);
           await sleep(1000);
           insetImgW = mapEl.clientWidth;
           insetImgH = mapEl.clientHeight;
-          insetBounds = bounds3857(map);
+          insetBounds = boundsDeg(map);
           insetDataUrl = await toPng(mapEl, { cacheBust: true, pixelRatio: 1 }).catch(() => null);
         } finally {
           // Kembalikan semua seperti semula.
-          map.setView(center, zoom, { animate: false });
+          map.setView(origCenter, origZoom, { animate: false });
           if (bm.light && prevActive !== 'Peta Terang (Esri)') {
             if (map.hasLayer(bm.light)) map.removeLayer(bm.light);
             if (prevActive === 'Peta (OSM)' && bm.osm) bm.osm.addTo(map);
