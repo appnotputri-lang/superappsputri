@@ -107,6 +107,46 @@ const getEnAutoIzin = (tingkatRisiko: string) => {
   return '-';
 };
 
+// ---- Data DPB lokal (bulk-save 1.559 kode, 2026-12-09) ----
+// Menggantikan endpoint mati dpb/v1 di addKbli. Dipetakan ke bentuk
+// DpbScopeData yang dipakai calculateScopeData / getDpbScopeOptions /
+// useEffect pengisi otomatis (bentuk lama dari parse HTML, {deskripsi,
+// skala}, TIDAK cocok dengan pembaca itu — itu sebabnya auto-isi tidak
+// pernah jalan). Scope tanpa tabel ketentuan tetap dimunculkan dengan
+// satu baris skalaUsaha 'Semua' supaya namanya tidak hilang.
+let dpbLocalPromise: Promise<Record<string, any> | null> | null = null;
+function loadDpbLocalData(): Promise<Record<string, any> | null> {
+  if (!dpbLocalPromise) {
+    dpbLocalPromise = fetch('/data/kbli-2025/dpb-ruang-lingkup.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+  }
+  return dpbLocalPromise;
+}
+
+async function loadDpbScopesLocal(kode: string): Promise<DpbScopeData[] | null> {
+  const local = await loadDpbLocalData().catch(() => null);
+  const d = local?.[kode];
+  if (!d || !Array.isArray(d.ruangLingkup)) return null;
+  const out: DpbScopeData[] = [];
+  for (const s of d.ruangLingkup) {
+    const ket = Array.isArray(s.ketentuan) ? s.ketentuan : [];
+    if (ket.length === 0) {
+      out.push({ ruangLingkup: s.nama, skalaUsaha: 'Semua', tingkatRisiko: '', izin: '' });
+    } else {
+      for (const k of ket) {
+        out.push({
+          ruangLingkup: s.nama,
+          skalaUsaha: k.skala || 'Semua',
+          tingkatRisiko: k.tingkatRisiko || '',
+          izin: k.perizinan || '',
+        });
+      }
+    }
+  }
+  return out.length > 0 ? out : null;
+}
+
 const KBLISuggestions: React.FC = () => {
   const [viewMode, setViewMode] = useState<'list' | 'form'>('list');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -240,7 +280,7 @@ const KBLISuggestions: React.FC = () => {
          match = dpb.find(d => d.ruangLingkup === ruangLingkup);
       }
 
-      if (match) {
+      if (match && match.tingkatRisiko) {
         return { tingkatResiko: match.tingkatRisiko, izin: getAutoIzin(match.tingkatRisiko) };
       }
     }
@@ -383,81 +423,13 @@ const KBLISuggestions: React.FC = () => {
         console.log(`[Cache Hit] KBLI ${item.kode}`);
         // We already have it in dpbCache[item.kode]
       } else {
-        console.log(`[Fetching] API untuk KBLI ${item.kode}...`);
-        
-        // Add a 2-second timeout to avoid persistent loader hangs
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2000);
-
-        try {
-          const response = await fetch(`https://dpb.unpad.ac.id/wp-json/dpb/v1/kbli2025-detail?kode=${item.kode}`, {
-            signal: controller.signal
-          });
-          clearTimeout(timeoutId);
-          const data = await response.json();
-          
-          console.log(`[Response API] KBLI ${item.kode}:`, data);
-          
-          if (data.success && data.html) {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(data.html, 'text/html');
-            
-            const rawScopes: any[] = [];
-            const sections = Array.from(doc.querySelectorAll('.dpb-oss-section'));
-            const rlSection = sections.find(sec => {
-                const title = sec.querySelector('.dpb-oss-section-title');
-                return title && title.textContent?.trim().toLowerCase() === 'ruang lingkup';
-            });
-
-            if (rlSection) {
-                const accordions = Array.from(rlSection.querySelectorAll('.dpb-oss-accordion-item'));
-                
-                accordions.forEach(acc => {
-                    const titleSpan = acc.querySelector('.dpb-oss-accordion-head span');
-                    const deskripsi = titleSpan ? titleSpan.textContent?.trim() || '' : '';
-
-                    const panels = acc.querySelectorAll('.dpb-oss-tab-panel');
-                    const skalaData: any = {
-                       mikro: { risiko: 'Rendah', perizinan: '-' },
-                       kecil: { risiko: 'Rendah', perizinan: '-' },
-                       menengah: { risiko: 'Rendah', perizinan: '-' },
-                       besar: { risiko: 'Rendah', perizinan: '-' }
-                    };
-
-                    panels.forEach(panel => {
-                        let skala = 'mikro';
-                        const dataPanel = panel.getAttribute('data-panel') || '';
-                        if (dataPanel.includes('mikro')) skala = 'mikro';
-                        else if (dataPanel.includes('kecil')) skala = 'kecil';
-                        else if (dataPanel.includes('menengah')) skala = 'menengah';
-                        else if (dataPanel.includes('besar')) skala = 'besar';
-
-                        const infoItems = panel.querySelectorAll('.dpb-oss-info-item');
-                        let risiko = '';
-                        let perizinan = '';
-
-                        infoItems.forEach(item => {
-                           const label = item.querySelector('.dpb-oss-info-label')?.textContent?.trim();
-                           const value = item.querySelector('.dpb-oss-info-value')?.textContent?.trim();
-                           if (label === 'Tingkat Risiko') risiko = value || '';
-                           if (label === 'Perizinan Berusaha') perizinan = value || '';
-                        });
-                        
-                        skalaData[skala] = { risiko, perizinan };
-                    });
-
-                    rawScopes.push({ deskripsi, skala: skalaData });
-                });
-            }
-            
-            console.log(`[Hasil Parsing DPB Scopes] HTML KBLI ${item.kode}:`, rawScopes);
-            currentFetchedScopes = rawScopes;
-            
-            setDpbCache(prev => ({ ...prev, [item.kode]: rawScopes }));
-          }
-        } catch (fetchErr) {
-          clearTimeout(timeoutId);
-          console.warn(`Fetch aborted or failed for KBLI ${item.kode}:`, fetchErr);
+        // Data DPB lokal (bulk-save) — ganti endpoint mati dpb/v1.
+        // Bentuknya DpbScopeData, sesuai yang dibaca calculateScopeData /
+        // getDpbScopeOptions / useEffect pengisi otomatis.
+        const scopes = await loadDpbScopesLocal(item.kode);
+        if (scopes && scopes.length > 0) {
+          currentFetchedScopes = scopes;
+          setDpbCache((prev) => ({ ...prev, [item.kode]: scopes }));
         }
       }
     } catch (error) {
@@ -635,81 +607,11 @@ const KBLISuggestions: React.FC = () => {
           if (dpbCache[item.kode]) {
             currentFetchedScopes = dpbCache[item.kode];
           } else {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 2500);
-
-            try {
-              const response = await fetch(`https://dpb.unpad.ac.id/wp-json/dpb/v1/kbli2025-detail?kode=${item.kode}`, {
-                signal: controller.signal
-              });
-              clearTimeout(timeoutId);
-              const data = await response.json();
-
-              if (data.success && data.html) {
-                const parser = new DOMParser();
-                const doc = parser.parseFromString(data.html, 'text/html');
-                const rawScopes: DpbScopeData[] = [];
-                const sections = Array.from(doc.querySelectorAll('.dpb-oss-section'));
-                const rlSection = sections.find(sec => {
-                  const title = sec.querySelector('.dpb-oss-section-title');
-                  return title && title.textContent?.trim().toLowerCase() === 'ruang lingkup';
-                });
-
-                if (rlSection) {
-                  const accordions = Array.from(rlSection.querySelectorAll('.dpb-oss-accordion-item'));
-                  const cards = Array.from(rlSection.querySelectorAll('.dpb-oss-scope-card'));
-
-                  if (accordions.length > 0) {
-                    accordions.forEach(acc => {
-                      const titleSpan = acc.querySelector('.dpb-oss-accordion-head span');
-                      const ruangLingkup = titleSpan ? titleSpan.textContent?.trim() || '' : '';
-
-                      const panels = acc.querySelectorAll('.dpb-oss-tab-panel');
-                      if (panels.length > 0) {
-                        panels.forEach(panel => {
-                          let skala = 'Semua';
-                          const dataPanel = panel.getAttribute('data-panel') || '';
-                          if (dataPanel.includes('mikro')) skala = 'Mikro';
-                          else if (dataPanel.includes('kecil')) skala = 'Kecil';
-                          else if (dataPanel.includes('menengah')) skala = 'Menengah';
-                          else if (dataPanel.includes('besar')) skala = 'Besar';
-
-                          const infoItems = panel.querySelectorAll('.dpb-oss-info-item');
-                          let risiko = '';
-                          let izin = '';
-
-                          infoItems.forEach(item => {
-                            const label = item.querySelector('.dpb-oss-info-label')?.textContent?.trim();
-                            const value = item.querySelector('.dpb-oss-info-value')?.textContent?.trim();
-                            if (label === 'Tingkat Risiko') risiko = value || '';
-                            if (label === 'Perizinan Berusaha') izin = value || '';
-                          });
-
-                          if (ruangLingkup) {
-                            rawScopes.push({ ruangLingkup, skalaUsaha: skala, tingkatRisiko: risiko, izin });
-                          }
-                        });
-                      } else {
-                        if (ruangLingkup) {
-                          rawScopes.push({ ruangLingkup, skalaUsaha: "Semua", tingkatRisiko: "", izin: "" });
-                        }
-                      }
-                    });
-                  } else if (cards.length > 0) {
-                    cards.forEach(card => {
-                      const ruangLingkup = card.textContent?.trim();
-                      if (ruangLingkup) {
-                        rawScopes.push({ ruangLingkup, skalaUsaha: "Semua", tingkatRisiko: "", izin: "" });
-                      }
-                    });
-                  }
-                }
-                currentFetchedScopes = rawScopes;
-                setDpbCache(prev => ({ ...prev, [item.kode]: rawScopes }));
-              }
-            } catch (err) {
-              clearTimeout(timeoutId);
-              console.warn(`Fetch aborted/failed for ${item.kode}:`, err);
+            // Data DPB lokal (bulk-save) — ganti endpoint mati dpb/v1.
+            const scopes = await loadDpbScopesLocal(item.kode);
+            if (scopes && scopes.length > 0) {
+              currentFetchedScopes = scopes;
+              setDpbCache((prev) => ({ ...prev, [item.kode]: scopes }));
             }
           }
         } catch (err) {
