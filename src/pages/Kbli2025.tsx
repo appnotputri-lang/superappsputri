@@ -208,6 +208,36 @@ export function parseDpbDetail(html: string): DpbDetail {
 }
 
 async function fetchDpbDetail(code: string): Promise<DpbDetail> {
+  // 1) Proxy server app (Pages Function /api/kbli/dpb-detail): ambil HTML
+  // halaman DPB dari server, jadi tidak kena CORS browser dan tidak butuh
+  // API DPB (dpb/v1 sudah dihapus). Halaman yang diambil persis
+  // https://dpb.unpad.ac.id/kbli2025/<kode>/, lalu di-parse di bawah.
+  try {
+    const proxyRes = await fetch(`/api/kbli/dpb-detail?kode=${code}`);
+    if (proxyRes.ok) {
+      const proxyData = await proxyRes.json();
+      if (proxyData?.success && proxyData?.html) return parseDpbDetail(proxyData.html);
+    }
+  } catch {
+    // Lanjut ke fallback di bawah.
+  }
+  // 2) Halaman WordPress standar DPB: API kustom DPB (dpb/v1) sudah tidak ada
+  // di daftar route wp-json (cek 2026-12-09: namespace dpb/v1 hilang, itu
+  // sebabnya endpoint lama 404). Dicoba karena murah; di browser user
+  // wp/v2/pages untuk slug/search 46100 mengembalikan [] kosong.
+  try {
+    const pageRes = await fetch(
+      `https://dpb.unpad.ac.id/wp-json/wp/v2/pages?slug=${code}&_fields=content`,
+    );
+    if (pageRes.ok) {
+      const pages = await pageRes.json();
+      const html = Array.isArray(pages) ? pages[0]?.content?.rendered : undefined;
+      if (typeof html === 'string' && html.length > 0) return parseDpbDetail(html);
+    }
+  } catch {
+    // Lanjut ke fallback di bawah.
+  }
+  // 3) Fallback: endpoint API lama DPB, bila suatu saat dikembalikan.
   const res = await fetch(`${DPB_API}?kode=${code}`);
   if (!res.ok) throw new Error(`DPB HTTP ${res.status}`);
   const data = await res.json();
