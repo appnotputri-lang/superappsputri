@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Search, Database, Copy, Check, ChevronLeft, ChevronRight, Loader2, AlertTriangle, BookOpen } from 'lucide-react';
+import { Search, Database, Copy, Check, ChevronLeft, ChevronRight, Loader2, AlertTriangle, BookOpen, X } from 'lucide-react';
 
 interface KbliLevelItem {
   code: string;
@@ -36,12 +36,16 @@ interface KelompokView {
   skalaRisiko: Record<string, string[]>;
   perizinan: string[];
   jangkaWaktu: string[];
+  haystack: string;
 }
 
 const DATA_BASE = '/data/kbli-2025';
 const PAGE_SIZE = 20;
 const SKALA_USAHA = ['mikro', 'kecil', 'menengah', 'besar'] as const;
 const RISIKO_LEVELS = ['Rendah', 'Menengah Rendah', 'Menengah Tinggi', 'Tinggi'];
+const PERIZINAN_OPTIONS = ['NIB', 'Izin', 'Sertifikat Standar'];
+// Kata pengisi yang sering diketik pengguna tapi tidak ada di data.
+const SEARCH_FILLERS = new Set(['kbli', 'kode']);
 
 function jenisBadgeClass(jenis: string): string {
   if (jenis.startsWith('Hapus')) return 'bg-red-50 text-red-700 border-red-200';
@@ -51,6 +55,39 @@ function jenisBadgeClass(jenis: string): string {
   if (jenis.startsWith('Pecah')) return 'bg-violet-50 text-violet-700 border-violet-200';
   if (jenis.startsWith('Kode/Cakupan Baru')) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
   return 'bg-slate-50 text-slate-600 border-slate-200';
+}
+
+// Pecah kata kunci jadi kata-kata (buang kata pengisi seperti "kbli").
+// Tiap kata harus muncul di salah satu field item (AND antar kata),
+// jadi urutan kata bebas — "rambut pangkas" tetap ketemu.
+function parseSearchQuery(term: string): { words: string[]; phrase: string } {
+  const phrase = term.toLowerCase().trim().replace(/\s+/g, ' ');
+  const words = phrase.split(' ').filter((w) => w && !SEARCH_FILLERS.has(w));
+  return { words, phrase: words.join(' ') };
+}
+
+// Skor relevansi: kode persis > awalan kode > frasa di judul > semua kata di judul > field lain.
+function searchScore(it: { code: string; title: string }, words: string[], phrase: string): number {
+  if (words.length === 0) return 0;
+  if (words.length === 1 && it.code === words[0]) return 100;
+  if (words.length === 1 && it.code.startsWith(words[0])) return 80;
+  const title = it.title.toLowerCase();
+  if (phrase && title.includes(phrase)) return 60;
+  if (words.every((w) => title.includes(w))) return 50;
+  return 10;
+}
+
+function pageList(current: number, total: number): (number | '…')[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages = [...new Set([1, total, current - 1, current, current + 1])]
+    .filter((p) => p >= 1 && p <= total)
+    .sort((a, b) => a - b);
+  const out: (number | '…')[] = [];
+  for (let i = 0; i < pages.length; i++) {
+    if (i > 0 && pages[i] - pages[i - 1] > 1) out.push('…');
+    out.push(pages[i]);
+  }
+  return out;
 }
 
 async function fetchJson<T>(file: string): Promise<T> {
@@ -68,6 +105,7 @@ export const Kbli2025: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [jenisFilter, setJenisFilter] = useState('');
   const [risikoFilter, setRisikoFilter] = useState('');
+  const [perizinanFilter, setPerizinanFilter] = useState('');
   const [blegalWarning, setBlegalWarning] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [expandedCode, setExpandedCode] = useState<string | null>(null);
@@ -105,7 +143,8 @@ export const Kbli2025: React.FC = () => {
           const gol = golonganByCode.get(k.code.slice(0, 3));
           const sub = subgolByCode.get(k.code.slice(0, 4));
           const b = blegalByCode.get(k.code);
-          return {
+          const padananList = (b?.padanan || '').split('\n').map((s) => s.trim()).filter(Boolean);
+          const view: KelompokView = {
             code: k.code,
             title: k.title,
             description: k.description || '',
@@ -117,12 +156,22 @@ export const Kbli2025: React.FC = () => {
             golonganTitle: gol?.title || '',
             subgolonganCode: sub?.code || '',
             subgolonganTitle: sub?.title || '',
-            padanan: (b?.padanan || '').split('\n').map((s) => s.trim()).filter(Boolean),
+            padanan: padananList,
             jenisPerubahan: b?.jenisPerubahan || '',
             skalaRisiko: b?.skalaRisiko || {},
             perizinan: b?.perizinan || [],
             jangkaWaktu: b?.jangkaWaktu || [],
+            haystack: '',
           };
+          // Semua teks yang bisa dicari (kode, judul, uraian, hierarki,
+          // padanan 2020, jenis perubahan, perizinan, jangka waktu).
+          view.haystack = [
+            view.code, view.title, view.description,
+            view.kategoriName, view.golonganPokokTitle, view.golonganTitle, view.subgolonganTitle,
+            padananList.join(' '), view.jenisPerubahan,
+            view.perizinan.join(' '), view.jangkaWaktu.join(' '),
+          ].join(' ').toLowerCase();
+          return view;
         });
         setCategories(kategori);
         setItems(views);
@@ -139,24 +188,38 @@ export const Kbli2025: React.FC = () => {
   }, []);
 
   const filtered = useMemo(() => {
-    const q = searchTerm.toLowerCase().trim();
-    return items.filter((it) => {
+    const { words, phrase } = parseSearchQuery(searchTerm);
+    const list = items.filter((it) => {
       if (categoryFilter && it.kategoriLetter !== categoryFilter) return false;
       if (jenisFilter && it.jenisPerubahan !== jenisFilter) return false;
       if (risikoFilter && !Object.values(it.skalaRisiko).some((arr) => (arr || []).includes(risikoFilter))) return false;
-      if (!q) return true;
-      return (
-        it.code.toLowerCase().includes(q) ||
-        it.title.toLowerCase().includes(q) ||
-        it.description.toLowerCase().includes(q)
-      );
+      if (perizinanFilter && !it.perizinan.some((p) => p === perizinanFilter || p.startsWith(perizinanFilter))) return false;
+      if (words.length === 0) return true;
+      return words.every((w) => it.haystack.includes(w));
     });
-  }, [items, searchTerm, categoryFilter, jenisFilter, risikoFilter]);
+    if (words.length === 0) return list;
+    // Urutkan berdasarkan relevansi: kode persis/awalan dulu, lalu judul, lalu field lain.
+    return list
+      .map((it) => ({ it, score: searchScore(it, words, phrase) }))
+      .sort((a, b) => b.score - a.score || a.it.code.localeCompare(b.it.code))
+      .map(({ it }) => it);
+  }, [items, searchTerm, categoryFilter, jenisFilter, risikoFilter, perizinanFilter]);
 
   const jenisOptions = useMemo(
-    () => [...new Set(items.map((it) => it.jenisPerubahan).filter((j) => j && j !== '-'))].sort(),
+    () => [...new Set(items.map((it) => it.jenisPerubahan).filter((j) => j))].sort(),
     [items]
   );
+
+  const hasActiveFilter = Boolean(searchTerm.trim() || categoryFilter || jenisFilter || risikoFilter || perizinanFilter);
+
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    setCategoryFilter('');
+    setJenisFilter('');
+    setRisikoFilter('');
+    setPerizinanFilter('');
+    setCurrentPage(1);
+  };
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = Math.min(currentPage, totalPages);
@@ -182,6 +245,11 @@ export const Kbli2025: React.FC = () => {
 
   const handleRisiko = (value: string) => {
     setRisikoFilter(value);
+    setCurrentPage(1);
+  };
+
+  const handlePerizinan = (value: string) => {
+    setPerizinanFilter(value);
     setCurrentPage(1);
   };
 
@@ -268,7 +336,7 @@ export const Kbli2025: React.FC = () => {
               type="text"
               value={searchTerm}
               onChange={(e) => handleSearch(e.target.value)}
-              placeholder="Cari kode, judul, atau uraian… contoh: 46100, pangkas rambut, kurir"
+              placeholder="Cari kode, judul, uraian, padanan 2020, perizinan… contoh: 46100, 96111, pangkas rambut, SIUPMSE"
               className="w-full border border-slate-200 rounded-lg pl-9 pr-3 py-2.5 text-sm bg-white focus:border-teal-600 focus:outline-none"
             />
           </div>
@@ -293,7 +361,7 @@ export const Kbli2025: React.FC = () => {
             <option value="">Semua Jenis Perubahan</option>
             {jenisOptions.map((j) => (
               <option key={j} value={j}>
-                {j}
+                {j === '-' ? 'Tanpa keterangan (-)' : j}
               </option>
             ))}
           </select>
@@ -310,6 +378,28 @@ export const Kbli2025: React.FC = () => {
               </option>
             ))}
           </select>
+          <select
+            value={perizinanFilter}
+            onChange={(e) => handlePerizinan(e.target.value)}
+            className="border border-slate-200 rounded-lg px-3 py-2.5 text-sm bg-white focus:border-teal-600 focus:outline-none cursor-pointer"
+            title="Filter berdasarkan perizinan berusaha yang dibutuhkan"
+          >
+            <option value="">Semua Perizinan</option>
+            {PERIZINAN_OPTIONS.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg px-3 py-2.5 cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" /> Reset
+            </button>
+          )}
         </div>
         {blegalWarning && (
           <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
@@ -437,11 +527,11 @@ export const Kbli2025: React.FC = () => {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between bg-white border border-slate-200/90 rounded-xl px-4 py-3 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200/90 rounded-xl px-4 py-3 shadow-xs">
           <span className="text-xs text-slate-500">
             Halaman {page} dari {totalPages.toLocaleString('id-ID')} — {filtered.length.toLocaleString('id-ID')} hasil
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               disabled={page <= 1}
@@ -450,6 +540,26 @@ export const Kbli2025: React.FC = () => {
             >
               <ChevronLeft className="w-3.5 h-3.5" /> Sebelumnya
             </button>
+            {pageList(page, totalPages).map((p, i) =>
+              p === '…' ? (
+                <span key={`gap-${i}`} className="text-xs text-slate-400 px-1">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setCurrentPage(p)}
+                  className={`min-w-7 h-7 px-2 text-xs font-bold rounded-lg border cursor-pointer ${
+                    p === page
+                      ? 'bg-teal-600 text-white border-teal-600'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {p}
+                </button>
+              )
+            )}
             <button
               type="button"
               disabled={page >= totalPages}
