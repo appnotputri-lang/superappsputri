@@ -6,6 +6,7 @@ import { handleFirestoreError, OperationType } from '../../../lib/firebase';
 import { DocumentDraftService, UnifiedDraftItem } from '../../../services/DocumentDraftService';
 import DraftAktaPendirian from '../../../DraftAktaPendirian';
 import DraftAktaPendirianCV from '../../../DraftAktaPendirianCV';
+import DraftAktaPerubahanCV from '../../../DraftAktaPerubahanCV';
 import { DocumentDraftListView, DownloadOption } from '../components/DocumentDraftListView';
 import { INITIAL_STATE } from '../../../domain/company/initialCompanyData';
 import { Building2, ArrowLeft, Save, RefreshCw, ExternalLink, Eye, Printer, Loader2, CheckCircle2 } from 'lucide-react';
@@ -117,10 +118,17 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
       || null) as any;
   }, [activeProjectContext, projects, rupstProjects, pendirianProjects]);
 
+  const isPerubahanCV = Boolean(
+    (editingData && (editingData as any).jobType === 'perubahan_cv') ||
+    (editingPendirianId === 'new' && (activeProjectJobType === 'perubahan_cv' || activeProjectForPendirian?.jobType === 'perubahan_cv'))
+  );
+
   const isCVData = Boolean(
-    (editingData && (editingData.namaCV || editingData.peseros || editingData.jobType === 'pendirian_cv')) ||
-    (editingPendirianId === 'new' && selectedDocType === 'CV') ||
-    (editingPendirianId === 'new' && (activeProjectJobType === 'pendirian_cv' || activeProjectForPendirian?.jobType === 'pendirian_cv'))
+    !isPerubahanCV && (
+      (editingData && (editingData.namaCV || editingData.peseros || editingData.jobType === 'pendirian_cv')) ||
+      (editingPendirianId === 'new' && selectedDocType === 'CV') ||
+      (editingPendirianId === 'new' && (activeProjectJobType === 'pendirian_cv' || activeProjectForPendirian?.jobType === 'pendirian_cv'))
+    )
   );
 
   React.useEffect(() => {
@@ -173,13 +181,14 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
       }
 
       const entityName = formPayload.namaCV ? `CV. ${formPayload.namaCV}` : (formPayload.namaPt ? `PT. ${formPayload.namaPt}` : 'Perusahaan Baru');
+      const docLabel = (formPayload as any)?.jobType === 'perubahan_cv' ? 'Draft Perubahan CV' : 'Draft Pendirian';
       recordNotification(
-        isNew ? 'Draft Pendirian Baru Dibuat' : 'Draft Pendirian Diperbarui',
-        `Data Pendirian untuk "${entityName}" telah ${isNew ? 'berhasil dibuat' : 'diperbarui'} oleh ${user?.email || 'Admin'}.`,
+        isNew ? `${docLabel} Baru Dibuat` : `${docLabel} Diperbarui`,
+        `Data ${docLabel === 'Draft Perubahan CV' ? 'Perubahan CV' : 'Pendirian'} untuk "${entityName}" telah ${isNew ? 'berhasil dibuat' : 'diperbarui'} oleh ${user?.email || 'Admin'}.`,
         isNew ? 'create_pendirian' : 'update_pendirian'
       );
 
-      alert(`✅ Draft Pendirian berhasil disimpan.`);
+      alert(`✅ ${docLabel} berhasil disimpan.`);
 
       if (activeProjectContext) {
         handleReturnFromForm();
@@ -238,6 +247,16 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
 
   // Download options for Pendirian
   const getDownloadOptions = (item: UnifiedDraftItem): DownloadOption[] => {
+    const isPerubahan = (item.rawData as any)?.jobType === 'perubahan_cv';
+    if (isPerubahan) {
+      return [
+        {
+          label: 'Akta Perubahan CV',
+          subLabel: 'Format Dokumen Word (.docx)',
+          format: 'perubahan_cv'
+        }
+      ];
+    }
     const isCV = item.documentTypeLabel.includes('CV');
     return [
       {
@@ -251,7 +270,10 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
   const handleDownloadDoc = async (item: UnifiedDraftItem, format: string) => {
     try {
       const dataToExport = { ...INITIAL_STATE, ...item.rawData };
-      if (format === 'pendirian_cv' || item.documentTypeLabel.includes('CV')) {
+      if (format === 'perubahan_cv' || (item.rawData as any)?.jobType === 'perubahan_cv') {
+        const { generatePerubahanCVDocx } = await import('../../../lib/generatePerubahanCVDocx');
+        await generatePerubahanCVDocx(dataToExport as any);
+      } else if (format === 'pendirian_cv' || item.documentTypeLabel.includes('CV')) {
         const { generatePendirianCVDocx } = await import('../../../lib/generatePendirianCVDocx');
         await generatePendirianCVDocx(dataToExport);
       } else {
@@ -326,7 +348,7 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
                   : 'bg-blue-100/80 text-blue-900 border border-blue-300'
               }`}>
                 <span className={`w-2 h-2 rounded-full ${isEditingExisting ? 'bg-amber-600' : 'bg-blue-600'}`} />
-                {isEditingExisting ? `Mode: Edit Draft — ${currentCompanyName}` : `Mode: Buat Dokumen Baru (${isCVData ? 'CV' : 'PT'})`}
+                {isEditingExisting ? `Mode: Edit Draft — ${currentCompanyName}` : `Mode: Buat Dokumen Baru (${isPerubahanCV ? 'Perubahan CV' : isCVData ? 'CV' : 'PT'})`}
               </span>
             </div>
 
@@ -335,8 +357,8 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
 
           {/* RIGHT: ACTION BUTTONS */}
           <div className="flex items-center gap-2 flex-wrap justify-end">
-            {/* If new draft, option to toggle PT or CV */}
-            {!isEditingExisting && (
+            {/* If new draft, option to toggle PT or CV (not for Perubahan CV) */}
+            {!isEditingExisting && !isPerubahanCV && (
               <div className="flex items-center border border-slate-300 rounded-lg p-0.5 bg-slate-100 text-xs font-bold mr-1">
                 <button
                   type="button"
@@ -398,7 +420,26 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
 
       {/* FORM CONTENT */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
-        {isCVData ? (
+        {isPerubahanCV ? (
+          <DraftAktaPerubahanCV
+            initialData={editingData}
+            projectName={((projects.find(p => p.id === activeProjectContext) as any) || (rupstProjects.find(p => p.id === activeProjectContext) as any) || (pendirianProjects.find(p => p.id === activeProjectContext) as any))?.title}
+            activeProjectContext={activeProjectContext}
+            isSaving={isSaving}
+            isSyncing={isSyncing}
+            onSync={async (finalData) => {
+              const success = await handleManualSync('PENDIRIAN', finalData);
+              if (success) alert("Berhasil disimpan ke laporan!");
+            }}
+            onChange={setCurrentPendirianData}
+            autoSaveIndicator={null}
+            onDelete={async (id) => {
+              if (confirm('Apakah Anda yakin ingin menghapus data perubahan CV ini?')) {
+                await handleDeleteDraft(id, editingData?.namaCV);
+              }
+            }}
+          />
+        ) : isCVData ? (
           <DraftAktaPendirianCV
             profiles={profiles}
             initialData={editingData ? {

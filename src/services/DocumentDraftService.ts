@@ -68,12 +68,12 @@ export class DocumentDraftService {
     let documentNumber = '';
 
     if (type === 'pendirian') {
-      const isCV = Boolean(raw.namaCV || raw.peseros || raw.jobType === 'pendirian_cv');
-      companyName = isCV 
+      const isCV = Boolean(raw.namaCV || raw.peseros || raw.jobType === 'pendirian_cv' || raw.jobType === 'perubahan_cv');
+      companyName = isCV
         ? (raw.namaCV ? `CV. ${raw.namaCV.toUpperCase()}` : 'CV Baru')
         : (raw.namaPt ? `PT. ${raw.namaPt.toUpperCase()}` : (raw.companyName || 'PT Baru'));
       subTitle = raw.kotaKedudukan || raw.domicile || raw.alamatLengkapPT || raw.alamatLengkapCV || '';
-      documentTypeLabel = isCV ? 'Pendirian CV' : 'Pendirian PT';
+      documentTypeLabel = raw.jobType === 'perubahan_cv' ? 'Perubahan CV' : isCV ? 'Pendirian CV' : 'Pendirian PT';
       documentNumber = raw.nomorAkta ? `Akta No. ${raw.nomorAkta}` : (raw.establishmentDeedNumber || '-');
     } else if (type === 'rupslb') {
       companyName = raw.companyName ? raw.companyName.toUpperCase() : 'PT Baru';
@@ -193,8 +193,10 @@ export class DocumentDraftService {
       if (activeProjectContext) {
         let docName = '';
         if (type === 'pendirian') {
-          const isCV = Boolean(finalData.namaCV || finalData.peseros || finalData.jobType === 'pendirian_cv');
-          docName = isCV
+          const isCV = Boolean(finalData.namaCV || finalData.peseros || finalData.jobType === 'pendirian_cv' || finalData.jobType === 'perubahan_cv');
+          docName = finalData.jobType === 'perubahan_cv'
+            ? `Draft Perubahan CV - ${finalData.namaCV ? 'CV. ' + finalData.namaCV : 'CV Baru'}`
+            : isCV
             ? `Draft Pendirian CV - ${finalData.namaCV ? 'CV. ' + finalData.namaCV : 'CV Baru'}`
             : `Draft Pendirian PT - ${finalData.namaPt || 'PT Baru'}`;
         } else if (type === 'rupslb') {
@@ -328,10 +330,15 @@ export class DocumentDraftService {
       let genResult: { filename: string; blob: Blob } | null = null;
 
       if (type === 'pendirian') {
-        const isCV = Boolean(dataToUse.namaCV || dataToUse.peseros || dataToUse.jobType === 'pendirian_cv');
+        const isCV = Boolean(dataToUse.namaCV || dataToUse.peseros || dataToUse.jobType === 'pendirian_cv' || dataToUse.jobType === 'perubahan_cv');
         if (isCV) {
-          const { generatePendirianCVDocx } = await import('../lib/generatePendirianCVDocx');
-          genResult = await generatePendirianCVDocx(dataToUse, true) as any;
+          if (dataToUse.jobType === 'perubahan_cv') {
+            const { generatePerubahanCVDocx } = await import('../lib/generatePerubahanCVDocx');
+            genResult = await generatePerubahanCVDocx(dataToUse, true) as any;
+          } else {
+            const { generatePendirianCVDocx } = await import('../lib/generatePendirianCVDocx');
+            genResult = await generatePendirianCVDocx(dataToUse, true) as any;
+          }
         } else {
           const { generatePendirianDocx } = await import('../lib/generatePendirianDocx');
           genResult = await generatePendirianDocx(dataToUse, true);

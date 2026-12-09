@@ -439,7 +439,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       targetStatusToChange.toLowerCase() === 'sp/sk terbit' || 
       targetStatusToChange.toLowerCase() === 'nib terbit';
     const hasDeedForm = 
-      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
+      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'perubahan_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
       project?.projectType === 'RUPS LB' ||
       project?.projectType === 'RUPS-LB' ||
       project?.projectType === 'PKPS RUPS-LB';
@@ -478,7 +478,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       finalStep.toLowerCase() === 'sp/sk terbit' || 
       finalStep.toLowerCase() === 'nib terbit';
     const hasDeedForm = 
-      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
+      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'perubahan_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
       project?.projectType === 'RUPS LB' ||
       project?.projectType === 'RUPS-LB' ||
       project?.projectType === 'PKPS RUPS-LB';
@@ -950,7 +950,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       collectionName = 'projects';
     } else if (project?.jobType === 'rups_t' || project?.jobType === 'sirkuler') {
       collectionName = 'rupst_projects';
-    } else if (project?.jobType === 'pendirian_pt' || project?.jobType === 'pendirian_cv') {
+    } else if (project?.jobType === 'pendirian_pt' || project?.jobType === 'pendirian_cv' || project?.jobType === 'perubahan_cv') {
       collectionName = 'pendirian_projects';
     } else {
       if (!silent) alert('Jenis dokumen ini belum didukung untuk download otomatis.');
@@ -1016,7 +1016,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
 
       let q;
       if (collectionName === 'pendirian_projects') {
-        if (project?.jobType === 'pendirian_cv') {
+        if (project?.jobType === 'pendirian_cv' || project?.jobType === 'perubahan_cv') {
           q = query(colRef, where('namaCV', '==', cleanTitle.replace(/^CV\.?\s*/i, '').trim()));
         } else {
           q = query(colRef, where('namaPt', '==', cleanTitle));
@@ -1229,7 +1229,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       const driveFileId = data.file.id;
 
       let titleLabel = '';
-      if (category === 'draft_akta') titleLabel = project?.jobType === 'pendirian_pt' ? 'Akta Pendirian' : project?.jobType === 'pendirian_cv' ? 'Akta Pendirian CV' : 'Draft Akta';
+      if (category === 'draft_akta') titleLabel = project?.jobType === 'pendirian_pt' ? 'Akta Pendirian' : project?.jobType === 'pendirian_cv' ? 'Akta Pendirian CV' : project?.jobType === 'perubahan_cv' ? 'Akta Perubahan CV' : 'Draft Akta';
       else if (category === 'notulen') titleLabel = 'Draft Notulen / Sirkuler';
       else if (category === 'surat_pernyataan') titleLabel = 'Surat Pernyataan';
 
@@ -1271,7 +1271,10 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       let genResult: { filename: string, blob: Blob } | null = null;
 
       if (kind === 'pendirian') {
-        if (project?.jobType === 'pendirian_cv') {
+        if (project?.jobType === 'perubahan_cv') {
+          const { generatePerubahanCVDocx } = await import('../../../lib/generatePerubahanCVDocx');
+          genResult = await generatePerubahanCVDocx(rawData, true) as any;
+        } else if (project?.jobType === 'pendirian_cv') {
           const { generatePendirianCVDocx } = await import('../../../lib/generatePendirianCVDocx');
           genResult = await generatePendirianCVDocx(rawData, true) as any;
         } else {
@@ -2146,7 +2149,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       targetCollection = 'projects';
     } else if (project.jobType === 'rups_t' || project.jobType === 'sirkuler') {
       targetCollection = 'rupst_projects';
-    } else if (project.jobType === 'pendirian_pt' || project.jobType === 'pendirian_cv') {
+    } else if (project.jobType === 'pendirian_pt' || project.jobType === 'pendirian_cv' || project.jobType === 'perubahan_cv') {
       targetCollection = 'pendirian_projects';
     }
 
@@ -2943,7 +2946,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       transitionStatus.toLowerCase() === 'sp/sk terbit' || 
       transitionStatus.toLowerCase() === 'nib terbit';
     const hasDeedForm = 
-      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
+      ['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'perubahan_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') ||
       project?.projectType === 'RUPS LB' ||
       project?.projectType === 'RUPS-LB' ||
       project?.projectType === 'PKPS RUPS-LB';
@@ -3761,6 +3764,8 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
         return '/pendirian';
       case 'pendirian_cv':
         return '/pendirian';
+      case 'perubahan_cv':
+        return '/pendirian';
       case 'akta_ppat':
       case 'ppat':
       case 'ajb':
@@ -3896,7 +3901,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
                 <Sparkles className="w-4 h-4" />
               </button>
             )}
-            {(isPT || project.jobType === 'pendirian_cv') && !['input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project.jobType) && (
+            {(isPT || project.jobType === 'pendirian_cv' || project.jobType === 'perubahan_cv') && !['input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project.jobType) && (
               <>
                 {(() => {
                   const path = getRedirectPath(project.jobType);
@@ -5765,7 +5770,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
               </div>
 
               {/* Form Akta/Deed (Koreksi / Lengkapi Data Akta) */}
-              {['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') && (
+              {['rups_lb', 'sirkuler_rupslb', 'pendirian_pt', 'pendirian_cv', 'perubahan_cv', 'input_nib', 'perbaikan_data_ahu', 'buka_blokir'].includes(project?.jobType || '') && (
                 <div className="lg:col-span-2 bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-4">
                   <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
                     <h2 className="text-[14px] font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2">

@@ -85,7 +85,7 @@ export class DocumentGenerationService {
         collectionName = 'projects';
       } else if (jobType === 'rups_t' || jobType === 'sirkuler') {
         collectionName = 'rupst_projects';
-      } else if (jobType === 'pendirian_pt' || jobType === 'pendirian_cv') {
+      } else if (jobType === 'pendirian_pt' || jobType === 'pendirian_cv' || jobType === 'perubahan_cv') {
         collectionName = 'pendirian_projects';
       }
 
@@ -129,7 +129,7 @@ export class DocumentGenerationService {
           if (!dataToUse && cleanTitle) {
             let q;
             if (collectionName === 'pendirian_projects') {
-              if (jobType === 'pendirian_cv') {
+              if (jobType === 'pendirian_cv' || jobType === 'perubahan_cv') {
                 q = query(colRef, where('namaCV', '==', cleanTitle.replace(/^CV\.?\s*/i, '').trim()));
               } else {
                 q = query(colRef, where('namaPt', '==', cleanTitle));
@@ -178,6 +178,8 @@ export class DocumentGenerationService {
       kinds = [{ kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Pendirian', title: 'Akta Pendirian' }];
     } else if (jobType === 'pendirian_cv') {
       kinds = [{ kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Pendirian', title: 'Akta Pendirian CV' }];
+    } else if (jobType === 'perubahan_cv') {
+      kinds = [{ kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Perubahan', title: 'Akta Perubahan CV' }];
     } else if (jobType === 'rups_t' || jobType === 'sirkuler') {
       kinds = [
         { kind: 'notulen', category: 'notulen', label: 'Draft Notulen / Sirkuler', title: 'Draft Notulen / Sirkuler' },
@@ -231,7 +233,10 @@ export class DocumentGenerationService {
       let genResult: { filename: string; blob: Blob } | null = null;
 
       if (item.kind === 'pendirian') {
-        if (jobType === 'pendirian_cv') {
+        if (jobType === 'perubahan_cv') {
+          const { generatePerubahanCVDocx } = await import('../lib/generatePerubahanCVDocx');
+          genResult = await generatePerubahanCVDocx(dataToUse, true) as any;
+        } else if (jobType === 'pendirian_cv') {
           const { generatePendirianCVDocx } = await import('../lib/generatePendirianCVDocx');
           genResult = await generatePendirianCVDocx(dataToUse, true) as any;
         } else {

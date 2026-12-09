@@ -1014,6 +1014,119 @@ export interface CVProfile {
   documentStatus?: 'DRAFTING' | 'SUDAH CETAK AKTA' | 'SELESAI';
 }
 
+// ── PERUBAHAN CV ──────────────────────────────────────────────────────────
+// Agenda perubahan anggaran dasar CV (masing-masing memetakan ke pasal
+// anggaran dasar: nama/kedudukan → Pasal 1, jangka waktu → Pasal 2,
+// KBLI → Pasal 3, modal → Pasal 4, pesero/pengurus → Pasal 5 (+ Pasal 6)).
+export type PerubahanCVAgendaKey =
+  | 'nama'
+  | 'kedudukan'
+  | 'kbli'
+  | 'pesero'
+  | 'pengurus'
+  | 'modal'
+  | 'jangkaWaktu';
+
+export type PerubahanCVAgenda = Record<PerubahanCVAgendaKey, boolean>;
+
+export const PERUBAHAN_CV_AGENDA_KEYS: PerubahanCVAgendaKey[] = [
+  'nama',
+  'kedudukan',
+  'kbli',
+  'pesero',
+  'pengurus',
+  'modal',
+  'jangkaWaktu',
+];
+
+export const PERUBAHAN_CV_AGENDA_LABELS: Record<PerubahanCVAgendaKey, string> = {
+  nama: 'Perubahan Nama CV',
+  kedudukan: 'Perubahan Tempat Kedudukan & Alamat',
+  kbli: 'Perubahan Maksud & Tujuan (KBLI)',
+  pesero: 'Pesero Masuk / Keluar',
+  pengurus: 'Perubahan Susunan Pengurus',
+  modal: 'Perubahan Modal Perseroan',
+  jangkaWaktu: 'Perubahan Jangka Waktu Berdirinya',
+};
+
+// Pasal anggaran dasar CV yang diubah tiap agenda.
+export const PERUBAHAN_CV_AGENDA_PASAL: Record<PerubahanCVAgendaKey, number[]> = {
+  nama: [1],
+  kedudukan: [1],
+  kbli: [3],
+  pesero: [5],
+  pengurus: [5, 6],
+  modal: [4],
+  jangkaWaktu: [2],
+};
+
+export function emptyPerubahanCVAgenda(): PerubahanCVAgenda {
+  return {
+    nama: false,
+    kedudukan: false,
+    kbli: false,
+    pesero: false,
+    pengurus: false,
+    modal: false,
+    jangkaWaktu: false,
+  };
+}
+
+// Draft Akta Perubahan CV. Disimpan di koleksi 'pendirian_projects' seperti
+// draft pendirian CV (satu jalur save/generate/Drive), dibedakan oleh
+// jobType === 'perubahan_cv'. Bidang CVProfile (namaCV, kotaKedudukan,
+// alamatLengkapCV, modalTotal, duration, kbliItems, peseros, nomorAkta,
+// tanggal, waktu, notaris, saksi, ...) di tingkat atas adalah DATA BARU;
+// oldData adalah keadaan CV sebelum perubahan.
+export interface PerubahanCVData {
+  id?: string;
+  jobType: 'perubahan_cv';
+  updatedAt?: string;
+  createdAt?: string;
+  selectedProfileId?: string;
+  projectId?: string;
+  // Rujukan akta pendirian asal (disebut di pembukaan akta perubahan).
+  aktaPendirianNomor?: string;
+  aktaPendirianTanggal?: string;
+  aktaPendirianNotaris?: string;
+  // Agenda yang diubah.
+  agenda: PerubahanCVAgenda;
+  // Keadaan CV sebelum perubahan.
+  oldData: CVProfile;
+  // Data baru — bidang CVProfile di tingkat atas (namaCV, kotaKedudukan,
+  // alamatLengkapCV, modalTotal, duration, kbliItems, peseros, ...).
+  namaCV: string;
+  kotaKedudukan: string;
+  alamatLengkapCV: string;
+  modalTotal: number;
+  duration?: string;
+  kbliItems: KbliItem[];
+  peseros: Pesero[];
+  mainActivityDescription?: string;
+  nomorAkta?: string;
+  tanggal?: string;
+  waktu?: string;
+  notarisTempat?: string;
+  notaryName?: string;
+  notaryTitle?: string;
+  notaryDomicile?: string;
+  TutupBukuTanggal?: string;
+  saksi1Nama?: string;
+  saksi1Lahir?: string;
+  saksi1Alamat?: string;
+  saksi1NIK?: string;
+  saksi2Nama?: string;
+  saksi2Lahir?: string;
+  saksi2Alamat?: string;
+  saksi2NIK?: string;
+  documentStatus?: 'DRAFTING' | 'SUDAH CETAK AKTA' | 'SELESAI';
+  driveFileId?: string | null;
+  driveFolderId?: string | null;
+  driveFileUrl?: string | null;
+  driveFiles?: any;
+  driveSyncStatus?: string;
+}
+
 export interface Product {
   id: string;
   name: string;

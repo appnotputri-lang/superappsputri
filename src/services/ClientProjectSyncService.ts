@@ -869,7 +869,7 @@ export class ClientProjectSyncService {
       collectionName = 'projects';
     } else if (effectiveJobType === 'rups_t' || effectiveJobType === 'sirkuler') {
       collectionName = 'rupst_projects';
-    } else if (effectiveJobType === 'pendirian_pt' || effectiveJobType === 'pendirian' || effectiveJobType === 'pendirian_cv') {
+    } else if (effectiveJobType === 'pendirian_pt' || effectiveJobType === 'pendirian' || effectiveJobType === 'pendirian_cv' || effectiveJobType === 'perubahan_cv') {
       collectionName = 'pendirian_projects';
     }
 
