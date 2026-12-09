@@ -745,20 +745,8 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
   for (const ring of d.polygons) {
     drawPolygonRed(ring, d.bounds, frameX, frameY, frameW, frameH, 0.8, true);
   }
-  if (d.polygons.length > 0 && d.polygons[0].length >= 3) {
-    const ring = d.polygons[0];
-    let sx = 0;
-    let sy = 0;
-    for (const [lat, lng] of ring) {
-      const [x, y] = toPdfIn(lat, lng, d.bounds, frameX, frameY, frameW, frameH);
-      sx += x;
-      sy += y;
-    }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(15, 23, 42);
-    doc.text(d.pemrakarsa || 'Lokasi Usaha', sx / ring.length, sy / ring.length, { align: 'center' });
-  }
+  // Nama perusahaan TIDAK ditulis di atas polygon (sesuai permintaan user) —
+  // nama tetap ada di kotak judul kanan (RIK + nama perusahaan).
 
   // Bingkai + grid DMS (label biru di keempat tepi, seperti QGIS).
   const stepX = niceDmsStep((d.bounds.east - d.bounds.west) * 3600);
