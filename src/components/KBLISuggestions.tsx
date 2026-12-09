@@ -158,7 +158,7 @@ const KBLISuggestions: React.FC = () => {
   const [kbliSearch, setKbliSearch] = useState('');
   const [selectedKblis, setSelectedKblis] = useState<SelectedKbli[]>([]);
 
-  // ---- AI Saran KBLI (Gemini gratis, via Pages Function /api/kbli/ai-suggest) ----
+  // ---- AI Saran KBLI (Cloudflare Workers AI, via Pages Function /api/kbli/ai-suggest) ----
   const [aiDeskripsi, setAiDeskripsi] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
@@ -420,9 +420,9 @@ const KBLISuggestions: React.FC = () => {
 
   // ---- AI Saran KBLI ----
   // Saring kandidat di browser dari kbli_2025.json (kata kunci deskripsi vs
-  // judul/uraian, maks 40) lalu kirim ke Pages Function; Gemini hanya boleh
-  // memilih dari kandidat itu, dan jawabannya divalidasi server ke daftar
-  // kandidat supaya tidak mengarang kode.
+  // judul/uraian, maks 40) lalu kirim ke Pages Function; Workers AI hanya
+  // boleh memilih dari kandidat itu, dan jawabannya divalidasi server ke
+  // daftar kandidat supaya tidak mengarang kode.
   const AI_STOPWORDS = new Set(['yang', 'dan', 'di', 'ke', 'dari', 'untuk', 'dengan', 'pada', 'adalah', 'saya', 'mau', 'ingin', 'usaha', 'bisnis', 'perusahaan', 'buat', 'membuat', 'jasa', 'akan', 'dalam', 'atau', 'sebagai', 'ini', 'itu', 'ada', 'punya', 'kegiatan', 'bergerak', 'bidang', 'kami', 'kita']);
 
   const buildAiCandidates = (deskripsi: string) => {
@@ -1479,12 +1479,12 @@ const KBLISuggestions: React.FC = () => {
               )}
             </div>
 
-            {/* AI Saran KBLI (Gemini gratis) */}
+            {/* AI Saran KBLI (Cloudflare Workers AI, gratis) */}
             <div className="mb-4 bg-violet-50/60 border border-violet-200 rounded-sm p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Sparkles className="w-4 h-4 text-violet-600" />
                 <span className="text-[13px] font-bold text-violet-900">Tanya AI — Saran KBLI</span>
-                <span className="text-[11px] text-violet-500">(Gemini gratis, hanya memilih dari daftar KBLI 2025)</span>
+                <span className="text-[11px] text-violet-500">(AI Cloudflare, gratis — hanya memilih dari daftar KBLI 2025)</span>
               </div>
               <div className="flex flex-col sm:flex-row gap-2">
                 <textarea

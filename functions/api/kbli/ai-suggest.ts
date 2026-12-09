@@ -1,20 +1,17 @@
 import { createJsonResponse, createErrorResponse, handleOptions } from '../../../src/runtime';
 
-// AI Saran KBLI via Gemini API (tier gratis, Google AI Studio).
-// Arsitektur: client TIDAK pernah memegang API key. Client hanya mengirim
+// AI Saran KBLI via Cloudflare Workers AI (tanpa API key).
+// Binding: Workers AI dengan nama variabel `AI` (dashboard Cloudflare
+// Pages: Settings → Functions → Bindings → tambah Workers AI, nama
+// variabel AI, lalu redeploy). Tanpa binding, function ini 503.
+// Model: Llama 3.1 8B instruct. Tier gratis: 10.000 neuron/hari
+// (kira-kira 200-an pertanyaan kecil per hari, tergantung panjang prompt).
+// Arsitektur: client TIDAK pernah memegang key. Client hanya mengirim
 // deskripsi usaha + daftar kandidat (maks 40 kode, sudah disaring dari
-// kbli_2025.json di browser). Function ini yang memanggil Gemini, lalu
+// kbli_2025.json di browser). Function ini yang memanggil model, lalu
 // memvalidasi jawaban ke daftar kandidat supaya AI tidak bisa mengarang
 // kode di luar KBLI 2025.
-// Key disimpan sebagai secret Cloudflare Pages: GEMINI_API_KEY.
-// Model default: gemini-flash-latest (alias yang mengikuti model Flash
-// terbaru; 2.0/2.5 sudah tidak gratis untuk proyek baru sejak 2026).
-// Fallback: gemini-flash-lite-latest bila model utama 404/429.
-// Batas gratis bervariasi per proyek dan tampil di AI Studio
-// (aistudio.google.com/rate-limit); kuota habis -> 429 dari Google.
-const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-const PRIMARY_MODEL = 'gemini-flash-latest';
-const FALLBACK_MODEL = 'gemini-flash-lite-latest';
+const MODEL = '@cf/meta/llama-3.1-8b-instruct';
 const MAX_CANDIDATES = 40;
 const MAX_SARAN = 5;
 
@@ -24,26 +21,49 @@ interface AiCandidate {
   uraian: string;
 }
 
-function buildAiPrompt(deskripsi: string, candidates: AiCandidate[]): string {
+function buildMessages(deskripsi: string, candidates: AiCandidate[]) {
   const daftar = candidates
     .map((c) => `- ${c.kode} | ${c.judul} | ${c.uraian}`)
     .join('\n');
   return [
-    'Kamu adalah ahli KBLI 2025 Indonesia (Klasifikasi Baku Lapangan Usaha Indonesia).',
-    'Tugas: dari DAFTAR KANDIDAT di bawah, pilih MAKSIMAL 5 kode KBLI yang paling sesuai dengan deskripsi kegiatan usaha pengguna.',
-    'Aturan WAJIB:',
-    '1. Hanya boleh memilih kode yang ADA di daftar kandidat. Jangan mengarang kode baru.',
-    '2. Urutkan dari yang paling sesuai.',
-    '3. Beri alasan singkat (maksimal 1 kalimat) untuk setiap kode, dalam Bahasa Indonesia.',
-    '4. Jawab HANYA dengan JSON valid, tanpa teks lain, dengan bentuk persis seperti ini:',
-    '{"saran": [{"kode": "01234", "alasan": "..."}]}',
-    '',
-    `Deskripsi kegiatan usaha: ${deskripsi}`,
-    '',
-    'DAFTAR KANDIDAT:',
-    daftar,
-  ].join('\n');
+    {
+      role: 'system',
+      content:
+        'Kamu adalah ahli KBLI 2025 Indonesia (Klasifikasi Baku Lapangan Usaha Indonesia). ' +
+        'Dari DAFTAR KANDIDAT yang diberikan, pilih MAKSIMAL 5 kode KBLI yang paling sesuai dengan deskripsi kegiatan usaha pengguna. ' +
+        'Hanya boleh memilih kode yang ADA di daftar kandidat. Jangan mengarang kode baru. ' +
+        'Urutkan dari yang paling sesuai. Beri alasan singkat (maksimal 1 kalimat, Bahasa Indonesia) untuk setiap kode.',
+    },
+    {
+      role: 'user',
+      content: `Deskripsi kegiatan usaha: ${deskripsi}\n\nDAFTAR KANDIDAT:\n${daftar}`,
+    },
+  ];
 }
+
+const SARAN_SCHEMA = {
+  type: 'json_schema',
+  json_schema: {
+    name: 'SaranKbli',
+    schema: {
+      type: 'object',
+      properties: {
+        saran: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              kode: { type: 'string' },
+              alasan: { type: 'string' },
+            },
+            required: ['kode', 'alasan'],
+          },
+        },
+      },
+      required: ['saran'],
+    },
+  },
+};
 
 function parseSaranResponse(text: string, candidates: AiCandidate[]) {
   let parsed: any = null;
@@ -66,41 +86,11 @@ function parseSaranResponse(text: string, candidates: AiCandidate[]) {
   return out;
 }
 
-async function callGemini(apiKey: string, model: string, prompt: string, timeoutMs: number) {
-  const res = await fetch(`${GEMINI_BASE}/${model}:generateContent`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.2,
-        maxOutputTokens: 1024,
-      },
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  return res;
-}
-
-async function askGemini(apiKey: string, prompt: string) {
-  const model = (process as any)?.env?.GEMINI_MODEL || PRIMARY_MODEL;
-  let res = await callGemini(apiKey, model, prompt, 20000);
-  if ((res.status === 404 || res.status === 429) && model !== FALLBACK_MODEL) {
-    res = await callGemini(apiKey, FALLBACK_MODEL, prompt, 20000);
-  }
-  return res;
-}
-
 export const onRequestPost = async (context: any) => {
   const { request, env } = context;
-  const apiKey = env?.GEMINI_API_KEY as string | undefined;
-  if (!apiKey) {
+  if (!env?.AI || typeof env.AI.run !== 'function') {
     return createErrorResponse(
-      'API key Gemini belum dipasang. Tambahkan secret GEMINI_API_KEY di pengaturan Cloudflare Pages.',
+      'Binding Workers AI belum dipasang. Di dashboard Cloudflare Pages: Settings → Functions → Bindings → tambah Workers AI dengan nama variabel AI, lalu redeploy.',
       503,
     );
   }
@@ -131,32 +121,31 @@ export const onRequestPost = async (context: any) => {
   }));
 
   try {
-    const prompt = buildAiPrompt(deskripsi, cleanCandidates);
-    const res = await askGemini(apiKey, prompt);
-    if (res.status === 429) {
-      return createErrorResponse(
-        'Kuota gratis Gemini habis untuk hari ini. Coba lagi besok, atau ganti model di GEMINI_MODEL.',
-        429,
-      );
-    }
-    if (!res.ok) {
-      const detail = await res.text().catch(() => '');
-      console.error('[CF KBLI AI] Gemini HTTP', res.status, detail.slice(0, 300));
-      return createErrorResponse(`Gemini HTTP ${res.status}`, 502);
-    }
-    const data: any = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p?.text || '').join('') || '';
+    const result: any = await env.AI.run(MODEL, {
+      messages: buildMessages(deskripsi, cleanCandidates),
+      response_format: SARAN_SCHEMA,
+      temperature: 0.2,
+      max_tokens: 1024,
+    });
+    const text = String(result?.response || '');
     if (!text) {
-      return createErrorResponse('Gemini tidak mengembalikan jawaban.', 502);
+      return createErrorResponse('Workers AI tidak mengembalikan jawaban.', 502);
     }
     const saran = parseSaranResponse(text, cleanCandidates);
     if (saran === null) {
-      return createErrorResponse('Jawaban Gemini bukan JSON yang valid.', 502);
+      return createErrorResponse('Jawaban Workers AI bukan JSON yang valid.', 502);
     }
-    return createJsonResponse({ success: true, saran, source: 'gemini' });
+    return createJsonResponse({ success: true, saran, source: 'workers-ai' });
   } catch (error: any) {
-    console.error('[CF KBLI AI] Error:', error);
-    return createErrorResponse(error?.message || 'Gagal memanggil Gemini', 502);
+    const msg = String(error?.message || '');
+    console.error('[CF KBLI AI] Error:', msg.slice(0, 300));
+    if (/429|exceed|quota|limit/i.test(msg)) {
+      return createErrorResponse(
+        'Kuota gratis Workers AI (10.000 neuron/hari) habis. Coba lagi besok.',
+        429,
+      );
+    }
+    return createErrorResponse(msg || 'Gagal memanggil Workers AI', 502);
   }
 };
 
