@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PageContainer, PageHeader } from './ui/PageLayout';
 import { MobileHeader } from './ui/MobileHeader';
-import { Search, Plus, Trash2, Info, LayoutGrid, Printer, FileDown, Loader2, Save, History, Eye, ArrowLeft, Edit } from 'lucide-react';
+import { Search, Plus, Trash2, Info, LayoutGrid, Printer, FileDown, Loader2, Save, History, Eye, ArrowLeft, Edit, Sparkles } from 'lucide-react';
 import kbli2025Data from '../../kbli_2025.json';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -157,6 +157,12 @@ const KBLISuggestions: React.FC = () => {
   const [pdfLang, setPdfLang] = useState<'id' | 'en'>('id');
   const [kbliSearch, setKbliSearch] = useState('');
   const [selectedKblis, setSelectedKblis] = useState<SelectedKbli[]>([]);
+
+  // ---- AI Saran KBLI (Gemini gratis, via Pages Function /api/kbli/ai-suggest) ----
+  const [aiDeskripsi, setAiDeskripsi] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiSaran, setAiSaran] = useState<{ kode: string; judul: string; uraian: string; alasan: string }[]>([]);
   const [kbliResults, setKbliResults] = useState<KbliItem[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [isLoadingDetails, setIsLoadingDetails] = useState<string | null>(null);
@@ -409,6 +415,91 @@ const KBLISuggestions: React.FC = () => {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
       performSearch();
+    }
+  };
+
+  // ---- AI Saran KBLI ----
+  // Saring kandidat di browser dari kbli_2025.json (kata kunci deskripsi vs
+  // judul/uraian, maks 40) lalu kirim ke Pages Function; Gemini hanya boleh
+  // memilih dari kandidat itu, dan jawabannya divalidasi server ke daftar
+  // kandidat supaya tidak mengarang kode.
+  const AI_STOPWORDS = new Set(['yang', 'dan', 'di', 'ke', 'dari', 'untuk', 'dengan', 'pada', 'adalah', 'saya', 'mau', 'ingin', 'usaha', 'bisnis', 'perusahaan', 'buat', 'membuat', 'jasa', 'akan', 'dalam', 'atau', 'sebagai', 'ini', 'itu', 'ada', 'punya', 'kegiatan', 'bergerak', 'bidang', 'kami', 'kita']);
+
+  const buildAiCandidates = (deskripsi: string) => {
+    const words = deskripsi.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/)
+      .filter((w) => w.length >= 3 && !AI_STOPWORDS.has(w));
+    const unique = Array.from(new Set(words));
+    if (unique.length === 0) return [];
+    const items = kbli2025Data.data as KbliItem[];
+    // Bobot IDF sederhana: kata yang jarang muncul di korpus (misal "kopi")
+    // jauh lebih berharga daripada kata umum (misal "jualan"/"jalan" yang
+    // muncul di ratusan uraian). Tanpa ini, pencocokan substring membuat
+    // "AGEN PENJUALAN TIKET" mengalahkan "KEDAI KOPI" untuk "jualan kopi".
+    const idf = new Map<string, number>();
+    for (const w of unique) {
+      let df = 0;
+      for (const it of items) {
+        if (it.judul.toLowerCase().includes(w) || (it.uraian || '').toLowerCase().includes(w)) df++;
+      }
+      // IDF dibatasi 4,5 supaya satu kata langka yang kebetulan muncul di
+      // uraian (misal "pinggir") tidak mengalahkan kata kunci utama.
+      idf.set(w, Math.min(4.5, Math.log(1 + items.length / Math.max(1, df))));
+    }
+    return items
+      .map((item) => {
+        const judul = item.judul.toLowerCase();
+        const uraian = (item.uraian || '').toLowerCase();
+        let score = 0;
+        for (const w of unique) {
+          const wgt = idf.get(w) || 0;
+          if (judul.includes(w)) score += 3 * wgt;
+          else if (uraian.includes(w)) score += 1 * wgt;
+          if (item.kode.includes(w)) score += 5;
+        }
+        return { item, score };
+      })
+      .filter((s) => s.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 40)
+      .map((s) => ({ kode: s.item.kode, judul: s.item.judul, uraian: (s.item.uraian || '').slice(0, 200) }));
+  };
+
+  const askAi = async () => {
+    const deskripsi = aiDeskripsi.trim();
+    if (deskripsi.length < 3) {
+      setAiError('Tulis dulu kegiatan usahanya, minimal 3 karakter.');
+      return;
+    }
+    const candidates = buildAiCandidates(deskripsi);
+    if (candidates.length === 0) {
+      setAiError('Tidak ada kandidat KBLI yang cocok dengan kata-kata itu. Coba tulis dengan kata lain, misal "jualan kopi" atau "jasa antar barang".');
+      setAiSaran([]);
+      return;
+    }
+    setAiLoading(true);
+    setAiError('');
+    setAiSaran([]);
+    try {
+      const res = await fetch('/api/kbli/ai-suggest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deskripsi, candidates }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || data?.message || `Gagal (${res.status})`);
+      const byKode = new Map((kbli2025Data.data as KbliItem[]).map((i) => [i.kode, i]));
+      const saran = (data.saran || [])
+        .map((s: any) => {
+          const item = byKode.get(s.kode);
+          return item ? { kode: item.kode, judul: item.judul, uraian: item.uraian || '', alasan: s.alasan || '' } : null;
+        })
+        .filter(Boolean);
+      setAiSaran(saran as any[]);
+      if (saran.length === 0) setAiError('AI tidak menemukan kode yang cocok dari kandidat. Coba deskripsi yang lebih spesifik.');
+    } catch (e: any) {
+      setAiError(e?.message || 'Gagal bertanya ke AI.');
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -1384,6 +1475,62 @@ const KBLISuggestions: React.FC = () => {
                     <FileDown className="w-4 h-4" />
                     Cetak PDF
                   </button>
+                </div>
+              )}
+            </div>
+
+            {/* AI Saran KBLI (Gemini gratis) */}
+            <div className="mb-4 bg-violet-50/60 border border-violet-200 rounded-sm p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <Sparkles className="w-4 h-4 text-violet-600" />
+                <span className="text-[13px] font-bold text-violet-900">Tanya AI — Saran KBLI</span>
+                <span className="text-[11px] text-violet-500">(Gemini gratis, hanya memilih dari daftar KBLI 2025)</span>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <textarea
+                  rows={2}
+                  placeholder='Jelaskan kegiatan usahanya, misal: "warung kopi di pinggir jalan" atau "jasa antar paket antar kota"'
+                  className="flex-1 px-3 py-2 border border-violet-200 rounded-sm text-[13px] text-slate-700 outline-none focus:ring-1 focus:ring-violet-400 resize-none"
+                  value={aiDeskripsi}
+                  onChange={(e) => setAiDeskripsi(e.target.value)}
+                />
+                <button
+                  onClick={askAi}
+                  disabled={aiLoading || !aiDeskripsi.trim()}
+                  className="px-4 py-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[13px] font-bold rounded-sm transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  {aiLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                  {aiLoading ? 'AI berpikir...' : 'Tanya AI'}
+                </button>
+              </div>
+              {aiError && (
+                <p className="mt-2 text-[12px] text-red-600">{aiError}</p>
+              )}
+              {aiSaran.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {aiSaran.map((s) => {
+                    const sudahDipilih = selectedKblis.some((k) => k.kode === s.kode);
+                    return (
+                      <div key={s.kode} className="bg-white border border-violet-100 rounded-sm px-3 py-2 flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-bold text-slate-800">
+                            <span className="font-mono">{s.kode}</span> — {s.judul}
+                          </p>
+                          {s.alasan && (
+                            <p className="text-[12px] text-slate-500 leading-relaxed">{s.alasan}</p>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => addKbliBatch([s.kode])}
+                          disabled={sudahDipilih || isAddingBatch}
+                          className="px-3 py-1.5 bg-[#0c2444] hover:bg-[#16365f] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-sm transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {sudahDipilih ? 'Sudah dipilih' : 'Tambah'}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
