@@ -946,8 +946,10 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
   py = addrTop + addrH + 4;
 
   // Inset peta jalan (isi sisa kolom sampai bawah).
+  // Bawah kotak disamakan dengan bawah bingkai peta besar (frameY + frameH),
+  // bukan sampai margin bawah halaman, supaya tidak meluber ke bawah.
   const insTop = py;
-  const insH = A3_H - M - insTop;
+  const insH = Math.max(0, frameY + frameH - insTop);
   const insX = px + 3;
   const insY = insTop + 3;
   const insW = pw - 6;
@@ -1070,21 +1072,6 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     doc.text('Belum ada polygon.', M, ty + 5);
   }
 
-  // Footer di setiap halaman.
-  const totalPages = doc.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(148, 163, 184);
-    doc.text(
-      'Dibuat melalui aplikasi Notaris Putri — Peta Lokasi Usaha (SHP) • Sumber basemap: © OpenStreetMap contributors / Esri, HERE, Garmin, Maxar, Earthstar Geographics',
-      A3_W / 2,
-      A3_H - 4,
-      { align: 'center' },
-    );
-  }
-  doc.setPage(totalPages);
 }
 
 export function PetaShp({ companyData }: { companyData?: any }) {
