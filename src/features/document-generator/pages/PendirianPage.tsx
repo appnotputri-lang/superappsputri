@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { db } from '../../../lib/firebase';
 import { doc, getDoc, collection, onSnapshot, query } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../../lib/firebase';
@@ -66,6 +67,7 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
   pendirianPreset,
   updateData
 }) => {
+  const navigate = useNavigate();
   // Live listener to pendirian_projects to keep list instantly up to date
   const [livePendirianRecords, setLivePendirianRecords] = useState<any[]>([]);
   const [isDriveSyncing, setIsDriveSyncing] = useState(false);
@@ -131,6 +133,9 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
     const returnToProjectId = activeProjectContext;
     setEditingPendirianId(null);
     setActiveProjectContext(null);
+    // Bersihkan ?id= / ?projectId= dari URL supaya reload tidak membuka
+    // lagi form yang sudah ditinggalkan.
+    navigate('/pendirian', { replace: true });
     if (returnToProjectId) {
       setSelectedProjectId(returnToProjectId);
       setActiveSidebarTab('project_detail');
@@ -159,6 +164,12 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
       // Prevent duplicate draft creation on subsequent saves by updating active draft ID
       if (isNew && result.id) {
         setEditingPendirianId(result.id);
+        // Dokumen baru kini punya id asli: tulis ke URL supaya reload tetap
+        // membuka dokumen ini, bukan form baru kosong (?id=new).
+        // Bila dari proyek, handleReturnFromForm di bawah akan membersihkan URL.
+        if (!activeProjectContext) {
+          navigate(`/pendirian?id=${result.id}`, { replace: true });
+        }
       }
 
       const entityName = formPayload.namaCV ? `CV. ${formPayload.namaCV}` : (formPayload.namaPt ? `PT. ${formPayload.namaPt}` : 'Perusahaan Baru');
@@ -215,6 +226,10 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
         'delete_pendirian'
       );
       setEditingPendirianId(null);
+      // Bila dokumen yang dihapus adalah yang sedang dibuka, bersihkan URL.
+      if (id === editingPendirianId) {
+        navigate('/pendirian', { replace: true });
+      }
       alert('✅ Draft pendirian berhasil dihapus.');
     } catch (e: any) {
       alert('Gagal menghapus draft: ' + (e.message || e));
@@ -260,12 +275,14 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
           setEditingPendirianId('new');
           setCurrentPendirianData(null);
           updateData({ ...INITIAL_STATE } as any);
+          navigate('/pendirian?id=new');
         }}
         onEdit={(item) => {
           setEditingPendirianId(item.id);
           const fullData = { ...INITIAL_STATE, ...item.rawData };
           updateData(fullData as any);
           setCurrentPendirianData(fullData);
+          navigate(`/pendirian?id=${item.id}`);
         }}
         onDelete={async (item) => {
           await handleDeleteDraft(item.id, item.companyName);

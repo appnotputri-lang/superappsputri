@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   Plus, ChevronDown, ChevronRight, Loader2, Save, Download, Trash2, Edit, Eye, 
   FileText, FileCode, ArrowRight, Info, AlertCircle, Trash, Check, X,
@@ -151,6 +152,7 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
   pendirianProjects,
   syncCompanyDataToRupst
 }) => {
+  const navigate = useNavigate();
   const [showPullModal, setShowPullModal] = useState(false);
   const [isPullingClient, setIsPullingClient] = useState(false);
   const [freshClientForModal, setFreshClientForModal] = useState<CompanyProfile | null>(null);
@@ -405,6 +407,9 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
         const returnToProjectId = activeProjectContext;
         setCurrentEditingRupstId(null);
         setActiveProjectContext(null);
+        // Bersihkan ?id= / ?projectId= dari URL supaya reload tidak membuka
+        // lagi form yang sudah ditinggalkan.
+        navigate('/rupst', { replace: true });
         alert('✅ Data berhasil disimpan dan dokumen berhasil diperbarui.');
         if (returnToProjectId) {
           setSelectedProjectId(returnToProjectId);
@@ -654,6 +659,7 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                   setIsRupstDocDropdownOpen(false);
                   setCurrentEditingRupstId(null);
                   setActiveProjectContext(null);
+                  navigate('/rupst', { replace: true });
                   if (returnToProjectId) {
                     setSelectedProjectId(returnToProjectId);
                     setActiveSidebarTab('project_detail');
@@ -796,6 +802,7 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
               onClick={() => {
                 setCurrentEditingRupstId('new');
                 setIsRupstPreview(false);
+                navigate('/rupst?id=new');
                 const defaultType = activeProjectJobType === 'rups_t' ? 'rapat' : 'sirkuler';
                 updateData({ 
                   ...INITIAL_STATE, 
@@ -2709,6 +2716,7 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                           onClick={() => {
                             setCurrentEditingRupstId(p.id);
                             setIsRupstPreview(true);
+                            navigate(`/rupst?id=${p.id}`);
                             updateData({ ...INITIAL_STATE, ...p } as any);
                           }}
                         >

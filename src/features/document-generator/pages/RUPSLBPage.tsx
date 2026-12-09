@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   Plus, ChevronDown, ChevronRight, Loader2, Save, Download, Trash2, Edit, Eye, 
   FileText, FileCode, ArrowRight, Info, AlertCircle, Trash, Check, X,
@@ -319,6 +320,7 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
   handleFetchLatestNumbers,
   isFetchingNumbers
 }) => {
+  const navigate = useNavigate();
   const [showPullModal, setShowPullModal] = useState(false);
   const [isPullingClient, setIsPullingClient] = useState(false);
   const [freshClientForModal, setFreshClientForModal] = useState<CompanyProfile | null>(null);
@@ -560,6 +562,12 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
       // Prevent duplicate draft creation on subsequent saves by updating active draft ID
       if (isNew && result.id) {
         setEditingProjectId(result.id);
+        // Dokumen baru kini punya id asli: tulis ke URL supaya reload tetap
+        // membuka dokumen ini, bukan form baru kosong (?id=new).
+        // Bila dari proyek, blok return di bawah akan membersihkan URL.
+        if (!activeProjectContext) {
+          navigate(`/rupslb?id=${result.id}`, { replace: true });
+        }
       }
 
       recordNotification(
@@ -584,6 +592,9 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
         const returnId = activeProjectContext;
         setEditingProjectId(null);
         setActiveProjectContext(null);
+        // Bersihkan ?id= / ?projectId= dari URL supaya reload tidak membuka
+        // lagi form yang sudah ditinggalkan.
+        navigate('/rupslb', { replace: true });
         setSelectedProjectId(returnId);
         setActiveSidebarTab('project_detail');
       }
@@ -638,6 +649,7 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
         onAdd={() => {
           setEditingProjectId('new');
           setIsRupsPreview(false);
+          navigate('/rupslb?id=new');
           if (!activeProjectContext) {
             updateData(sanitizeCompanyData({}));
           }
@@ -645,6 +657,7 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
         onEdit={(item) => {
           setEditingProjectId(item.id);
           setIsRupsPreview(false);
+          navigate(`/rupslb?id=${item.id}`);
           updateData(sanitizeCompanyData(item.rawData));
         }}
         onDelete={async (item) => {
@@ -747,6 +760,7 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
                 setIsRupslbDocDropdownOpen(false);
                 setEditingProjectId(null);
                 setActiveProjectContext(null);
+                navigate('/rupslb', { replace: true });
                 if (returnToProjectId) {
                   setSelectedProjectId(returnToProjectId);
                   setActiveSidebarTab('project_detail');
