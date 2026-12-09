@@ -237,6 +237,93 @@ function pickScaleBarDist(metersPerMm: number): { dist: number; mm: number } {
   return { dist: best, mm: best / metersPerMm };
 }
 
+// Jalan dari Overpass API (data OpenStreetMap) — digambar merah di PDF seperti QGIS.
+// Instance dicoba berurutan (Kumi dulu, lalu overpass-api.de, lalu NCHC);
+// bila semua gagal, PDF tetap jadi tanpa jalan.
+type RoadLine = { name: string; pts: Array<[number, number]> }; // [lat, lng]
+
+const OVERPASS_URLS = [
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.nchc.org.tw/api/interpreter',
+];
+const ROAD_HIGHWAYS = new Set([
+  'motorway',
+  'trunk',
+  'primary',
+  'secondary',
+  'tertiary',
+  'unclassified',
+  'residential',
+  'living_street',
+  'service',
+  'road',
+]);
+
+async function fetchRoads(b: { west: number; east: number; south: number; north: number }): Promise<RoadLine[]> {
+  const query = `[out:json][timeout:25];(way["highway"]["name"](${b.south},${b.west},${b.north},${b.east}););out geom;`;
+  for (const base of OVERPASS_URLS) {
+    try {
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 10000);
+      const res = await fetch(`${base}?data=${encodeURIComponent(query)}`, { signal: ctrl.signal });
+      window.clearTimeout(timer);
+      if (!res.ok) continue;
+      const json = await res.json();
+      if (!json || (json as any).error || !Array.isArray((json as any).elements)) continue;
+      const roads: RoadLine[] = [];
+      for (const el of (json as any).elements) {
+        const tags = el.tags || {};
+        if (!tags.name || !ROAD_HIGHWAYS.has(tags.highway)) continue;
+        const geom = el.geometry || [];
+        if (geom.length < 2) continue;
+        roads.push({ name: String(tags.name), pts: geom.map((g: any) => [g.lat, g.lon] as [number, number]) });
+      }
+      return roads;
+    } catch {
+      // Coba instance berikutnya.
+    }
+  }
+  return [];
+}
+
+// Potong segmen garis ke persegi bingkai (Liang-Barsky); null bila di luar.
+function clipSegment(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+): Array<[number, number]> | null {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+  const p = [-dx, dx, -dy, dy];
+  const q = [x1 - rx, rx + rw - x1, y1 - ry, ry + rh - y1];
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) {
+      if (q[i] < 0) return null;
+    } else {
+      const t = q[i] / p[i];
+      if (p[i] < 0) {
+        if (t > t1) return null;
+        if (t > t0) t0 = t;
+      } else {
+        if (t < t0) return null;
+        if (t < t1) t1 = t;
+      }
+    }
+  }
+  return [
+    [x1 + dx * t0, y1 + dy * t0],
+    [x1 + dx * t1, y1 + dy * t1],
+  ];
+}
+
 // Arsir silang merah di dalam polygon (garis diagonal 45° dua arah, dipotong
 // tepat di tepi polygon lewat hitung perpotongan garis-sisi).
 function hatchPolygon(doc: jsPDF, pts: Array<[number, number]>, spacing: number): void {
@@ -287,6 +374,7 @@ type A3PdfInput = {
   totalArea: number;
   centroid: [number, number] | null;
   polygons: Array<Array<[number, number]>>; // [lat, lng]
+  roads: RoadLine[];
 };
 
 function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
@@ -354,6 +442,46 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
     doc.setLineWidth(lineW);
     doc.lines(rel, x0, y0, [1, 1], 'S', true);
   };
+
+  // Jalan merah (Overpass) di atas peta, di bawah polygon.
+  if (d.roads.length > 0) {
+    doc.setDrawColor(220, 38, 38);
+    doc.setLineWidth(0.5);
+    for (const road of d.roads) {
+      const pts = road.pts.map(([lat, lng]) => toPdfIn(lat, lng, d.bounds, frameX, frameY, frameW, frameH));
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const seg = clipSegment(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], frameX, frameY, frameW, frameH);
+        if (seg) doc.line(seg[0][0], seg[0][1], seg[1][0], seg[1][1]);
+      }
+    }
+    // Label nama jalan: satu per nama, di segmen terpanjang yang muat.
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(15, 23, 42);
+    const byName = new Map<string, { len: number; mx: number; my: number; angle: number }>();
+    for (const road of d.roads) {
+      const pts = road.pts.map(([lat, lng]) => toPdfIn(lat, lng, d.bounds, frameX, frameY, frameW, frameH));
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const seg = clipSegment(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], frameX, frameY, frameW, frameH);
+        if (!seg) continue;
+        const dx = seg[1][0] - seg[0][0];
+        const dy = seg[1][1] - seg[0][1];
+        const len = Math.hypot(dx, dy);
+        let angle = (-Math.atan2(dy, dx) * 180) / Math.PI;
+        if (angle > 90) angle -= 180;
+        if (angle < -90) angle += 180;
+        const cur = byName.get(road.name);
+        if (!cur || len > cur.len) {
+          byName.set(road.name, { len, mx: (seg[0][0] + seg[1][0]) / 2, my: (seg[0][1] + seg[1][1]) / 2, angle });
+        }
+      }
+    }
+    for (const [name, s] of byName) {
+      if (s.len < 12) continue;
+      if (doc.getTextWidth(name) > s.len * 1.2) continue;
+      doc.text(name, s.mx, s.my + 2.5, { align: 'center', angle: s.angle });
+    }
+  }
 
   // Polygon merah arsir silang di atas peta + label nama perusahaan di tengah polygon pertama.
   for (const ring of d.polygons) {
@@ -527,6 +655,15 @@ function buildA3Pdf(doc: jsPDF, d: A3PdfInput): void {
   const luasTxt =
     d.totalArea > 0 ? `Lokasi Usaha (Total Luas = ${Math.round(d.totalArea).toLocaleString('id-ID')} m²)` : 'Lokasi Usaha';
   doc.text(luasTxt, px + 18, ky);
+  ky += 9;
+  // Legenda Jalan (garis merah).
+  doc.setDrawColor(220, 38, 38);
+  doc.setLineWidth(0.7);
+  doc.line(px + 4, ky - 2, px + 14, ky - 2);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Jalan', px + 18, ky);
   ky += 6;
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.6);
@@ -1050,6 +1187,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
       let insetBounds = bounds;
       let zoom = DEFAULT_ZOOM;
       let centerLat = DEFAULT_CENTER[0];
+      let roads: RoadLine[] = [];
       if (map && mapEl) {
         const origCenter = map.getCenter();
         const origZoom = map.getZoom();
@@ -1096,6 +1234,8 @@ export function PetaShp({ companyData }: { companyData?: any }) {
           imgH = mapEl.clientHeight;
           bounds = boundsDeg(map);
           mapDataUrl = await toPng(mapEl, { cacheBust: true, pixelRatio: 2 }).catch(() => null);
+          // Jalan merah dari Overpass (bila gagal, PDF tetap jadi tanpa jalan).
+          roads = await fetchRoads(bounds).catch(() => [] as RoadLine[]);
           // Inset: zoom out 4 tingkat dari posisi polygon.
           const insetZoom = Math.max(10, zoom - 4);
           map.setView(fitCenter, insetZoom, { animate: false });
@@ -1137,6 +1277,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
         totalArea: stats.totalArea,
         centroid: stats.centroid,
         polygons: polyRings,
+        roads,
       });
       doc.save('peta-lokasi-usaha-a3.pdf');
     } finally {
