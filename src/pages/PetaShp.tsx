@@ -6,7 +6,7 @@
 // Export: @mapbox/shp-write (write) + JSZip (tambah .prj WGS84 + .cpg UTF-8).
 // Luas memakai @turf/area (m2), centroid memakai @turf/centroid.
 // Redeploy trigger 2026-12-09: menu belum live (bundle produksi masih lama).
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-draw';
@@ -35,11 +35,27 @@ const SHP_BASENAME = 'tapak-proyek';
 const DEFAULT_CENTER: [number, number] = [-6.9, 107.6]; // Bandung
 const DEFAULT_ZOOM = 12;
 
+type NominatimAddress = {
+  road?: string;
+  house_number?: string;
+  village?: string;
+  suburb?: string;
+  neighbourhood?: string;
+  town?: string;
+  municipality?: string;
+  city_district?: string;
+  city?: string;
+  county?: string;
+  state?: string;
+  postcode?: string;
+};
+
 type NominatimItem = {
   place_id: number;
   display_name: string;
   lat: string;
   lon: string;
+  address?: NominatimAddress;
 };
 
 type Stats = {
@@ -50,6 +66,61 @@ type Stats = {
 
 function fmtNum(n: number): string {
   return Math.round(n).toLocaleString('id-ID');
+}
+
+// Petakan komponen alamat Nominatim ke jenjang alamat Indonesia.
+// Catatan: tidak semua jenjang selalu ada di data OpenStreetMap —
+// kecamatan sering kosong; field di panel bisa diisi manual.
+function pickAddress(a?: NominatimAddress): {
+  jalan: string;
+  kelurahan: string;
+  kecamatan: string;
+  kota: string;
+  provinsi: string;
+  kodePos: string;
+} | null {
+  if (!a) return null;
+  const jalan = [a.road, a.house_number ? `No. ${a.house_number}` : ''].filter(Boolean).join(' ');
+  return {
+    jalan,
+    kelurahan: a.village || a.suburb || a.neighbourhood || '',
+    kecamatan: a.town || a.municipality || a.city_district || '',
+    kota: a.city || a.county || '',
+    provinsi: a.state || '',
+    kodePos: a.postcode || '',
+  };
+}
+
+function composeAlamatText(a: {
+  jalan: string;
+  kelurahan: string;
+  kecamatan: string;
+  kota: string;
+  provinsi: string;
+  kodePos: string;
+}): string {
+  const parts = [a.jalan, a.kelurahan, a.kecamatan, a.kota].filter(Boolean);
+  const prov = [a.provinsi, a.kodePos].filter(Boolean).join(' ');
+  if (prov) parts.push(prov);
+  return parts.join(', ');
+}
+
+// KETERANGAN di file SHP = catatan user + alamat otomatis (bila ada).
+function composeKeterangan(keterangan: string, alamatText: string): string {
+  const k = keterangan.trim();
+  if (k && alamatText) return `${k} — ${alamatText}`;
+  return k || alamatText;
+}
+
+// "lat, lon" -> koordinat (untuk reverse-geocode yang lebih akurat).
+function parseKoordinat(q: string): { lat: number; lon: number } | null {
+  const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (!m) return null;
+  const lat = parseFloat(m[1]);
+  const lon = parseFloat(m[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+  return { lat, lon };
 }
 
 function ringToGeoJsonCoords(latlngs: L.LatLng[]): number[][] {
@@ -120,6 +191,34 @@ export function PetaShp({ companyData }: { companyData?: any }) {
   const [exportMsg, setExportMsg] = useState('');
   const [printing, setPrinting] = useState(false);
 
+  // Alamat lokasi otomatis (terisi saat memilih hasil cari / Lokasi Saya).
+  const [alamatJalan, setAlamatJalan] = useState('');
+  const [kelurahan, setKelurahan] = useState('');
+  const [kecamatan, setKecamatan] = useState('');
+  const [kota, setKota] = useState('');
+  const [kodePos, setKodePos] = useState('');
+
+  const alamatText = useMemo(
+    () => composeAlamatText({ jalan: alamatJalan, kelurahan, kecamatan, kota, provinsi, kodePos }),
+    [alamatJalan, kelurahan, kecamatan, kota, provinsi, kodePos],
+  );
+  // KETERANGAN di file SHP = catatan user + alamat otomatis (bila ada).
+  const keteranganGabungan = useMemo(
+    () => composeKeterangan(keterangan, alamatText),
+    [keterangan, alamatText],
+  );
+
+  const applyAddress = (addr?: NominatimAddress) => {
+    const p = pickAddress(addr);
+    if (!p) return;
+    setAlamatJalan(p.jalan);
+    setKelurahan(p.kelurahan);
+    setKecamatan(p.kecamatan);
+    setKota(p.kota);
+    setProvinsi(p.provinsi);
+    setKodePos(p.kodePos);
+  };
+
   const tahun = new Date().getFullYear();
 
   // Prefill dari data perusahaan yang sedang dibuka di app (bila ada).
@@ -143,14 +242,14 @@ export function PetaShp({ companyData }: { companyData?: any }) {
     }
     const features = buildFeatures(
       layers,
-      { pemrakarsa, kegiatan, provinsi, keterangan, layer: layerName },
+      { pemrakarsa, kegiatan, provinsi, keterangan: keteranganGabungan, layer: layerName },
       tahun,
     );
     const totalArea = features.reduce((s, f) => s + (f.properties.AREA || 0), 0);
     const c = centroid(features[0]);
     const [lng, lat] = c.geometry.coordinates as [number, number];
     setStats({ count: layers.length, totalArea, centroid: [lat, lng] });
-  }, [pemrakarsa, kegiatan, provinsi, keterangan, layerName, tahun]);
+  }, [pemrakarsa, kegiatan, provinsi, keteranganGabungan, layerName, tahun]);
 
   // Inisialisasi peta (sekali).
   useEffect(() => {
@@ -159,18 +258,23 @@ export function PetaShp({ companyData }: { companyData?: any }) {
       center: DEFAULT_CENTER,
       zoom: DEFAULT_ZOOM,
       zoomControl: true,
+      // Maks. zoom 20 (tile di atas 19 diperbesar dari zoom 19) supaya
+      // polygon kecil (belasan m²) masih bisa digambar dengan presisi.
+      maxZoom: 20,
     });
     mapRef.current = map;
 
     const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
+      maxZoom: 20,
+      maxNativeZoom: 19,
       crossOrigin: true,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     });
     const esri = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       {
-        maxZoom: 19,
+        maxZoom: 20,
+        maxNativeZoom: 19,
         crossOrigin: true,
         attribution: 'Esri, Maxar, Earthstar Geographics',
       },
@@ -240,13 +344,20 @@ export function PetaShp({ companyData }: { companyData?: any }) {
     }
     setSearching(true);
     const t = window.setTimeout(() => {
-      fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=id&accept-language=id&q=${encodeURIComponent(q)}`,
-        { headers: { Accept: 'application/json' } },
-      )
+      // Koordinat "lat, lon" langsung reverse-geocode (lebih akurat + dapat alamat).
+      const koord = parseKoordinat(q);
+      const url = koord
+        ? `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${koord.lat}&lon=${koord.lon}&addressdetails=1&accept-language=id`
+        : `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=id&addressdetails=1&accept-language=id&q=${encodeURIComponent(q)}`;
+      fetch(url, { headers: { Accept: 'application/json' } })
         .then((r) => (r.ok ? r.json() : []))
-        .then((items: NominatimItem[]) => {
-          setSearchResults(Array.isArray(items) ? items : []);
+        .then((data: any) => {
+          const items: NominatimItem[] = Array.isArray(data)
+            ? data
+            : data && data.place_id
+              ? [data as NominatimItem]
+              : [];
+          setSearchResults(items);
           setShowResults(true);
         })
         .catch(() => setSearchResults([]))
@@ -279,6 +390,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
     setSearchQuery(item.display_name.split(',').slice(0, 2).join(','));
     setShowResults(false);
     setNotice('');
+    applyAddress(item.address);
   };
 
   const handleLocateMe = () => {
@@ -289,8 +401,19 @@ export function PetaShp({ companyData }: { companyData?: any }) {
     setNotice('Mencari lokasi Anda…');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        flyToLatLng(pos.coords.latitude, pos.coords.longitude, 16);
+        const { latitude, longitude } = pos.coords;
+        flyToLatLng(latitude, longitude, 16);
         setNotice('');
+        fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&addressdetails=1&accept-language=id`,
+          { headers: { Accept: 'application/json' } },
+        )
+          .then((r) => (r.ok ? r.json() : null))
+          .then((item: any) => {
+            if (item?.address) applyAddress(item.address);
+            if (item?.display_name) setSearchQuery(String(item.display_name).split(',').slice(0, 2).join(','));
+          })
+          .catch(() => {});
       },
       () => setNotice('Tidak bisa mengambil lokasi. Pastikan izin lokasi di browser diaktifkan.'),
       { enableHighAccuracy: true, timeout: 10000 },
@@ -314,7 +437,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
       if (layers.length === 0) throw new Error('Belum ada polygon yang digambar.');
       const features = buildFeatures(
         layers,
-        { pemrakarsa, kegiatan, provinsi, keterangan, layer: layerName },
+        { pemrakarsa, kegiatan, provinsi, keterangan: keteranganGabungan, layer: layerName },
         tahun,
       );
       const props = features.map((f) => f.properties);
@@ -371,7 +494,8 @@ export function PetaShp({ companyData }: { companyData?: any }) {
         ['Pemrakarsa', pemrakarsa || '-'],
         ['Kegiatan', kegiatan || '-'],
         ['Provinsi', provinsi || '-'],
-        ['Keterangan', keterangan || '-'],
+        ['Alamat', alamatText || '-'],
+        ['Keterangan', keteranganGabungan || '-'],
         ['Layer', layerName],
         ['Tahun', String(tahun)],
         ['Jumlah polygon', String(stats.count)],
@@ -530,7 +654,8 @@ export function PetaShp({ companyData }: { companyData?: any }) {
             <h2 className="text-sm font-bold text-slate-900">Atribut SHP (DBF)</h2>
             <p className="mt-1 text-xs text-slate-500">
               Atribut ini tersimpan di file .dbf (nama field maks. 10 karakter). Pemrakarsa dan Kegiatan terisi awal
-              dari data perusahaan yang sedang dibuka, masih bisa diubah.
+              dari data perusahaan yang sedang dibuka, masih bisa diubah. Alamat terisi otomatis saat memilih hasil
+              cari atau Lokasi Saya.
             </p>
             <div className="mt-3 space-y-3">
               <label className="block">
@@ -545,9 +670,47 @@ export function PetaShp({ companyData }: { companyData?: any }) {
                 <span className="mb-1 block text-xs font-medium text-slate-600">PROVINSI</span>
                 <input value={provinsi} onChange={(e) => setProvinsi(e.target.value)} placeholder="Provinsi lokasi usaha" className={inputCls} />
               </label>
+              <div className="rounded-xl bg-slate-50 p-3">
+                <p className="text-xs font-bold text-slate-700">Alamat Lokasi (otomatis)</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                  Terisi saat memilih hasil cari atau Lokasi Saya. Bisa diubah manual; kecamatan kadang kosong bila
+                  datanya tidak ada di OpenStreetMap.
+                </p>
+                <div className="mt-2 space-y-3">
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-medium text-slate-600">ALAMAT (JALAN)</span>
+                    <input value={alamatJalan} onChange={(e) => setAlamatJalan(e.target.value)} placeholder="Jalan / alamat" className={inputCls} />
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className="mb-1 block text-xs font-medium text-slate-600">KELURAHAN</span>
+                      <input value={kelurahan} onChange={(e) => setKelurahan(e.target.value)} placeholder="Kelurahan / desa" className={inputCls} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-xs font-medium text-slate-600">KECAMATAN</span>
+                      <input value={kecamatan} onChange={(e) => setKecamatan(e.target.value)} placeholder="Kecamatan" className={inputCls} />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className="mb-1 block text-xs font-medium text-slate-600">KOTA / KABUPATEN</span>
+                      <input value={kota} onChange={(e) => setKota(e.target.value)} placeholder="Kota / kabupaten" className={inputCls} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-xs font-medium text-slate-600">KODE POS</span>
+                      <input value={kodePos} onChange={(e) => setKodePos(e.target.value)} placeholder="Kode pos" className={inputCls} />
+                    </label>
+                  </div>
+                </div>
+              </div>
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-slate-600">KETERANGAN</span>
                 <input value={keterangan} onChange={(e) => setKeterangan(e.target.value)} placeholder="Keterangan (opsional)" className={inputCls} />
+                {alamatText && (
+                  <span className="mt-1 block text-[11px] leading-snug text-slate-500">
+                    KETERANGAN di file SHP: {keteranganGabungan}
+                  </span>
+                )}
               </label>
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-slate-600">LAYER</span>
