@@ -132,6 +132,368 @@ export function computeKbliCategoryCounts(mappings: SelectedMappingItem[]): Kbli
   };
 }
 
+// ---- Kesimpulan berbasis data (PDF + DOCX) ----
+// Halaman kesimpulan dihitung dari pemetaan yang dipilih dalam laporan ini
+// (bukan teks statis): jumlah per kategori — sama persis dengan kotak
+// Ringkasan Pemetaan — ditambah kode yang dihapus/pecah/berisiko Tinggi dan
+// profil risiko pada skala usaha yang dipilih. Risiko per kode diambil
+// dari m.scopes (sudah dihitung untuk skala yang dipilih, sumber yang sama
+// dengan tabel ruang lingkup di dokumen ini) dan diambil yang tertinggi di
+// antara ruang lingkupnya, supaya angka kesimpulan konsisten dengan tabel.
+const RISK_RANK: Record<string, number> = {
+  rendah: 0,
+  "menengah rendah": 1,
+  "menengah tinggi": 2,
+  tinggi: 3,
+};
+
+export function normalizeRiskLabel(raw: string): string {
+  const t = (raw || "").toLowerCase();
+  if (t.includes("menengah rendah")) return "Menengah Rendah";
+  if (t.includes("menengah tinggi")) return "Menengah Tinggi";
+  if (t.includes("tinggi")) return "Tinggi";
+  if (t.includes("rendah")) return "Rendah";
+  return "";
+}
+
+export interface ConclusionCodeItem {
+  kode2020: string;
+  judul2020: string;
+  kode2025: string;
+  judul2025: string;
+  jenis: string;
+}
+
+export interface ConclusionRiskItem {
+  kode: string;
+  judul: string;
+  risiko: string;
+}
+
+export interface MappingConclusion {
+  total: number;
+  counts: KbliCategoryCounts;
+  tidakBerubah: ConclusionCodeItem[];
+  recoding: ConclusionCodeItem[];
+  gabung: ConclusionCodeItem[];
+  lebur: ConclusionCodeItem[];
+  pecah: ConclusionCodeItem[];
+  dihapus: ConclusionCodeItem[];
+  riskCounts: Record<string, number>;
+  riskUnknown: ConclusionRiskItem[];
+  riskTinggi: ConclusionRiskItem[];
+  kode2025Unik: number;
+}
+
+// Normalisasi kode 2025 (logika tukar kode/judul yang sama seperti di
+// export): kembalikan "" bila tidak ada padanan (Hapus Kode / DIHAPUS).
+function normKode2025(e?: KBLIEntry | null): { kode: string; judul: string } {
+  let kode = (e?.kode || "").trim();
+  let judul = (e?.judul || "").trim();
+  const kIsTitle = kode.length > 7 || (kode && !/^\d+$/.test(kode));
+  const jIsCode = judul && /^\d+$/.test(judul) && judul.length <= 7;
+  if (kIsTitle && jIsCode) {
+    const t = kode;
+    kode = judul;
+    judul = t;
+  }
+  if (kode === "DIHAPUS") kode = "";
+  return { kode, judul };
+}
+
+export function buildMappingConclusion(mappings: SelectedMappingItem[]): MappingConclusion {
+  const counts = computeKbliCategoryCounts(mappings);
+  const tidakBerubah: ConclusionCodeItem[] = [];
+  const recoding: ConclusionCodeItem[] = [];
+  const gabung: ConclusionCodeItem[] = [];
+  const lebur: ConclusionCodeItem[] = [];
+  const pecah: ConclusionCodeItem[] = [];
+  const dihapus: ConclusionCodeItem[] = [];
+  const riskMap = new Map<string, { kode: string; judul: string; rank: number; risiko: string }>();
+
+  mappings.forEach((m) => {
+    const { kode: k25, judul: j25 } = normKode2025(m.kbli_2025);
+    const item: ConclusionCodeItem = {
+      kode2020: m.kbli_2020?.kode || "",
+      judul2020: m.kbli_2020?.judul || "",
+      kode2025: k25,
+      judul2025: j25,
+      jenis: m.jenis_perubahan || "",
+    };
+    // Kategori mengikuti urutan yang sama seperti computeKbliCategoryCounts
+    // supaya jumlahnya sama dengan kotak Ringkasan Pemetaan.
+    const p = (m.jenis_perubahan || "").toLowerCase().trim();
+    if (p.includes("tidak berubah") || p.includes("tetap") || p.includes("sama")) {
+      tidakBerubah.push(item);
+    } else if (p.includes("pecah")) {
+      pecah.push(item);
+    } else if (p.includes("gabung")) {
+      gabung.push(item);
+    } else if (p.includes("lebur") || p.includes("dilebur")) {
+      lebur.push(item);
+    } else {
+      recoding.push(item);
+    }
+    if (!k25) dihapus.push(item);
+    if (k25) {
+      let best = -1;
+      let bestLabel = "";
+      (m.scopes || []).forEach((s) => {
+        const lab = normalizeRiskLabel(s.tingkatResiko || "");
+        const r = lab ? RISK_RANK[lab.toLowerCase()] : -1;
+        if (r > best) {
+          best = r;
+          bestLabel = lab;
+        }
+      });
+      const prev = riskMap.get(k25);
+      if (!prev || best > prev.rank) {
+        riskMap.set(k25, { kode: k25, judul: j25 || prev?.judul || "", rank: best, risiko: bestLabel });
+      } else if (prev && !prev.judul && j25) {
+        prev.judul = j25;
+      }
+    }
+  });
+
+  const byKode = (a: ConclusionCodeItem, b: ConclusionCodeItem) =>
+    a.kode2020.localeCompare(b.kode2020);
+  [tidakBerubah, recoding, gabung, lebur, pecah, dihapus].forEach((l) => l.sort(byKode));
+
+  const riskCounts: Record<string, number> = {
+    Rendah: 0,
+    "Menengah Rendah": 0,
+    "Menengah Tinggi": 0,
+    Tinggi: 0,
+  };
+  const riskUnknown: ConclusionRiskItem[] = [];
+  const riskTinggi: ConclusionRiskItem[] = [];
+  riskMap.forEach((v) => {
+    if (v.rank < 0) {
+      riskUnknown.push({ kode: v.kode, judul: v.judul, risiko: "" });
+    } else {
+      riskCounts[v.risiko] = (riskCounts[v.risiko] || 0) + 1;
+      if (v.risiko === "Tinggi") riskTinggi.push({ kode: v.kode, judul: v.judul, risiko: v.risiko });
+    }
+  });
+  const byRiskKode = (a: ConclusionRiskItem, b: ConclusionRiskItem) => a.kode.localeCompare(b.kode);
+  riskUnknown.sort(byRiskKode);
+  riskTinggi.sort(byRiskKode);
+
+  return {
+    total: counts.totalKbli,
+    counts,
+    tidakBerubah,
+    recoding,
+    gabung,
+    lebur,
+    pecah,
+    dihapus,
+    riskCounts,
+    riskUnknown,
+    riskTinggi,
+    kode2025Unik: riskMap.size,
+  };
+}
+
+export type ConclusionBlock =
+  | { kind: "subhead"; text: string }
+  | { kind: "para"; text: string }
+  | { kind: "bullets"; items: string[] }
+  | { kind: "numbered"; items: string[] }
+  | { kind: "table"; head: string[]; rows: string[][]; note?: string };
+
+const CONCLUSION_TABLE_MAX_ROWS = 10;
+
+function conclusionCodeList(items: ConclusionCodeItem[], max = 5): string {
+  const codes = items.map((i) => i.kode2020).filter(Boolean);
+  if (codes.length === 0) return "";
+  if (codes.length <= max) return codes.join(", ");
+  return codes.slice(0, max).join(", ") + `, dan ${codes.length - max} kode lainnya`;
+}
+
+function conclusionRiskCodeList(items: ConclusionRiskItem[], max = 5): string {
+  const codes = items.map((i) => i.kode).filter(Boolean);
+  if (codes.length === 0) return "";
+  if (codes.length <= max) return codes.join(", ");
+  return codes.slice(0, max).join(", ") + `, dan ${codes.length - max} kode lainnya`;
+}
+
+// Susun isi halaman kesimpulan dari data laporan. Dipakai PDF (id/en) dan
+// DOCX (en). Paragraf generik yang lama dipersingkat menjadi bagian Catatan
+// di akhir; substansinya yang dulu generik kini digantikan temuan + daftar
+// kode + rekomendasi yang merujuk ke kode tersebut.
+export function getConclusionBlocks(
+  c: MappingConclusion,
+  opts: { isEn: boolean; scaleLabel: string },
+): ConclusionBlock[] {
+  const { isEn, scaleLabel } = opts;
+  const blocks: ConclusionBlock[] = [];
+  const t = c.total;
+  const pct = (n: number) => (t > 0 ? Math.round((n / t) * 100) : 0);
+  const { countTidakBerubah, countRecoding, countGabung, countLebur, countPecah } = c.counts;
+
+  blocks.push({ kind: "subhead", text: isEn ? "Key Findings" : "Temuan Utama" });
+  if (t === 0) {
+    blocks.push({
+      kind: "para",
+      text: isEn
+        ? "No KBLI codes were analysed in this report."
+        : "Tidak ada kode KBLI yang dianalisis dalam laporan ini.",
+    });
+  } else {
+    let main = isEn
+      ? `Of the ${t} KBLI 2020 code${t === 1 ? "" : "s"} of the Company analysed in this report, ${countTidakBerubah} code${countTidakBerubah === 1 ? "" : "s"} (${pct(countTidakBerubah)}%) remain${countTidakBerubah === 1 ? "s" : ""} unchanged, ${countRecoding} recoded or moved to a different code, ${countGabung} merged into another code, ${countPecah} split into several codes, and ${countLebur} with expanded or merged scope.`
+      : `Dari ${t} kode KBLI 2020 Perseroan yang dianalisis dalam laporan ini, ${countTidakBerubah} kode tidak mengalami perubahan (${pct(countTidakBerubah)}%), ${countRecoding} kode mengalami recoding/pindah kode, ${countGabung} kode gabung, ${countPecah} kode pecah, dan ${countLebur} kode lebur cakupan.`;
+    if (c.dihapus.length > 0) {
+      main += isEn
+        ? ` Of these, ${c.dihapus.length} code${c.dihapus.length === 1 ? "" : "s"} no longer ha${c.dihapus.length === 1 ? "s" : "ve"} a counterpart in KBLI 2025 (deleted codes) and therefore cannot be retained.`
+        : ` Di antaranya, ${c.dihapus.length} kode tidak lagi memiliki padanan pada KBLI 2025 (Hapus Kode) sehingga tidak dapat dipertahankan.`;
+    }
+    blocks.push({ kind: "para", text: main });
+  }
+
+  if (c.dihapus.length > 0) {
+    blocks.push({ kind: "subhead", text: isEn ? "Deleted Codes — Must Be Replaced" : "Kode yang Dihapus — Wajib Diganti" });
+    const rows = c.dihapus.slice(0, CONCLUSION_TABLE_MAX_ROWS).map((i) => [i.kode2020, i.judul2020, i.jenis || "-"]);
+    blocks.push({
+      kind: "table",
+      head: isEn ? ["KBLI 2020", "Business Activity", "Change Type"] : ["KBLI 2020", "Judul Kegiatan", "Jenis Perubahan"],
+      rows,
+      note:
+        c.dihapus.length > CONCLUSION_TABLE_MAX_ROWS
+          ? isEn
+            ? `and ${c.dihapus.length - CONCLUSION_TABLE_MAX_ROWS} more code(s) — see the mapping table.`
+            : `dan ${c.dihapus.length - CONCLUSION_TABLE_MAX_ROWS} kode lainnya — lihat tabel pemetaan.`
+          : undefined,
+    });
+    blocks.push({
+      kind: "para",
+      text: isEn
+        ? "A deleted code can no longer be used as the basis for business activities on the NIB/AHU. The Company must choose the most suitable replacement KBLI 2025 code before filing any amendment."
+        : "Kode yang dihapus tidak dapat lagi digunakan sebagai dasar kegiatan usaha pada NIB/AHU; Perseroan wajib memilih kode KBLI 2025 pengganti yang paling sesuai sebelum mengajukan perubahan apa pun.",
+    });
+  }
+
+  if (c.pecah.length > 0) {
+    blocks.push({ kind: "subhead", text: isEn ? "Split Codes — A Choice Is Required" : "Kode yang Pecah — Perlu Dipilih" });
+    const rows = c.pecah.slice(0, CONCLUSION_TABLE_MAX_ROWS).map((i) => [i.kode2020, i.kode2025 || "-", i.judul2025 || "-"]);
+    blocks.push({
+      kind: "table",
+      head: isEn ? ["KBLI 2020", "Becomes KBLI 2025", "KBLI 2025 Title"] : ["KBLI 2020", "Menjadi KBLI 2025", "Judul KBLI 2025"],
+      rows,
+      note:
+        c.pecah.length > CONCLUSION_TABLE_MAX_ROWS
+          ? isEn
+            ? `and ${c.pecah.length - CONCLUSION_TABLE_MAX_ROWS} more code(s) — see the mapping table.`
+            : `dan ${c.pecah.length - CONCLUSION_TABLE_MAX_ROWS} kode lainnya — lihat tabel pemetaan.`
+          : undefined,
+    });
+    blocks.push({
+      kind: "para",
+      text: isEn
+        ? "Each split code above produces more than one KBLI 2025 code. The Company should select the code that best matches the business activity actually carried out, because each code may carry a different scope, risk level, and licensing requirement."
+        : "Setiap kode pecah di atas menghasilkan lebih dari satu kode KBLI 2025; Perseroan perlu memilih kode yang paling sesuai dengan kegiatan usaha yang sebenarnya dijalankan, karena masing-masing kode dapat memiliki ruang lingkup, tingkat risiko, dan perizinan yang berbeda.",
+    });
+  }
+
+  if (c.kode2025Unik > 0) {
+    blocks.push({
+      kind: "subhead",
+      text: isEn ? `Risk Profile (Business Scale: ${scaleLabel})` : `Profil Risiko (Skala Usaha: ${scaleLabel})`,
+    });
+    const r = c.riskCounts;
+    let riskPara = isEn
+      ? `At the ${scaleLabel} business scale, of the ${c.kode2025Unik} KBLI 2025 code${c.kode2025Unik === 1 ? "" : "s"} in this report (highest risk level across each code's business scopes): ${r["Rendah"] || 0} Low, ${r["Menengah Rendah"] || 0} Medium Low, ${r["Menengah Tinggi"] || 0} Medium High, and ${r["Tinggi"] || 0} High.`
+      : `Pada skala usaha ${scaleLabel}, dari ${c.kode2025Unik} kode KBLI 2025 dalam laporan ini (tingkat risiko tertinggi di antara ruang lingkup masing-masing kode): ${r["Rendah"] || 0} kode berisiko Rendah, ${r["Menengah Rendah"] || 0} Menengah Rendah, ${r["Menengah Tinggi"] || 0} Menengah Tinggi, dan ${r["Tinggi"] || 0} Tinggi.`;
+    if (c.riskUnknown.length > 0) {
+      riskPara += isEn
+        ? ` Risk data is not yet available for ${c.riskUnknown.length} code${c.riskUnknown.length === 1 ? "" : "s"}.`
+        : ` Data risiko belum tersedia untuk ${c.riskUnknown.length} kode.`;
+    }
+    blocks.push({ kind: "para", text: riskPara });
+    if (c.riskTinggi.length > 0) {
+      blocks.push({
+        kind: "para",
+        text: isEn
+          ? `High-risk codes (${conclusionRiskCodeList(c.riskTinggi)}) require a Permit (NIB & Permit); a Standard Certificate alone is not sufficient.`
+          : `Kode berisiko Tinggi (${conclusionRiskCodeList(c.riskTinggi)}) memerlukan Izin (NIB & Izin) — Sertifikat Standar saja tidak cukup.`,
+      });
+    }
+  }
+
+  blocks.push({ kind: "subhead", text: isEn ? "Recommendations" : "Rekomendasi" });
+  const recs: string[] = [];
+  if (t > 0 && c.counts.countTidakBerubah === t) {
+    recs.push(
+      isEn
+        ? "No code changes are required. The Company only needs to ensure that the data on OSS and in the AHU remains aligned with the business activities actually carried out."
+        : "Tidak diperlukan penyesuaian kode; Perseroan cukup memastikan data pada OSS dan AHU tetap sesuai dengan kegiatan usaha yang dijalankan.",
+    );
+  } else {
+    if (c.dihapus.length > 0) {
+      recs.push(
+        isEn
+          ? `Replace the ${c.dihapus.length} deleted code${c.dihapus.length === 1 ? "" : "s"} (${conclusionCodeList(c.dihapus)}) with the most suitable KBLI 2025 code${c.dihapus.length === 1 ? "" : "s"} before filing any amendment on the NIB/AHU.`
+          : `Ganti ${c.dihapus.length} kode yang dihapus (${conclusionCodeList(c.dihapus)}) dengan kode KBLI 2025 yang paling sesuai sebelum mengajukan perubahan apa pun pada NIB/AHU.`,
+      );
+    }
+    if (c.pecah.length > 0) {
+      recs.push(
+        isEn
+          ? `For each split code (${conclusionCodeList(c.pecah)}), determine one KBLI 2025 code based on the actual business activity; codes that are not selected do not need to be listed.`
+          : `Tentukan satu kode KBLI 2025 untuk setiap kode pecah (${conclusionCodeList(c.pecah)}) berdasarkan kegiatan usaha aktual; kode yang tidak dipilih tidak perlu dicantumkan.`,
+      );
+    }
+    if (c.riskTinggi.length > 0) {
+      recs.push(
+        isEn
+          ? `For the ${c.riskTinggi.length} high-risk code${c.riskTinggi.length === 1 ? "" : "s"} (${conclusionRiskCodeList(c.riskTinggi)}), prepare to fulfil the Permit requirement (NIB & Permit).`
+          : `Untuk ${c.riskTinggi.length} kode berisiko Tinggi (${conclusionRiskCodeList(c.riskTinggi)}), siapkan pemenuhan Izin (NIB & Izin).`,
+      );
+    }
+    recs.push(
+      isEn
+        ? "For codes already registered and active on the NIB, first carry out the KBLI conversion or adjustment on the OSS system in accordance with the applicable mechanism."
+        : "Untuk kode yang sudah terdaftar dan aktif pada NIB, lakukan terlebih dahulu proses konversi atau penyesuaian KBLI pada sistem OSS sesuai mekanisme yang berlaku.",
+    );
+    recs.push(
+      isEn
+        ? "Adjust the Articles of Association using the most suitable KBLI 2025, especially where there are material changes in code, business scope, or classification."
+        : "Sesuaikan Anggaran Dasar dengan KBLI 2025 yang paling sesuai, terutama apabila terdapat perubahan kode, ruang lingkup usaha, atau klasifikasi kegiatan usaha yang material.",
+    );
+  }
+  blocks.push({ kind: "numbered", items: recs });
+
+  blocks.push({ kind: "subhead", text: isEn ? "Notes" : "Catatan" });
+  blocks.push({
+    kind: "para",
+    text: isEn
+      ? "Any KBLI 2020 codes listed in the Deed of Establishment, Deed of Amendments, or AHU data that are not included in this report can be considered unchanged or still usable under the provisions of KBLI 2025 at the time this report was prepared. Nevertheless, the Company is still advised to verify data on the OSS system to ensure compliance with actual business activities."
+      : "Kode KBLI 2020 yang tercantum dalam Akta Pendirian, Akta Perubahan, maupun data Administrasi Hukum Umum (AHU), namun tidak tercantum dalam laporan ini, dapat dianggap tidak mengalami perubahan atau masih tetap dapat digunakan berdasarkan ketentuan KBLI 2025 yang berlaku pada saat laporan ini disusun. Meskipun demikian, Perseroan tetap disarankan untuk melakukan verifikasi kembali terhadap data yang tercantum pada sistem OSS guna memastikan kesesuaian dengan kegiatan usaha yang dijalankan.",
+  });
+  blocks.push({
+    kind: "para",
+    text: isEn
+      ? "All information, analysis, and recommendations in this document are the result of tracking and mapping based on available data on the Risk-Based OSS system, KBLI 2025 references, and accessible information at the time of writing. If there are future changes in regulations, OSS systems, risk levels, business scopes, licensing requirements, or other policies, the analysis may be adjusted."
+      : "Seluruh informasi, analisis, dan rekomendasi yang tercantum dalam dokumen ini merupakan hasil penelusuran dan pemetaan berdasarkan data yang tersedia pada sistem OSS Berbasis Risiko, referensi KBLI 2025, serta informasi yang dapat diakses pada saat laporan ini disusun. Apabila di kemudian hari terdapat perubahan regulasi, perubahan sistem OSS, perubahan tingkat risiko, perubahan ruang lingkup usaha, perubahan persyaratan perizinan, atau kebijakan lain dari instansi yang berwenang, maka hasil analisis dalam dokumen ini dapat mengalami penyesuaian.",
+  });
+  blocks.push({
+    kind: "para",
+    text: isEn
+      ? "To obtain more complete, accurate, and up-to-date information, the Company is advised to consult directly with the Ministry of Investment and Downstream/BKPM, the OSS Call Center, or the relevant sector supervisory agency."
+      : "Untuk memperoleh informasi yang lebih lengkap, akurat, dan mutakhir, Perseroan disarankan untuk melakukan konsultasi langsung dengan Kementerian Investasi dan Hilirisasi/BKPM, Call Center OSS, atau instansi pembina sektor terkait sesuai bidang usaha yang dijalankan.",
+  });
+  blocks.push({
+    kind: "para",
+    text: isEn
+      ? "This report is informative and recommendatory, compiled as a reference for the Company's KBLI adjustment process. This document does not constitute a decision, approval, determination, or official opinion of the Ministry of Investment and Downstream/BKPM, OSS, or any other authorized government agency."
+      : "Laporan ini bersifat informatif dan rekomendatif serta disusun sebagai bahan pertimbangan dalam proses penyesuaian KBLI Perseroan. Dokumen ini tidak merupakan keputusan, persetujuan, penetapan, maupun pendapat resmi dari Kementerian Investasi dan Hilirisasi/BKPM, OSS, atau instansi pemerintah lainnya yang berwenang.",
+  });
+
+  return blocks;
+}
+
+
 const RISK_LEVELS = [
   { value: "Rendah", label: "Rendah", permit: "NIB" },
   {
@@ -1410,21 +1772,44 @@ const KBLIMapping: React.FC = () => {
     elements.push(conclusionHeaderTable);
     elements.push(para([], { spaceBefore: 150 }));
 
-    const conclusions = [
-      "Based on the analysis and mapping of KBLI 2020 to KBLI 2025, it is known that the Company's business activities may experience changes in KBLI codes, adjustments to classifications, changes in the scope of activities, or other changes in accordance with the provisions of KBLI 2025 and the applicable Risk-Based OSS.",
-      "This report is prepared to provide an overview of the alignment between the KBLI currently listed in the Company's Deed and/or AHU data and the classifications of business activities based on KBLI 2025, including information on the business scope, risk levels, and applicable business licensing in the Risk-Based OSS system.",
-      "Any KBLI 2020 codes listed in the Deed of Establishment, Deed of Amendments, or AHU data that are not included in this report can be considered unchanged or still usable under the provisions of KBLI 2025 at the time this report was prepared. Nevertheless, the Company is still advised to verify data on the OSS system to ensure compliance with actual business activities.",
-      "In adjusting business activities, the Company is advised to select the KBLI that best suits the actual business activities carried out. If a KBLI has more than one business scope in the OSS system, the selection of the business scope must be made carefully because each scope can have different risk levels and licensing requirements.",
-      "If the current KBLI 2020 is already registered and active on the Business Identification Number (NIB), we recommend that the Company first perform the KBLI conversion or adjustment process on the OSS system according to the applicable mechanism. This step aims to ensure that the business activity data in OSS remains aligned with KBLI 2025.",
-      "Furthermore, to maintain harmony between OSS data, AHU data, and the actual business activities, we recommend that the Company adjust its Articles of Association using the most appropriate KBLI 2025, especially if there are material changes in KBLI codes, business scopes, or classifications.",
-      "The Company is also advised to pay attention to the risk levels and licensing requirements applicable to each business scope. Changes in the business scope can lead to different risk levels and licensing obligations, even within the same KBLI code. Therefore, the KBLI adjustment process should be carried out by considering the actual business activities.",
-      "All information, analysis, and recommendations in this document are the result of tracking and mapping based on available data on the Risk-Based OSS system, KBLI 2025 references, and accessible information at the time of writing. If there are future changes in regulations, OSS systems, risk levels, business scopes, licensing requirements, or other policies, the analysis may be adjusted.",
-      "To obtain more complete, accurate, and up-to-date information, the Company is advised to consult directly with the Ministry of Investment and Downstream/BKPM, the OSS Call Center, or the relevant sector supervisory agency.",
-      "This report is informative and recommendatory, compiled as a reference for the Company's KBLI adjustment process. This document does not constitute a decision, approval, determination, or official opinion of the Ministry of Investment and Downstream/BKPM, OSS, or any other authorized government agency."
-    ];
-
-    conclusions.forEach(pText => {
-      elements.push(para([run(pText, { size: 8.5 })], { alignment: AlignmentType.BOTH, spaceAfter: 80 }));
+    // Kesimpulan berbasis data: temuan, daftar kode, profil risiko, dan
+    // rekomendasi dihitung dari pemetaan dalam laporan ini.
+    const conclusionData = buildMappingConclusion(activeSelectedMappings);
+    const conclusionBlocks = getConclusionBlocks(conclusionData, {
+      isEn: true,
+      scaleLabel: translateBusinessScale(activeKelompokUsaha, true),
+    });
+    conclusionBlocks.forEach((block) => {
+      if (block.kind === "subhead") {
+        elements.push(para([run(block.text, { bold: true, size: 10, color: "0F3057" })], { spaceBefore: 200, spaceAfter: 60 }));
+      } else if (block.kind === "para") {
+        elements.push(para([run(block.text, { size: 8.5 })], { alignment: AlignmentType.BOTH, spaceAfter: 80 }));
+      } else if (block.kind === "bullets") {
+        block.items.forEach((item) => {
+          elements.push(para([run(`•  ${item}`, { size: 8.5 })], { spaceAfter: 60 }));
+        });
+      } else if (block.kind === "numbered") {
+        block.items.forEach((item, idx) => {
+          elements.push(para([run(`${idx + 1}.  ${item}`, { size: 8.5 })], { spaceAfter: 60 }));
+        });
+      } else if (block.kind === "table") {
+        const cRows: TableRow[] = [];
+        cRows.push(new TableRow({
+          children: block.head.map((h) =>
+            cell([para([run(h, { bold: true, size: 8.5, color: "FFFFFF" })], { alignment: AlignmentType.CENTER })], { fillColor: "0F3057" })),
+        }));
+        block.rows.forEach((r) => {
+          cRows.push(new TableRow({
+            children: r.map((v, ci) =>
+              cell([para([run(v, { bold: ci === 0, size: 8.5, color: ci === 0 ? "0F3057" : "334155" })], { alignment: ci === 0 ? AlignmentType.CENTER : AlignmentType.LEFT })])),
+          }));
+        });
+        elements.push(new Table({ rows: cRows, width: { size: 100, type: WidthType.PERCENTAGE } }));
+        elements.push(para([], { spaceAfter: 100 }));
+        if (block.note) {
+          elements.push(para([run(block.note, { size: 8, italic: true, color: "64748B" })], { spaceAfter: 80 }));
+        }
+      }
     });
 
     elements.push(para([], { spaceBefore: 200 }));
@@ -2114,48 +2499,74 @@ const KBLIMapping: React.FC = () => {
     );
     currentY += 15;
 
-    const conclusions = isEn
-      ? [
-          "Based on the analysis and mapping of KBLI 2020 to KBLI 2025, it is known that the Company's business activities may experience changes in KBLI codes, adjustments to classifications, changes in the scope of activities, or other changes in accordance with the provisions of KBLI 2025 and the applicable Risk-Based OSS.",
-          "This report is prepared to provide an overview of the alignment between the KBLI currently listed in the Company's Deed and/or AHU data and the classifications of business activities based on KBLI 2025, including information on the business scope, risk levels, and applicable business licensing in the Risk-Based OSS system.",
-          "Any KBLI 2020 codes listed in the Deed of Establishment, Deed of Amendments, or AHU data that are not included in this report can be considered unchanged or still usable under the provisions of KBLI 2025 at the time this report was prepared. Nevertheless, the Company is still advised to verify data on the OSS system to ensure compliance with actual business activities.",
-          "In adjusting business activities, the Company is advised to select the KBLI that best suits the actual business activities carried out. If a KBLI has more than one business scope in the OSS system, the selection of the business scope must be made carefully because each scope can have different risk levels and licensing requirements.",
-          "If the current KBLI 2020 is already registered and active on the Business Identification Number (NIB), we recommend that the Company first perform the KBLI conversion or adjustment process on the OSS system according to the applicable mechanism. This step aims to ensure that the business activity data in OSS remains aligned with KBLI 2025.",
-          "Furthermore, to maintain harmony between OSS data, AHU data, and the actual business activities, we recommend that the Company adjust its Articles of Association using the most appropriate KBLI 2025, especially if there are material changes in KBLI codes, business scopes, or classifications.",
-          "The Company is also advised to pay attention to the risk levels and licensing requirements applicable to each business scope. Changes in the business scope can lead to different risk levels and licensing obligations, even within the same KBLI code. Therefore, the KBLI adjustment process should be carried out by considering the actual business activities.",
-          "All information, analysis, and recommendations in this document are the result of tracking and mapping based on available data on the Risk-Based OSS system, KBLI 2025 references, and accessible information at the time of writing. If there are future changes in regulations, OSS systems, risk levels, business scopes, licensing requirements, or other policies, the analysis may be adjusted.",
-          "To obtain more complete, accurate, and up-to-date information, the Company is advised to consult directly with the Ministry of Investment and Downstream/BKPM, the OSS Call Center, or the relevant sector supervisory agency.",
-          "This report is informative and recommendatory, compiled as a reference for the Company's KBLI adjustment process. This document does not constitute a decision, approval, determination, or official opinion of the Ministry of Investment and Downstream/BKPM, OSS, or any other authorized government agency."
-        ]
-      : [
-          "Berdasarkan hasil analisis dan pemetaan KBLI 2020 terhadap KBLI 2025, diketahui bahwa terhadap kegiatan usaha Perseroan dapat terjadi perubahan kode KBLI, penyesuaian klasifikasi kegiatan usaha, perubahan cakupan kegiatan usaha, maupun perubahan lainnya sesuai ketentuan KBLI 2025 dan OSS Berbasis Risiko yang berlaku.",
-          "Laporan ini disusun untuk memberikan gambaran mengenai kesesuaian antara KBLI yang saat ini tercantum dalam Akta Perseroan dan/atau data Administrasi Hukum Umum (AHU) dengan klasifikasi kegiatan usaha berdasarkan KBLI 2025, termasuk informasi mengenai ruang lingkup usaha, tingkat risiko, serta perizinan berusaha yang berlaku pada sistem OSS Berbasis Risiko.",
-          "Kode KBLI 2020 yang tercantum dalam Akta Pendirian, Akta Perubahan, maupun data Administrasi Hukum Umum (AHU), namun tidak tercantum dalam laporan ini, dapat dianggap tidak mengalami perubahan atau masih tetap dapat digunakan berdasarkan ketentuan KBLI 2025 yang berlaku pada saat laporan ini disusun. Meskipun demikian, Perseroan tetap disarankan untuk melakukan verifikasi kembali terhadap data yang tercantum pada sistem OSS guna memastikan kesesuaian dengan kegiatan usaha yang dijalankan.",
-          "Dalam melakukan penyesuaian kegiatan usaha, Perseroan disarankan untuk memilih KBLI yang paling sesuai dengan kegiatan usaha yang sebenarnya dijalankan. Dalam hal suatu KBLI memiliki lebih dari satu ruang lingkup usaha pada sistem OSS, pemilihan ruang lingkup usaha perlu dilakukan secara cermat karena masing-masing ruang lingkup usaha dapat memiliki tingkat risiko dan persyaratan perizinan yang berbeda.",
-          "Apabila KBLI 2020 saat ini telah terdaftar dan aktif pada Nomor Induk Berusaha (NIB), kami menyarankan agar Perseroan terlebih dahulu melakukan proses konversi atau penyesuaian KBLI pada sistem OSS sesuai mekanisme yang berlaku. Langkah tersebut bertujuan untuk memastikan bahwa data kegiatan usaha yang tercantum dalam OSS tetap sesuai dengan klasifikasi kegiatan usaha yang berlaku berdasarkan KBLI 2025.",
-          "Selanjutnya, untuk menjaga keselarasan antara data OSS, data Administrasi Hukum Umum (AHU), dan kegiatan usaha yang dijalankan Perseroan, kami merekomendasikan agar Perseroan melakukan penyesuaian Anggaran Dasar dengan menggunakan KBLI 2025 yang paling sesuai dengan kegiatan usahanya, terutama apabila terdapat perubahan kode KBLI, perubahan ruang lingkup usaha, atau perubahan klasifikasi kegiatan usaha yang material.",
-          "Perseroan juga disarankan untuk memperhatikan tingkat risiko dan persyaratan perizinan yang berlaku pada masing-masing ruang lingkup usaha. Perubahan ruang lingkup usaha dapat mengakibatkan perbedaan tingkat risiko dan kewajiban perizinan, meskipun masih berada dalam kode KBLI yang sama. Oleh karena itu, proses penyesuaian KBLI sebaiknya dilakukan dengan mempertimbangkan kegiatan usaha aktual yang dijalankan oleh Perseroan.",
-          "Seluruh informasi, analisis, dan rekomendasi yang tercantum dalam dokumen ini merupakan hasil penelusuran dan pemetaan berdasarkan data yang tersedia pada sistem OSS Berbasis Risiko, referensi KBLI 2025, serta informasi yang dapat diakses pada saat laporan ini disusun. Apabila di kemudian hari terdapat perubahan regulasi, perubahan sistem OSS, perubahan tingkat risiko, perubahan ruang lingkup usaha, perubahan persyaratan perizinan, atau kebijakan lain dari instansi yang berwenang, maka hasil analisis dalam dokumen ini dapat mengalami penyesuaian.",
-          "Untuk memperoleh informasi yang lebih lengkap, akurat, dan mutakhir, Perseroan disarankan untuk melakukan konsultasi langsung dengan Kementerian Investasi dan Hilirisasi/BKPM, Call Center OSS, atau instansi pembina sektor terkait sesuai bidang usaha yang dijalankan.",
-          "Laporan ini bersifat informatif dan rekomendatif serta disusun sebagai bahan pertimbangan dalam proses penyesuaian KBLI Perseroan. Dokumen ini tidak merupakan keputusan, persetujuan, penetapan, maupun pendapat resmi dari Kementerian Investasi dan Hilirisasi/BKPM, OSS, atau instansi pemerintah lainnya yang berwenang."
-        ];
+    // Kesimpulan berbasis data: temuan, daftar kode, profil risiko, dan
+    // rekomendasi dihitung dari pemetaan dalam laporan ini.
+    const conclusionData = buildMappingConclusion(activeSelectedMappings);
+    const conclusionBlocks = getConclusionBlocks(conclusionData, {
+      isEn,
+      scaleLabel: translateBusinessScale(activeKelompokUsaha, isEn),
+    });
 
-    conclusions.forEach((pText) => {
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8.5);
-      doc.setTextColor(51, 65, 85);
-
-      const lines = doc.splitTextToSize(pText, pageWidth - 28);
-      const paragraphHeight = lines.length * 4.2;
-
-      if (currentY + paragraphHeight > pageHeight - 25) {
+    const ensureConclusionSpace = (needed: number) => {
+      if (currentY + needed > pageHeight - 25) {
         doc.addPage();
         addLetterhead(false);
         currentY = 20;
       }
-
-      doc.text(pText, 14, currentY, { align: "justify", maxWidth: pageWidth - 28 });
+    };
+    const drawConclusionPara = (
+      text: string,
+      opts: {
+        size?: number;
+        color?: [number, number, number];
+        align?: "justify" | "left";
+        prefix?: string;
+      } = {},
+    ) => {
+      const fontSize = opts.size ?? 8.5;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(fontSize);
+      doc.setTextColor(...(opts.color ?? [51, 65, 85]));
+      const full = (opts.prefix || "") + text;
+      const paraLines = doc.splitTextToSize(full, pageWidth - 28);
+      const paragraphHeight = paraLines.length * 4.2;
+      ensureConclusionSpace(paragraphHeight + 2);
+      doc.text(full, 14, currentY, { align: opts.align ?? "justify", maxWidth: pageWidth - 28 });
       currentY += paragraphHeight + 4;
+    };
+
+    conclusionBlocks.forEach((block) => {
+      if (block.kind === "subhead") {
+        currentY += 3;
+        ensureConclusionSpace(10);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10);
+        doc.setTextColor(15, 48, 87);
+        doc.text(block.text, 14, currentY);
+        currentY += 7;
+      } else if (block.kind === "para") {
+        drawConclusionPara(block.text);
+      } else if (block.kind === "bullets") {
+        block.items.forEach((item) => drawConclusionPara(item, { align: "left", prefix: "\u2022  " }));
+      } else if (block.kind === "numbered") {
+        block.items.forEach((item, idx) => drawConclusionPara(item, { align: "left", prefix: `${idx + 1}.  ` }));
+      } else if (block.kind === "table") {
+        autoTable(doc, {
+          startY: currentY,
+          head: [block.head],
+          body: block.rows,
+          styles: { fontSize: 8.5, textColor: [51, 65, 85], cellPadding: 2 },
+          headStyles: { fillColor: [15, 48, 87], textColor: [255, 255, 255], fontStyle: "bold", halign: "center" },
+          columnStyles: { 0: { halign: "center", cellWidth: 24 } },
+          margin: { top: 22, right: 14, bottom: 25, left: 14 },
+        });
+        // @ts-ignore
+        currentY = doc.lastAutoTable.finalY + 4;
+        if (block.note) {
+          drawConclusionPara(block.note, { size: 8, color: [100, 116, 139], align: "left" });
+        }
+        currentY += 2;
+      }
     });
 
     addFooter();
