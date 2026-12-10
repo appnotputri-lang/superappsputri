@@ -421,7 +421,6 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
 
   // 2. FORM VIEW (Create or Edit Draft)
   const isEditingExisting = editingPendirianId !== 'new';
-  const currentCompanyName = editingData?.namaPt || editingData?.namaCV || editingData?.companyName || (isCVData ? 'CV Baru' : 'PT Baru');
 
   return (
     <div className="w-full bg-[#f8fafc] min-h-[calc(100vh-60px)] pb-12">
@@ -438,17 +437,6 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Kembali ke Daftar</span>
             </button>
-
-            <div className="flex items-center gap-2">
-              <span className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold uppercase tracking-wide flex items-center gap-1.5 ${
-                isEditingExisting 
-                  ? 'bg-amber-100/80 text-amber-900 border border-amber-300' 
-                  : 'bg-blue-100/80 text-blue-900 border border-blue-300'
-              }`}>
-                <span className={`w-2 h-2 rounded-full ${isEditingExisting ? 'bg-amber-600' : 'bg-blue-600'}`} />
-                {isEditingExisting ? `Mode: Edit Draft — ${currentCompanyName}` : `Mode: Buat Dokumen Baru (${isPerubahanCV ? 'Perubahan CV' : isCVData ? 'CV' : 'PT'})`}
-              </span>
-            </div>
 
             <AutoSaveIndicatorComponent />
           </div>
