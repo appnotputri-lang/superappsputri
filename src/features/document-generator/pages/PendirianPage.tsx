@@ -8,8 +8,10 @@ import DraftAktaPendirian from '../../../DraftAktaPendirian';
 import DraftAktaPendirianCV from '../../../DraftAktaPendirianCV';
 import DraftAktaPerubahanCV from '../../../DraftAktaPerubahanCV';
 import { DocumentDraftListView, DownloadOption } from '../components/DocumentDraftListView';
+import { PullClientDataModal } from '../../../components/common/PullClientDataModal';
+import { ClientProjectSyncService, ClientSyncSelection } from '../../../services/ClientProjectSyncService';
 import { INITIAL_STATE } from '../../../domain/company/initialCompanyData';
-import { Building2, ArrowLeft, Save, RefreshCw, ExternalLink, Eye, Printer, Loader2, CheckCircle2 } from 'lucide-react';
+import { Building2, ArrowLeft, Save, RefreshCw, Loader2 } from 'lucide-react';
 
 export interface PendirianPageProps {
   user: any;
@@ -71,8 +73,14 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
   const navigate = useNavigate();
   // Live listener to pendirian_projects to keep list instantly up to date
   const [livePendirianRecords, setLivePendirianRecords] = useState<any[]>([]);
-  const [isDriveSyncing, setIsDriveSyncing] = useState(false);
   const [selectedDocType, setSelectedDocType] = useState<'PT' | 'CV'>('PT');
+  // Sync Data Klien (tarik data terbaru dari Profil Klien, seperti RUPST/RUPS LB)
+  const [isPullingClient, setIsPullingClient] = useState(false);
+  const [showPullModal, setShowPullModal] = useState(false);
+  const [freshClientForModal, setFreshClientForModal] = useState<any>(null);
+  // Dipakai sebagai key form supaya form me-remount dengan data hasil sync
+  // (form Pendirian menyimpan state internal dari initialData).
+  const [formSyncNonce, setFormSyncNonce] = useState(0);
 
   React.useEffect(() => {
     const q = query(collection(db, 'pendirian_projects'));
@@ -201,27 +209,76 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
     }
   };
 
-  // Sync to Drive Handler
-  const handleSyncToDrive = async (draftId: string, payload: any) => {
-    setIsDriveSyncing(true);
-    try {
-      const res = await DocumentDraftService.syncDraftToGoogleDrive(
-        'pendirian',
-        draftId,
-        payload,
-        user,
-        userProfile,
-        activeProjectContext
-      );
-      if (res.success) {
-        alert('✅ Dokumen berhasil diunggah dan disinkronkan ke Google Drive!');
-      } else {
-        alert('Gagal sinkron ke Google Drive: ' + (res.error || 'Terjadi kesalahan'));
+  // Sync Data Klien — tarik data terbaru dari Profil Klien (seperti RUPST/RUPS LB).
+  // Hanya untuk draft yang sudah ada (editing); saat buat baru, pilih klien
+  // lewat dropdown di form sudah memetakan profil ke data awal.
+  const pendirianJobType = isPerubahanCV ? 'perubahan_cv' : isCVData ? 'pendirian_cv' : 'pendirian_pt';
+
+  const resolvePullClientId = async (): Promise<string | null> => {
+    const formData: any = currentPendirianData || editingData;
+    let targetClientId = formData?.selectedProfileId;
+    if (!targetClientId && activeProjectContext) {
+      targetClientId = (activeProjectForPendirian as any)?.clientId;
+      if (!targetClientId) {
+        try {
+          const projSnap = await getDoc(doc(db, 'office_projects', activeProjectContext));
+          if (projSnap.exists()) targetClientId = (projSnap.data() as any)?.clientId;
+        } catch (e) {
+          console.warn('[PendirianPage] Gagal memuat proyek untuk Sync Data Klien:', e);
+        }
       }
-    } catch (e: any) {
-      alert('Gagal sinkron ke Google Drive: ' + e.message);
+    }
+    return targetClientId || null;
+  };
+
+  const handleOpenPullClientModal = async () => {
+    const targetClientId = await resolvePullClientId();
+    if (!targetClientId) {
+      alert('ID Klien / Profil belum dipilih atau tidak ditemukan.');
+      return;
+    }
+    setIsPullingClient(true);
+    try {
+      const fresh = await ClientProjectSyncService.getFreshClientProfile(targetClientId);
+      if (!fresh) throw new Error('Data Klien di Master Client tidak ditemukan.');
+      setFreshClientForModal(fresh);
+      setShowPullModal(true);
+    } catch (err: any) {
+      alert(err.message || 'Gagal memuat profil klien terbaru.');
     } finally {
-      setIsDriveSyncing(false);
+      setIsPullingClient(false);
+    }
+  };
+
+  const handleConfirmPullClient = async (selection: ClientSyncSelection) => {
+    const targetClientId = await resolvePullClientId();
+    if (!targetClientId || !editingPendirianId || editingPendirianId === 'new') return;
+    setIsPullingClient(true);
+    try {
+      const result = await ClientProjectSyncService.pullLatestClientData({
+        projectId: activeProjectContext || '',
+        clientId: targetClientId,
+        jobType: pendirianJobType,
+        currentFormData: currentPendirianData || editingData,
+        refId: editingPendirianId,
+        selection,
+      });
+      if (result.success) {
+        const updated = result.updatedFormData;
+        updateData(updated);
+        setCurrentPendirianData(updated);
+        // Form menyimpan state internal dari initialData — remount agar
+        // menampilkan data hasil sync.
+        setFormSyncNonce(n => n + 1);
+        setShowPullModal(false);
+        alert('Data Klien berhasil diperbarui dari Profil Klien terbaru. Simpan Draft untuk memperbarui dokumen.');
+      } else {
+        alert('Gagal menarik data klien: ' + ((result as any).error || 'Terjadi kesalahan'));
+      }
+    } catch (err: any) {
+      alert(err.message || 'Gagal menarik data klien.');
+    } finally {
+      setIsPullingClient(false);
     }
   };
 
@@ -355,12 +412,7 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
         onDelete={async (item) => {
           await handleDeleteDraft(item.id, item.companyName);
         }}
-        onOpenDrive={(item) => {
-          DocumentDraftService.openDriveDocument(item.driveFileId, item.driveFileUrl);
-        }}
-        onSyncDrive={async (item) => {
-          await handleSyncToDrive(item.id, item.rawData);
-        }}
+        hideDriveActions
         onDownload={handleDownloadDoc}
         downloadOptions={getDownloadOptions}
       />
@@ -423,30 +475,17 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
               </div>
             )}
 
-            {/* Buka di Google Drive (if exists) */}
-            {editingData?.driveFileId && (
-              <button
-                type="button"
-                onClick={() => DocumentDraftService.openDriveDocument(editingData.driveFileId, editingData.driveFileUrl)}
-                className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer uppercase shadow-2xs"
-                title="Buka file draft di Google Drive"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Buka di Google Drive</span>
-              </button>
-            )}
-
-            {/* Sinkronkan ke Google Drive */}
+            {/* Sync Data Klien — tarik data terbaru dari Profil Klien */}
             {isEditingExisting && (
               <button
                 type="button"
-                disabled={isDriveSyncing}
-                onClick={() => handleSyncToDrive(editingPendirianId, currentPendirianData || editingData)}
-                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer uppercase shadow-2xs disabled:opacity-50"
-                title="Unggah atau perbarui file Word ke Google Drive"
+                onClick={handleOpenPullClientModal}
+                disabled={isPullingClient}
+                className="px-3 py-2 bg-white hover:bg-blue-50/60 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-200 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer uppercase shadow-2xs disabled:opacity-50"
+                title="Tarik data terbaru dari Master Klien"
               >
-                {isDriveSyncing ? <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                <span>{editingData?.driveFileId ? 'Perbarui di Drive' : 'Upload ke Drive'}</span>
+                <RefreshCw className={`w-3.5 h-3.5 text-blue-600 ${isPullingClient ? 'animate-spin' : ''}`} />
+                <span>Sync Data Klien</span>
               </button>
             )}
 
@@ -468,6 +507,7 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
         {isPerubahanCV ? (
           <DraftAktaPerubahanCV
+            key={`pendirian-form-${editingPendirianId}-${formSyncNonce}`}
             initialData={editingData}
             projectName={((projects.find(p => p.id === activeProjectContext) as any) || (rupstProjects.find(p => p.id === activeProjectContext) as any) || (pendirianProjects.find(p => p.id === activeProjectContext) as any))?.title}
             activeProjectContext={activeProjectContext}
@@ -487,6 +527,7 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
           />
         ) : isCVData ? (
           <DraftAktaPendirianCV
+            key={`pendirian-form-${editingPendirianId}-${formSyncNonce}`}
             profiles={profiles}
             initialData={editingData ? {
               ...editingData,
@@ -525,6 +566,7 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
           />
         ) : (
           <DraftAktaPendirian
+            key={`pendirian-form-${editingPendirianId}-${formSyncNonce}`}
             profiles={profiles}
             initialData={editingData}
             projectName={((projects.find(p => p.id === activeProjectContext) as any) || (rupstProjects.find(p => p.id === activeProjectContext) as any) || (pendirianProjects.find(p => p.id === activeProjectContext) as any))?.title}
@@ -555,6 +597,17 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
           />
         )}
       </div>
+
+      {/* Tarik Data Klien Terbaru Modal */}
+      <PullClientDataModal
+        isOpen={showPullModal}
+        onClose={() => setShowPullModal(false)}
+        onConfirm={handleConfirmPullClient}
+        isLoading={isPullingClient}
+        clientName={(currentPendirianData || editingData)?.namaPt || (currentPendirianData || editingData)?.namaCV || (currentPendirianData || editingData)?.companyName}
+        freshClient={freshClientForModal}
+        currentData={currentPendirianData || editingData}
+      />
     </div>
   );
 };

@@ -24,8 +24,11 @@ export interface DocumentDraftListViewProps {
   onAdd: () => void;
   onEdit: (item: UnifiedDraftItem) => void;
   onDelete: (item: UnifiedDraftItem) => Promise<void> | void;
-  onOpenDrive: (item: UnifiedDraftItem) => void;
+  onOpenDrive?: (item: UnifiedDraftItem) => void;
   onSyncDrive?: (item: UnifiedDraftItem) => Promise<void> | void;
+  // Sembunyikan semua aksi Drive (buka/sync + kolom status) — dipakai modul
+  // yang alurnya sudah sync otomatis tiap simpan (mis. Pendirian).
+  hideDriveActions?: boolean;
   onDownload: (item: UnifiedDraftItem, format: string) => Promise<void> | void;
   downloadOptions?: (item: UnifiedDraftItem) => DownloadOption[];
   filterYears?: string[];
@@ -45,6 +48,7 @@ export const DocumentDraftListView: React.FC<DocumentDraftListViewProps> = ({
   onDelete,
   onOpenDrive,
   onSyncDrive,
+  hideDriveActions = false,
   onDownload,
   downloadOptions,
   filterYears = [],
@@ -314,7 +318,9 @@ export const DocumentDraftListView: React.FC<DocumentDraftListViewProps> = ({
                     </div>
                   </th>
                   <th className="px-4 py-3.5 border-r border-slate-200/70 text-center w-[120px]">STATUS</th>
-                  <th className="px-4 py-3.5 border-r border-slate-200/70 text-center w-[160px]">GOOGLE DRIVE</th>
+                  {!hideDriveActions && (
+                    <th className="px-4 py-3.5 border-r border-slate-200/70 text-center w-[160px]">GOOGLE DRIVE</th>
+                  )}
                   <th className="px-4 py-3.5 text-center w-[210px]">TINDAKAN</th>
                 </tr>
               </thead>
@@ -377,11 +383,12 @@ export const DocumentDraftListView: React.FC<DocumentDraftListViewProps> = ({
                       </td>
 
                       {/* STATUS GOOGLE DRIVE */}
+                      {!hideDriveActions && (
                       <td className="px-4 py-3.5 border-r border-slate-200/70 text-center" onClick={(e) => e.stopPropagation()}>
                         {hasDrive ? (
                           <button
                             type="button"
-                            onClick={() => onOpenDrive(item)}
+                            onClick={() => onOpenDrive?.(item)}
                             title="Buka dokumen di Google Drive"
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-green-50 hover:bg-green-100 text-green-700 border border-green-200/80 transition-all cursor-pointer"
                           >
@@ -410,6 +417,7 @@ export const DocumentDraftListView: React.FC<DocumentDraftListViewProps> = ({
                           </span>
                         )}
                       </td>
+                      )}
 
                       {/* TINDAKAN */}
                       <td className="px-4 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
@@ -426,7 +434,7 @@ export const DocumentDraftListView: React.FC<DocumentDraftListViewProps> = ({
                           </button>
 
                           {/* Button Buka Drive (if exists) */}
-                          {hasDrive && (
+                          {!hideDriveActions && hasDrive && onOpenDrive && (
                             <button
                               type="button"
                               onClick={() => onOpenDrive(item)}
@@ -619,13 +627,13 @@ export const DocumentDraftListView: React.FC<DocumentDraftListViewProps> = ({
 
                 <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-100">
                   <span>{formatDate(item.updatedAt || item.createdAt)}</span>
-                  {hasDrive ? (
+                  {!hideDriveActions && (hasDrive ? (
                     <span className="text-green-600 font-bold flex items-center gap-1">
                       <CheckCircle2 className="w-3 h-3" /> Drive OK
                     </span>
                   ) : (
                     <span className="text-slate-400">Belum di Drive</span>
-                  )}
+                  ))}
                 </div>
 
                 <div className="flex items-center gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
@@ -637,7 +645,7 @@ export const DocumentDraftListView: React.FC<DocumentDraftListViewProps> = ({
                     Edit Draft
                   </button>
 
-                  {hasDrive && (
+                  {!hideDriveActions && hasDrive && onOpenDrive && (
                     <button
                       type="button"
                       onClick={() => onOpenDrive(item)}

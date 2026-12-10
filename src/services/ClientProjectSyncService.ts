@@ -446,6 +446,57 @@ export function applySelectiveSnapshotUpdates(
 }
 
 /**
+ * Terapkan field profil klien ke sebuah profil CV. Dipakai cabang
+ * `pendirian_cv` (target = form) dan `perubahan_cv` (target = oldData).
+ * `fallback` = nilai lama bila profil kosong untuk field tersebut.
+ */
+function applyCvClientFields(
+  target: any,
+  fallback: any,
+  client: CompanyProfile,
+  selection: ClientSyncSelection
+): void {
+  const clientAny = client as any;
+  const cur = fallback || {};
+  if (selection.companyName) {
+    target.namaCV = (clientAny.namaCV || client.companyName || cur.namaCV || '').toUpperCase().trim();
+  }
+  if (selection.city || selection.domicile) {
+    target.kotaKedudukan = clientAny.kotaKedudukan || client.domicile || clientAny.addressDetail?.city || cur.kotaKedudukan || '';
+  }
+  if (selection.address) {
+    target.alamatLengkapCV = clientAny.alamatLengkapCV || client.fullAddress || clientAny.addressDetail?.fullAddress || cur.alamatLengkapCV || '';
+  }
+  if (selection.modalDasar || selection.modalDisetor || selection.modalDitempatkan) {
+    target.modalTotal = Number(clientAny.modalTotal || clientAny.totalCapital || client.originalCapitalPaid || cur.modalTotal || 100000000);
+  }
+  if (selection.shareholders) {
+    const rawPeseros = clientAny.peseros || clientAny.peseroList || client.shareholders || [];
+    target.peseros = rawPeseros.map((s: any) => {
+      const isKomanditer = (s.role === 'KOMANDITER') || (s.managementPosition && String(s.managementPosition).toUpperCase().includes('KOMANDITER')) || (!s.isManagement && !s.role);
+      const role: 'PENGURUS' | 'KOMANDITER' = isKomanditer ? 'KOMANDITER' : 'PENGURUS';
+      return {
+        id: s.id || crypto.randomUUID(),
+        salutation: s.salutation || 'Tuan',
+        name: (s.name || '').toUpperCase().trim(),
+        birthCity: s.birthCity || '',
+        birthDate: s.birthDate || '',
+        nationality: s.nationality || 'WNI',
+        nationalityType: s.nationalityType || 'WNI',
+        occupation: s.occupation || '',
+        address: typeof s.address === 'object' && s.address !== null ? { ...s.address } : (s.address || ''),
+        nik: s.nik || '',
+        role,
+        modalContribution: Number(s.modalContribution || s.capitalAmount || s.sharesOwned || 0),
+      };
+    });
+  }
+  if (selection.kbli) {
+    target.kbliItems = normalizeKblis(client.kbliItems || []);
+  }
+}
+
+/**
  * Explicitly updates MASTER CLIENT fields onto a project form based on user selection,
  * STRICTLY PRESERVING all PROJECT-SPECIFIC fields.
  */
@@ -523,43 +574,17 @@ export function syncClientMasterToFormData(
 
   // For Pendirian CV
   if (jobType === 'pendirian_cv') {
-    const clientAny = client as any;
-    if (selection.companyName) {
-      result.namaCV = (clientAny.namaCV || client.companyName || current.namaCV || '').toUpperCase().trim();
-    }
-    if (selection.city || selection.domicile) {
-      result.kotaKedudukan = clientAny.kotaKedudukan || client.domicile || clientAny.addressDetail?.city || current.kotaKedudukan || '';
-    }
-    if (selection.address) {
-      result.alamatLengkapCV = clientAny.alamatLengkapCV || client.fullAddress || clientAny.addressDetail?.fullAddress || current.alamatLengkapCV || '';
-    }
-    if (selection.modalDasar || selection.modalDisetor || selection.modalDitempatkan) {
-      result.modalTotal = Number(clientAny.modalTotal || clientAny.totalCapital || client.originalCapitalPaid || current.modalTotal || 100000000);
-    }
-    if (selection.shareholders) {
-      const rawPeseros = clientAny.peseros || clientAny.peseroList || client.shareholders || [];
-      result.peseros = rawPeseros.map((s: any) => {
-        const isKomanditer = (s.role === 'KOMANDITER') || (s.managementPosition && String(s.managementPosition).toUpperCase().includes('KOMANDITER')) || (!s.isManagement && !s.role);
-        const role: 'PENGURUS' | 'KOMANDITER' = isKomanditer ? 'KOMANDITER' : 'PENGURUS';
-        return {
-          id: s.id || crypto.randomUUID(),
-          salutation: s.salutation || 'Tuan',
-          name: (s.name || '').toUpperCase().trim(),
-          birthCity: s.birthCity || '',
-          birthDate: s.birthDate || '',
-          nationality: s.nationality || 'WNI',
-          nationalityType: s.nationalityType || 'WNI',
-          occupation: s.occupation || '',
-          address: typeof s.address === 'object' && s.address !== null ? { ...s.address } : (s.address || ''),
-          nik: s.nik || '',
-          role,
-          modalContribution: Number(s.modalContribution || s.capitalAmount || s.sharesOwned || 0),
-        };
-      });
-    }
-    if (selection.kbli) {
-      result.kbliItems = normalizeKblis(client.kbliItems || []);
-    }
+    applyCvClientFields(result, current, client, selection);
+    result.selectedProfileId = client.id || current.selectedProfileId;
+    return result;
+  }
+
+  // For Perubahan CV — tarik data terbaru ke oldData (keadaan CV sebelum
+  // perubahan). Data baru di tingkat atas + agenda TIDAK disentuh.
+  if (jobType === 'perubahan_cv') {
+    const old = { ...(current.oldData || {}) };
+    applyCvClientFields(old, current.oldData || {}, client, selection);
+    result.oldData = old;
     result.selectedProfileId = client.id || current.selectedProfileId;
     return result;
   }
