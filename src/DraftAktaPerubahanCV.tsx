@@ -18,6 +18,7 @@ import {
   RefreshCw, Loader2, AlertCircle
 } from 'lucide-react';
 import { searchShareholderByNIKClient } from './lib/firebase';
+import { KbliPickerModal } from './components/modals/KbliPickerModal';
 import { formatInputNumber, parseFormattedNumber, formatCurrency } from '../utils/formatters';
 import { mapCompanyProfileToCV } from './domain/company/mappers/companyProfileToCV';
 
@@ -172,7 +173,6 @@ export default function DraftAktaPerubahanCV({
     } as PerubahanCVData;
   });
 
-  const [kbliSearchQuery, setKbliSearchQuery] = useState('');
   const [showValidationAlert, setShowValidationAlert] = useState(false);
   const [editingPeseroId, setEditingPeseroId] = useState<string | null>(null);
 
@@ -217,21 +217,10 @@ export default function DraftAktaPerubahanCV({
       alive = false;
     };
   }, []);
-  const filteredKbliData = useMemo(() => {
-    if (!kbliSearchQuery.trim()) return [];
-    const q = kbliSearchQuery.toLowerCase();
-    return kbliPickerItems.filter(k =>
-      k.code.includes(q) || k.name.toLowerCase().includes(q) || (k.description && k.description.toLowerCase().includes(q))
-    ).slice(0, 15);
-  }, [kbliSearchQuery, kbliPickerItems]);
-
-  const handleAddKbli = (item: KbliItem) => {
-    if ((data.kbliItems || []).some(k => k.code === item.code)) {
-      alert('KBLI ini sudah ada dalam daftar.');
-      return;
-    }
-    updateNew({ kbliItems: [...(data.kbliItems || []), item] }, 'kbli');
-    setKbliSearchQuery('');
+  const handleAddKbliBatch = (items: KbliItem[]) => {
+    const fresh = items.filter(item => !(data.kbliItems || []).some(k => k.code === item.code));
+    if (fresh.length === 0) return;
+    updateNew({ kbliItems: [...(data.kbliItems || []), ...fresh] }, 'kbli');
   };
 
   const handleRemoveKbli = (code: string) => {
@@ -556,34 +545,13 @@ export default function DraftAktaPerubahanCV({
               )}
             </OldDataBox>
             <div>
-              <AhuLabel label="Cari KBLI Baru untuk Ditambahkan" required />
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  value={kbliSearchQuery}
-                  onChange={e => setKbliSearchQuery(e.target.value)}
-                  placeholder="Ketik kode KBLI (e.g., 46100) atau nama kegiatan usaha..."
-                  className="w-full pl-9 pr-3 py-1.5 border border-[#ccc] rounded-sm text-[13px] outline-none focus:border-[#66afe9] bg-white"
-                />
-              </div>
-              {filteredKbliData.length > 0 && (
-                <div className="mt-1 border border-slate-300 rounded-sm bg-white max-h-48 overflow-y-auto shadow-md">
-                  {filteredKbliData.map(item => (
-                    <div
-                      key={item.code}
-                      onClick={() => handleAddKbli(item)}
-                      className="px-3 py-2 border-b border-slate-100 hover:bg-blue-50 cursor-pointer flex items-center justify-between"
-                    >
-                      <div>
-                        <span className="font-bold font-mono text-blue-700 text-xs mr-2">[{item.code}]</span>
-                        <span className="text-[12px] font-semibold text-slate-800">{item.name}</span>
-                      </div>
-                      <Plus className="w-4 h-4 text-blue-600 shrink-0" />
-                    </div>
-                  ))}
-                </div>
-              )}
+              <KbliPickerModal
+                title="TAMBAH DATA KBLI (PERUBAHAN CV)"
+                pickerItems={kbliPickerItems}
+                selectedCodes={(data.kbliItems || []).map(k => k.code)}
+                onAdd={handleAddKbliBatch}
+              />
+              <p className="mt-2 text-[11px] text-slate-500">Klik Tambah Data untuk mencari dan memilih KBLI baru.</p>
             </div>
             <div className="mt-4">
               <div className="text-[12px] font-bold text-slate-600 mb-2 uppercase">
@@ -592,7 +560,7 @@ export default function DraftAktaPerubahanCV({
               </div>
               {(data.kbliItems || []).length === 0 ? (
                 <div className="text-center py-6 text-slate-400 italic text-[13px] border border-dashed border-slate-300 rounded-sm">
-                  Belum ada KBLI baru. Gunakan kolom pencarian di atas untuk menambahkan KBLI.
+                  Belum ada KBLI baru. Klik tombol Tambah Data di atas untuk menambahkan KBLI.
                 </div>
               ) : (
                 <div className="border border-slate-200 rounded-sm overflow-hidden">

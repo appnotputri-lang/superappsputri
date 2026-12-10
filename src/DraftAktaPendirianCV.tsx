@@ -13,6 +13,7 @@ import { mapCompanyProfileToCV } from './domain/company/mappers/companyProfileTo
 import { CompanyService } from './services/CompanyService';
 import { useProjectSession } from './domain/project/useProjectSession';
 import { SearchableClientSelect } from './components/common/SearchableClientSelect';
+import { KbliPickerModal } from './components/modals/KbliPickerModal';
 
 const AhuSection = ({ title, children, isOpen = true }: { title: string; children: React.ReactNode; isOpen?: boolean }) => {
   const [open, setOpen] = useState(isOpen);
@@ -199,7 +200,6 @@ export default function DraftAktaPendirianCV({
     return DEFAULT_CV_DATA;
   });
 
-  const [kbliSearchQuery, setKbliSearchQuery] = useState('');
   const [showValidationAlert, setShowValidationAlert] = useState(false);
   const [editingPeseroId, setEditingPeseroId] = useState<string | null>(null);
 
@@ -229,24 +229,12 @@ export default function DraftAktaPendirianCV({
       alive = false;
     };
   }, []);
-  const filteredKbliData = useMemo(() => {
-    if (!kbliSearchQuery.trim()) return [];
-    const q = kbliSearchQuery.toLowerCase();
-    return kbliPickerItems.filter(k =>
-      k.code.includes(q) || k.name.toLowerCase().includes(q) || (k.description && k.description.toLowerCase().includes(q))
-    ).slice(0, 15);
-  }, [kbliSearchQuery, kbliPickerItems]);
-
-  const handleAddKbli = (item: KbliItem) => {
-    if (data.kbliItems.some(k => k.code === item.code)) {
-      alert('KBLI ini sudah ada dalam daftar.');
-      return;
-    }
-    setData(prev => ({
-      ...prev,
-      kbliItems: [...prev.kbliItems, item]
-    }));
-    setKbliSearchQuery('');
+  const handleAddKbliBatch = (items: KbliItem[]) => {
+    setData(prev => {
+      const fresh = items.filter(item => !prev.kbliItems.some(k => k.code === item.code));
+      if (fresh.length === 0) return prev;
+      return { ...prev, kbliItems: [...prev.kbliItems, ...fresh] };
+    });
   };
 
   const handleRemoveKbli = (code: string) => {
@@ -550,35 +538,13 @@ export default function DraftAktaPendirianCV({
         <AhuSection title="3. Maksud dan Tujuan (KBLI)">
           <div className="space-y-4">
             <div>
-              <AhuLabel label="Cari KBLI untuk Ditambahkan" required />
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <input 
-                  type="text"
-                  value={kbliSearchQuery}
-                  onChange={e => setKbliSearchQuery(e.target.value)}
-                  placeholder="Ketik kode KBLI (e.g., 46100) atau nama kegiatan usaha..."
-                  className="w-full pl-9 pr-3 py-1.5 border border-[#ccc] rounded-sm text-[13px] outline-none focus:border-[#66afe9] bg-white"
-                />
-              </div>
-
-              {filteredKbliData.length > 0 && (
-                <div className="mt-1 border border-slate-300 rounded-sm bg-white max-h-48 overflow-y-auto shadow-md">
-                  {filteredKbliData.map(item => (
-                    <div 
-                      key={item.code}
-                      onClick={() => handleAddKbli(item)}
-                      className="px-3 py-2 border-b border-slate-100 hover:bg-blue-50 cursor-pointer flex items-center justify-between"
-                    >
-                      <div>
-                        <span className="font-bold font-mono text-blue-700 text-xs mr-2">[{item.code}]</span>
-                        <span className="text-[12px] font-semibold text-slate-800">{item.name}</span>
-                      </div>
-                      <Plus className="w-4 h-4 text-blue-600 shrink-0" />
-                    </div>
-                  ))}
-                </div>
-              )}
+              <KbliPickerModal
+                title="TAMBAH DATA KBLI (PENDIRIAN CV)"
+                pickerItems={kbliPickerItems}
+                selectedCodes={data.kbliItems.map(k => k.code)}
+                onAdd={handleAddKbliBatch}
+              />
+              <p className="mt-2 text-[11px] text-slate-500">Klik Tambah Data untuk mencari dan memilih KBLI.</p>
             </div>
 
             {/* List Selected KBLIs */}
@@ -594,7 +560,7 @@ export default function DraftAktaPendirianCV({
 
               {data.kbliItems.length === 0 ? (
                 <div className="p-4 border border-dashed border-slate-300 rounded-sm text-center text-[12px] text-slate-400">
-                  Belum ada KBLI terpilih. Gunakan kolom pencarian di atas untuk menambahkan KBLI.
+                  Belum ada KBLI terpilih. Klik tombol Tambah Data di atas untuk menambahkan KBLI.
                 </div>
               ) : (
                 <div className="space-y-2">

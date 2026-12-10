@@ -4,6 +4,7 @@ import { Search } from 'lucide-react';
 interface KbliModalProps {
   isOpen: boolean;
   onClose: () => void;
+  title?: string;
   searchTerm: string;
   setSearchTerm: (val: string) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
@@ -22,6 +23,7 @@ interface KbliModalProps {
 export const KbliModal: React.FC<KbliModalProps> = ({
   isOpen,
   onClose,
+  title = 'TAMBAH DATA KBLI (RUPS LB)',
   searchTerm,
   setSearchTerm,
   onKeyDown,
@@ -43,7 +45,7 @@ export const KbliModal: React.FC<KbliModalProps> = ({
       <div className="bg-white w-full max-w-4xl rounded-sm shadow-2xl border border-slate-200 flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
         {/* Modal Header */}
         <div className="bg-[#0c2444] px-5 py-3 flex justify-between items-center text-white rounded-t-sm">
-          <h3 className="text-sm font-bold tracking-wider text-white">TAMBAH DATA KBLI (RUPS LB)</h3>
+          <h3 className="text-sm font-bold tracking-wider text-white">{title}</h3>
           <button 
             onClick={onClose}
             className="text-white hover:text-slate-200 text-2xl font-semibold focus:outline-none transition-colors"

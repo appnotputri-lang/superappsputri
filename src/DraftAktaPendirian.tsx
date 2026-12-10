@@ -1,8 +1,8 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { KbliItem, Shareholder, Address } from '../types';
 import { KBLI_DATA } from '../utils/kbliData';
 import { loadKbli2025PickerItems } from './lib/kbli2025Picker';
-import { Eye, Printer, Users, Building2, Banknote, ChevronDown, ChevronRight, Search, Trash2, Plus, User, MapPin, Briefcase, IdCard, ShieldCheck, ArrowRight, Save, Edit, FileText, RefreshCw, Loader2 } from 'lucide-react';
+import { Eye, Printer, Users, Building2, Banknote, ChevronDown, ChevronRight, Trash2, Plus, User, MapPin, Briefcase, IdCard, ShieldCheck, ArrowRight, Save, Edit, FileText, RefreshCw, Loader2 } from 'lucide-react';
 import { Modal } from '../components/Modal';
 import ShareholderEditor from './components/editors/ShareholderEditor';
 import { IndoRegionSelector } from '../components/AddressFields';
@@ -13,6 +13,7 @@ import { mapCompanyProfileToPendirian } from './domain/company/mappers/companyPr
 import { CompanyService } from './services/CompanyService';
 import { useProjectSession } from './domain/project/useProjectSession';
 import { SearchableClientSelect } from './components/common/SearchableClientSelect';
+import { KbliPickerModal } from './components/modals/KbliPickerModal';
 
 const AhuSection = ({ title, children, isOpen = true }: { title: string, children: React.ReactNode, isOpen?: boolean }) => {
   const [open, setOpen] = useState(isOpen);
@@ -255,7 +256,6 @@ export default function DraftAktaPendirian({
     setEditingShareholder(null);
   };
 
-  const [kbliSearchQuery, setKbliSearchQuery] = useState('');
   // Picker KBLI pakai data KBLI 2025 baru (1.559 kode); selama fetch berjalan,
   // pencarian memakai data lama supaya tetap bisa dipakai.
   const [kbliPickerItems, setKbliPickerItems] = useState<KbliItem[]>(KBLI_DATA);
@@ -268,29 +268,14 @@ export default function DraftAktaPendirian({
       alive = false;
     };
   }, []);
-  const kbliSearchTerm = kbliSearchQuery.trim().toLowerCase();
-  const filteredKbliData = useMemo(() => {
-    if (!kbliSearchTerm) return [];
-
-    const terms = kbliSearchTerm.split(/\s+/).filter(Boolean);
-    return kbliPickerItems.filter(item => {
-      const code = (item.code || '').toLowerCase();
-      const fields = [item.name, item.description, item.categoryName]
-        .map(value => (value || '').toLowerCase());
-
-      if (/^\d+$/.test(kbliSearchTerm)) return code.startsWith(kbliSearchTerm);
-      return terms.every(term => code.includes(term) || fields.some(field => field.includes(term)));
-    }).slice(0, 12);
-  }, [kbliSearchTerm, kbliPickerItems]);
 
   const updateData = (field: keyof PendirianData, value: any) => {
     setData(prev => ({ ...prev, [field]: value }));
   };
 
-  const handleAddKbli = (item: KbliItem) => {
-    if (data.kbliItems.some(existing => existing.code === item.code)) return;
-    updateData('kbliItems', [...data.kbliItems, { ...item, id: crypto.randomUUID() }]);
-    setKbliSearchQuery('');
+  const handleAddKbliBatch = (items: KbliItem[]) => {
+    const fresh = items.filter(item => !data.kbliItems.some(existing => existing.code === item.code));
+    if (fresh.length > 0) updateData('kbliItems', [...data.kbliItems, ...fresh]);
   };
 
   return (
@@ -593,48 +578,13 @@ export default function DraftAktaPendirian({
         <AhuSection title="Maksud & Tujuan (KBLI 2025)">
            <div className="space-y-4">
               <div>
-                <AhuLabel label="Cari KBLI berdasarkan kode atau kegiatan usaha" required />
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <AhuInput
-                    type="search"
-                    value={kbliSearchQuery}
-                    onChange={e => setKbliSearchQuery(e.target.value)}
-                    placeholder="Contoh: 46100 atau perdagangan besar..."
-                    autoComplete="off"
-                    className="pl-9"
-                  />
-                </div>
-                {kbliSearchTerm && (
-                  <div className="mt-1 max-h-64 overflow-y-auto border border-slate-300 rounded-sm bg-white shadow-md">
-                    {filteredKbliData.length > 0 ? filteredKbliData.map(item => {
-                      const alreadySelected = data.kbliItems.some(selected => selected.code === item.code);
-                      return (
-                        <button
-                          key={item.code}
-                          type="button"
-                          disabled={alreadySelected}
-                          onClick={() => handleAddKbli(item)}
-                          className={`w-full px-3 py-2 border-b border-slate-100 text-left flex items-center justify-between gap-3 ${alreadySelected ? 'bg-slate-50 text-slate-400 cursor-not-allowed' : 'hover:bg-blue-50 cursor-pointer'}`}
-                        >
-                          <span className="min-w-0">
-                            <span className="font-bold font-mono text-blue-700 text-xs mr-2">[{item.code}]</span>
-                            <span className="text-[12px] font-semibold text-slate-800">{item.name}</span>
-                            <span className="block mt-0.5 text-[10px] text-slate-500 truncate">{item.description}</span>
-                          </span>
-                          {alreadySelected ? (
-                            <span className="text-[10px] font-bold uppercase shrink-0">Sudah dipilih</span>
-                          ) : (
-                            <Plus className="w-4 h-4 text-blue-600 shrink-0" />
-                          )}
-                        </button>
-                      );
-                    }) : (
-                      <p className="px-3 py-4 text-center text-[12px] text-slate-500">KBLI tidak ditemukan. Coba kode atau kata kunci lain.</p>
-                    )}
-                  </div>
-                )}
-                <p className="mt-1 text-[10px] text-slate-500">Hasil muncul otomatis. Pilih KBLI yang sesuai untuk menambahkannya ke akta.</p>
+                <KbliPickerModal
+                  title="TAMBAH DATA KBLI (PENDIRIAN PT)"
+                  pickerItems={kbliPickerItems}
+                  selectedCodes={data.kbliItems.map(k => k.code)}
+                  onAdd={handleAddKbliBatch}
+                />
+                <p className="mt-2 text-[10px] text-slate-500">Klik Tambah Data untuk mencari dan memilih KBLI.</p>
               </div>
 
               <div className="w-full bg-white border border-slate-200 rounded-sm overflow-hidden shadow-sm">
@@ -680,7 +630,7 @@ export default function DraftAktaPendirian({
                     {data.kbliItems.length === 0 && (
                       <tr>
                         <td colSpan={5} className="text-center py-12 text-slate-400 italic font-medium">
-                          Belum ada KBLI terpilih. Cari kode atau kegiatan usaha di kolom atas.
+                          Belum ada KBLI terpilih. Klik tombol Tambah Data di atas untuk menambahkan KBLI.
                         </td>
                       </tr>
                     )}
