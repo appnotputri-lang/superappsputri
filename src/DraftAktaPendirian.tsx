@@ -7,7 +7,6 @@ import { Modal } from '../components/Modal';
 import ShareholderEditor from './components/editors/ShareholderEditor';
 import { IndoRegionSelector } from '../components/AddressFields';
 import { searchShareholderByNIKClient } from './lib/firebase';
-import { documentStatusOptions } from '../components/DocumentStatusBadge';
 import { formatInputNumber, parseFormattedNumber } from '../utils/formatters';
 import { fetchLatestDeedNumbers } from './lib/deedUtils';
 import { mapCompanyProfileToPendirian } from './domain/company/mappers/companyProfileToPendirian';
@@ -45,15 +44,6 @@ const AhuInput = ({ className = "", ...props }: React.InputHTMLAttributes<HTMLIn
     {...props} 
     className={`w-full border border-[#ccc] rounded-sm px-3 py-1.5 text-[13px] outline-none focus:border-[#66afe9] focus:shadow-[inset_0_1px_1px_rgba(0,0,0,.075),0_0_8px_rgba(102,175,233,.6)] transition-all bg-white text-slate-800 ${className}`} 
   />
-);
-
-const AhuSelect = ({ children, className = "", ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) => (
-  <select 
-    {...props} 
-    className={`w-full border border-[#ccc] rounded-sm px-3 py-1.5 text-[13px] outline-none focus:border-[#66afe9] focus:shadow-[inset_0_1px_1px_rgba(0,0,0,.075),0_0_8px_rgba(102,175,233,.6)] transition-all bg-white text-slate-800 appearance-none ${className}`}
-  >
-    {children}
-  </select>
 );
 
 const INITIAL_ADDRESS: Address = {
@@ -394,23 +384,6 @@ export default function DraftAktaPendirian({
 
       <fieldset disabled={isReadOnly} className="contents">
       <div className="grid grid-cols-1 gap-4">
-        {/* STATUS DOKUMEN */}
-        <AhuSection title="Status Dokumen">
-           <div className="space-y-4">
-               <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-                  <AhuLabel label="Status Saat Ini" />
-                  <div className="md:col-span-3">
-                    <AhuSelect 
-                      value={data.documentStatus || 'DRAFTING'}
-                      onChange={e => setData(prev => ({ ...prev, documentStatus: e.target.value as any }))}
-                    >
-                      {documentStatusOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                    </AhuSelect>
-                  </div>
-               </div>
-           </div>
-        </AhuSection>
-
         {/* INFORMASI UTAMA */}
         <AhuSection title="Informasi Pendirian PT">
           <div className="space-y-4">
