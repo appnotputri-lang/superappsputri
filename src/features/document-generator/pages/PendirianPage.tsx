@@ -515,7 +515,7 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
             isSyncing={isSyncing}
             onSync={async (finalData) => {
               const success = await handleManualSync('PENDIRIAN', finalData);
-              if (success) alert("Berhasil disimpan ke laporan!");
+              if (success) alert("Berhasil disimpan ke Buku Akta!");
             }}
             onChange={setCurrentPendirianData}
             autoSaveIndicator={null}
@@ -542,7 +542,7 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
             isSyncing={isSyncing}
             onSync={async (finalData) => {
               const success = await handleManualSync('PENDIRIAN', finalData);
-              if (success) alert("Berhasil disimpan ke laporan!");
+              if (success) alert("Berhasil disimpan ke Buku Akta!");
             }}
             onChange={setCurrentPendirianData}
             autoSaveIndicator={null}
@@ -575,7 +575,7 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
             isSyncing={isSyncing}
             onSync={async (finalData) => {
               const success = await handleManualSync('PENDIRIAN', finalData);
-              if (success) alert("Berhasil disimpan ke laporan!");
+              if (success) alert("Berhasil disimpan ke Buku Akta!");
             }}
             onChange={setCurrentPendirianData}
             autoSaveIndicator={null}

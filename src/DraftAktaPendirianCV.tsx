@@ -376,16 +376,6 @@ export default function DraftAktaPendirianCV({
           <div className="flex items-center gap-2 flex-wrap">
             {autoSaveIndicator}
 
-            {onCancel && (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[12px] font-bold rounded-sm border border-slate-300 transition-colors"
-              >
-                Batal
-              </button>
-            )}
-
             {onDelete && data.id && (
               <button
                 type="button"
@@ -394,18 +384,6 @@ export default function DraftAktaPendirianCV({
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Hapus
-              </button>
-            )}
-
-            {onSync && (
-              <button
-                type="button"
-                onClick={handleSyncAction}
-                disabled={isSyncing}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-[12px] font-bold rounded-sm transition-colors flex items-center gap-1.5 disabled:opacity-50"
-              >
-                {isSyncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                Sync Ke Laporan
               </button>
             )}
 
@@ -448,6 +426,18 @@ export default function DraftAktaPendirianCV({
                 onChange={e => setData(p => ({ ...p, nomorAkta: e.target.value }))}
                 placeholder="misal: 02"
               />
+              {onSync && (
+                <button
+                  type="button"
+                  onClick={handleSyncAction}
+                  disabled={isSyncing || !data.nomorAkta?.trim()}
+                  className="mt-2 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-[12px] font-bold rounded-sm transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                  title={data.nomorAkta?.trim() ? 'Simpan data ke Buku Akta' : 'Isi Nomor Akta terlebih dahulu'}
+                >
+                  {isSyncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                  Simpan ke Buku Akta
+                </button>
+              )}
             </div>
             <div>
               <AhuLabel label="Tanggal Akta" required />
@@ -463,14 +453,6 @@ export default function DraftAktaPendirianCV({
                 value={data.waktu || ''} 
                 onChange={e => setData(p => ({ ...p, waktu: e.target.value }))}
                 placeholder="misal: 10:30 WIB"
-              />
-            </div>
-            <div>
-              <AhuLabel label="Kedudukan Notaris" />
-              <AhuInput 
-                value={data.notarisTempat || ''} 
-                onChange={e => setData(p => ({ ...p, notarisTempat: e.target.value, notaryDomicile: e.target.value }))}
-                placeholder="misal: Kabupaten Bandung Barat"
               />
             </div>
 

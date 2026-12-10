@@ -205,15 +205,6 @@ export default function DraftAktaPendirian({
     }
   };
 
-  const handleCancelEdit = () => {
-    if (initialData) {
-      setData({ ...initialData });
-      setIsReadOnly(true);
-    } else {
-      if (onCancel) onCancel();
-    }
-  };
-
   React.useEffect(() => {
     if (initialData) {
       setData(prev => {
@@ -349,13 +340,6 @@ export default function DraftAktaPendirian({
             </>
           ) : (
             <>
-              <button 
-                type="button" 
-                onClick={handleCancelEdit}
-                className="px-3 py-1.5 bg-slate-100 text-slate-700 text-sm font-bold rounded shadow hover:bg-slate-200 flex items-center gap-2 transition-all"
-              >
-                <ArrowRight className="w-4 h-4 rotate-180" /> Batal
-              </button>
               {onSave && (
                 <button 
                   type="button" 
@@ -364,17 +348,6 @@ export default function DraftAktaPendirian({
                   className="px-3 py-1.5 bg-[#3b5998] text-white text-sm font-bold rounded shadow hover:bg-[#2d4373] flex items-center gap-2 disabled:opacity-50 transition-all"
                 >
                   <Save className="w-4 h-4" /> {isSaving ? 'Menyimpan...' : 'Simpan'}
-                </button>
-              )}
-              {onSync && (
-                <button 
-                  type="button" 
-                  disabled={isSyncing}
-                  onClick={() => onSync(data)}
-                  className="px-3 py-1.5 bg-[#3b5998] text-white text-sm font-bold rounded shadow hover:bg-[#2d4373] flex items-center gap-2 disabled:opacity-50 transition-all"
-                >
-                  {isSyncing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  Simpan ke laporan
                 </button>
               )}
             </>
@@ -594,16 +567,22 @@ export default function DraftAktaPendirian({
                         {isFetchingNumbers ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
                       </button>
                     </div>
+                    {onSync && (
+                      <button
+                        type="button"
+                        disabled={isSyncing || !data.nomorAkta?.trim()}
+                        onClick={() => onSync(data)}
+                        className="mt-2 px-3 py-1.5 bg-[#3b5998] hover:bg-[#2d4373] text-white text-xs font-bold rounded-sm transition-all flex items-center gap-1.5 disabled:opacity-50"
+                        title={data.nomorAkta?.trim() ? 'Simpan data ke Buku Akta' : 'Isi Nomor Akta terlebih dahulu'}
+                      >
+                        {isSyncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                        Simpan ke Buku Akta
+                      </button>
+                    )}
                   </div>
                   <div>
                     <AhuLabel label="Nomor Urut Akta" />
                     <AhuInput type="text" value={data.nomorUrut || ''} onChange={e => updateData('nomorUrut', e.target.value)} />
-                  </div>
-                </div>
-                <div>
-                  <AhuLabel label="Tempat Kedudukan Notaris" />
-                  <div className="h-[34px] px-3 flex items-center bg-slate-100 border border-slate-200 rounded-sm text-[12px] text-slate-600 font-medium">
-                    Kabupaten Bandung Barat
                   </div>
                 </div>
              </div>
