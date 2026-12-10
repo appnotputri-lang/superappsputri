@@ -5,11 +5,13 @@
 // Satu surat per pemilik manfaat; pemilik manfaat ditentukan otomatis dari
 // data form: pemegang saham dengan saham lebih dari 25% dari total saham
 // yang telah ditempatkan. Isi diambil dari data form Pendirian PT.
-import { Document, Packer, Paragraph } from "docx";
+import { Document, Packer, Paragraph, TextRun, AlignmentType } from "docx";
 import { saveAs } from "file-saver";
 import { DASAR_BO_OPTIONS } from "../components/surat-bo/constants";
 import {
   PendirianPtSuratData,
+  SURAT_FONT,
+  SURAT_FONT_SIZE,
   SURAT_MARGIN,
   totalShares,
   sharePercent,
@@ -22,10 +24,9 @@ import {
   bodyRunsPara,
   identityRow,
   materaiPara,
-  signaturePara,
-  signingLine,
   formatNumber,
   terbilang,
+  formatDateRupst,
 } from "./pernyataanPtHelpers";
 import type { Shareholder } from "../../types";
 
@@ -39,6 +40,27 @@ function personSlug(name: string): string {
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "") || "PEMEGANG_SAHAM";
+}
+
+/** "Kota Bandung" -> "Bandung", "Kabupaten Bandung Barat" -> "Bandung Barat". */
+function signingPlace(kotaKedudukan?: string): string {
+  const kota = (kotaKedudukan || "").trim();
+  const stripped = kota.replace(/^(kota|kabupaten)\s+/i, "").trim();
+  return stripped || "................";
+}
+
+/** Kriteria bernomor "1.  ..." dengan hanging indent — baris lanjutan sejajar
+ *  dengan teks, seperti contoh surat user. */
+function numberedDasarPara(num: number, text: string): Paragraph {
+  return new Paragraph({
+    children: [
+      new TextRun({ text: `${num}.  `, font: SURAT_FONT, size: SURAT_FONT_SIZE }),
+      new TextRun({ text, font: SURAT_FONT, size: SURAT_FONT_SIZE }),
+    ],
+    alignment: AlignmentType.JUSTIFIED,
+    indent: { left: 360, hanging: 360 },
+    spacing: { before: 0, after: 120, line: 276 },
+  });
 }
 
 export async function generatePernyataanPemilikManfaatDocx(
@@ -72,7 +94,8 @@ export async function generatePernyataanPemilikManfaatDocx(
   children.push(identityRow("Tempat/Tgl Lahir", formatBirthPlaceDate(shareholder)));
   children.push(identityRow("Alamat", formatShareholderAddress(shareholder)));
   children.push(identityRow("NIK", shareholder.nik || "................"));
-  children.push(identityRow("NPWP", shareholder.npwp || "................"));
+  // NPWP disamakan dengan NIK (NIK berlaku sebagai NPWP orang pribadi).
+  children.push(identityRow("NPWP", shareholder.nik || shareholder.npwp || "................"));
 
   children.push(
     bodyRunsPara(
@@ -101,10 +124,8 @@ export async function generatePernyataanPemilikManfaatDocx(
       { justified: true }
     )
   );
-  for (const d of dasar123) {
-    children.push(
-      bodyRunsPara([{ text: `•  ${d.text}` }], { justified: true })
-    );
+  for (let i = 0; i < dasar123.length; i++) {
+    children.push(numberedDasarPara(i + 1, dasar123[i].text));
   }
 
   children.push(
@@ -133,9 +154,28 @@ export async function generatePernyataanPemilikManfaatDocx(
     )
   );
 
-  children.push(bodyPara(signingLine(data.kotaKedudukan, data.tanggal)));
+  // Titimangsa seperti contoh: "Bandung, 09 Desember 2026" (tanpa awalan
+  // "Ditandatangani di ... , pada tanggal ...").
+  children.push(
+    bodyPara(
+      `${signingPlace(data.kotaKedudukan)}, ${data.tanggal ? formatDateRupst(data.tanggal) : "................"}`
+    )
+  );
   children.push(materaiPara("Materai 10.000"));
-  children.push(signaturePara([shareholder.name || "................"]));
+  // Ruang tanda tangan di atas nama (seperti contoh).
+  children.push(
+    new Paragraph({
+      children: [
+        new TextRun({
+          text: `(${(shareholder.name || "................").toUpperCase()})`,
+          font: SURAT_FONT,
+          size: SURAT_FONT_SIZE,
+          bold: true,
+        }),
+      ],
+      spacing: { before: 1440, after: 120, line: 276 },
+    })
+  );
 
   const doc = new Document({
     sections: [
