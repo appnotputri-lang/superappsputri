@@ -196,7 +196,34 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
         isNew ? 'create_pendirian' : 'update_pendirian'
       );
 
-      alert(`✅ ${docLabel} berhasil disimpan.`);
+      // Tulis-balik ke Profil Klien — khusus Pendirian PT/CV: di Pendirian
+      // belum ada riwayat, jadi form dan klien harus sama. Bila form diubah
+      // lalu SIMPAN DRAFT, profil klien ikut berubah. Perubahan CV, RUPS LB,
+      // dan RUPST TIDAK kena. Gagal tulis-balik tidak membatalkan simpan draft.
+      // Hanya bila draft ini memang terikat ke klien itu (selectedProfileId):
+      // draft tanpa klien tidak boleh menimpa profil klien proyek lain.
+      let pushNote = '';
+      const saveJobType = isPerubahanCV ? 'perubahan_cv' : isCVData ? 'pendirian_cv' : 'pendirian_pt';
+      const pushClientId = (formPayload as any)?.selectedProfileId || null;
+      if ((saveJobType === 'pendirian_pt' || saveJobType === 'pendirian_cv') && pushClientId) {
+        try {
+          const pushResult = await ClientProjectSyncService.pushFormDataToClient({
+            clientId: pushClientId,
+            jobType: saveJobType,
+            formData: formPayload,
+          });
+          if (pushResult.success && pushResult.updatedFields.length > 0) {
+            pushNote = `\nData klien juga ikut diperbarui (${pushResult.updatedFields.join(', ')}).`;
+          } else if (!pushResult.success) {
+            pushNote = `\n⚠️ Data klien gagal diperbarui: ${pushResult.error} Draft tetap tersimpan.`;
+          }
+        } catch (pushErr: any) {
+          pushNote = `\n⚠️ Data klien gagal diperbarui: ${pushErr?.message || pushErr} Draft tetap tersimpan.`;
+          console.warn('[PendirianPage] Gagal tulis-balik ke profil klien:', pushErr);
+        }
+      }
+
+      alert(`✅ ${docLabel} berhasil disimpan.${pushNote}`);
 
       if (activeProjectContext) {
         handleReturnFromForm();

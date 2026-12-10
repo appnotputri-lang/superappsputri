@@ -844,6 +844,147 @@ export class ClientProjectSyncService {
   }
 
   /**
+   * Tulis-balik data form Pendirian ke Profil Klien — KHUSUS pendirian_pt
+   * dan pendirian_cv. Di Pendirian belum ada riwayat, jadi form dan klien
+   * harus sama: bila form diubah lalu SIMPAN DRAFT, profil klien ikut berubah.
+   * RUPS LB/RUPST/Perubahan CV TIDAK kena (ditolak di sini).
+   *
+   * Hanya field yang terisi di form yang ditulis; field kosong tidak
+   * mengosongkan profil. Objek alamat bertingkat (newAddress/addressDetail)
+   * digabung dengan isi lama supaya detail alamat tidak hilang.
+   * Gagal tulis-balik TIDAK membatalkan simpan draft (caller yang menilai).
+   */
+  static async pushFormDataToClient(params: {
+    clientId: string;
+    jobType: string;
+    formData: any;
+  }): Promise<{ success: boolean; updatedFields: string[]; error?: string }> {
+    const { clientId, jobType, formData } = params;
+    if (jobType !== 'pendirian_pt' && jobType !== 'pendirian_cv') {
+      return { success: false, updatedFields: [], error: 'Tulis-balik hanya untuk Pendirian PT/CV.' };
+    }
+    if (!clientId || !formData) {
+      return { success: false, updatedFields: [], error: 'Klien tidak ditemukan.' };
+    }
+
+    try {
+      const existing = await this.getFreshClientProfile(clientId);
+      const partial: any = {};
+      const updated: string[] = [];
+
+      if (jobType === 'pendirian_pt') {
+        const nama = (formData.namaPt || '').trim();
+        if (nama) {
+          partial.companyName = nama.toUpperCase();
+          updated.push('Nama PT');
+        }
+        const kota = (formData.kotaKedudukan || '').trim();
+        if (kota) {
+          partial.domicile = kota;
+          partial.newAddress = { ...((existing as any)?.newAddress || {}), city: kota };
+          updated.push('Kota Kedudukan');
+        }
+        const alamat = (formData.alamatLengkapPT || '').trim();
+        if (alamat) {
+          partial.fullAddress = alamat;
+          updated.push('Alamat');
+        }
+        if (typeof formData.modalDasar === 'number' && formData.modalDasar > 0) {
+          partial.originalCapitalBase = formData.modalDasar;
+          updated.push('Modal Dasar');
+        }
+        if (typeof formData.modalDasarLembar === 'number' && formData.modalDasarLembar > 0) {
+          partial.originalAuthorizedShares = formData.modalDasarLembar;
+        }
+        if (typeof formData.modalDisetorLembar === 'number' && formData.modalDisetorLembar > 0) {
+          partial.originalTotalShares = formData.modalDisetorLembar;
+        }
+        if (typeof formData.nilaiPerLembar === 'number' && formData.nilaiPerLembar > 0) {
+          partial.originalSharePrice = formData.nilaiPerLembar;
+        }
+        if (
+          typeof formData.modalDasar === 'number' && formData.modalDasar > 0 &&
+          typeof formData.modalDisetorPersen === 'number' && formData.modalDisetorPersen >= 0
+        ) {
+          partial.originalCapitalPaid = Math.round(
+            (formData.modalDasar * formData.modalDisetorPersen) / 100
+          );
+          if (!updated.includes('Modal Dasar')) updated.push('Modal Disetor');
+        }
+        if (Array.isArray(formData.kbliItems)) {
+          partial.kbliItems = normalizeKblis(formData.kbliItems);
+          updated.push('KBLI');
+        }
+        if (Array.isArray(formData.shareholders)) {
+          partial.shareholders = formData.shareholders.map((s: any) => ({
+            ...s,
+            address: s.address && typeof s.address === 'object' ? { ...s.address } : s.address,
+          }));
+          updated.push('Pemegang Saham');
+        }
+      } else {
+        // pendirian_cv
+        const nama = (formData.namaCV || '').trim();
+        if (nama) {
+          partial.namaCV = nama.toUpperCase();
+          partial.companyName = nama.toUpperCase();
+          updated.push('Nama CV');
+        }
+        const kota = (formData.kotaKedudukan || '').trim();
+        if (kota) {
+          partial.kotaKedudukan = kota;
+          partial.domicile = kota;
+          partial.addressDetail = { ...((existing as any)?.addressDetail || {}), city: kota };
+          updated.push('Kota Kedudukan');
+        }
+        const alamat = (formData.alamatLengkapCV || '').trim();
+        if (alamat) {
+          partial.alamatLengkapCV = alamat;
+          partial.fullAddress = alamat;
+          partial.addressDetail = {
+            ...(partial.addressDetail || (existing as any)?.addressDetail || {}),
+            fullAddress: alamat,
+          };
+          updated.push('Alamat');
+        }
+        if (typeof formData.modalTotal === 'number' && formData.modalTotal >= 0) {
+          partial.modalTotal = formData.modalTotal;
+          partial.totalCapital = formData.modalTotal;
+          partial.originalCapitalPaid = formData.modalTotal;
+          updated.push('Modal');
+        }
+        if (Array.isArray(formData.peseros)) {
+          partial.peseros = formData.peseros.map((p: any) => ({
+            ...p,
+            address: p.address && typeof p.address === 'object' ? { ...p.address } : p.address,
+          }));
+          updated.push('Pesero');
+        }
+        if (Array.isArray(formData.kbliItems)) {
+          partial.kbliItems = normalizeKblis(formData.kbliItems);
+          updated.push('KBLI');
+        }
+      }
+
+      if (updated.length === 0) return { success: true, updatedFields: [] };
+
+      await CompanyService.saveCompany(clientId, partial, jobType === 'pendirian_cv');
+      return { success: true, updatedFields: updated };
+    } catch (err: any) {
+      const msg = err?.message || '';
+      if (typeof msg === 'string' && msg.startsWith('KLIEN_NAME_EXISTS:')) {
+        return {
+          success: false,
+          updatedFields: [],
+          error: `Nama perusahaan sudah dipakai klien lain (${msg.replace('KLIEN_NAME_EXISTS:', '')}). Data klien tidak diubah.`,
+        };
+      }
+      return { success: false, updatedFields: [], error: msg || 'Gagal memperbarui data klien.' };
+    }
+  }
+
+
+  /**
    * Pulls latest client data selectively and updates the project and its underlying document form.
    *
    * Guards:
