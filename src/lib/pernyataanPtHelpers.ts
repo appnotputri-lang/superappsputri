@@ -96,9 +96,17 @@ export function formatShareholderAddress(p: Shareholder): string {
   return formatFullAddressData(p.address);
 }
 
-export function titlePara(text: string): Paragraph {
+export function titlePara(text: string, opts?: { underline?: boolean }): Paragraph {
   return new Paragraph({
-    children: [new TextRun({ text, font: SURAT_FONT, size: SURAT_FONT_SIZE, bold: true })],
+    children: [
+      new TextRun({
+        text,
+        font: SURAT_FONT,
+        size: SURAT_FONT_SIZE,
+        bold: true,
+        underline: opts?.underline ? {} : undefined,
+      }),
+    ],
     alignment: AlignmentType.CENTER,
     spacing: { before: 0, after: 240, line: 276 },
   });
