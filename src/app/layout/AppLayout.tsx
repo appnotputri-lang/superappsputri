@@ -146,7 +146,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   if (isPublicRoute && (!user || isWebinarPublicRoute || isPublicFormRoute || window.location.pathname.includes('/invoice/public') || isPossibleTokenRoute || isLegacyInvRoute)) {
     return (
-      <div className="full-app-height min-h-0 w-full overflow-y-auto bg-[#f8fafc] no-scrollbar">
+      <div className="h-dvh min-h-dvh w-full overflow-y-auto bg-[#f8fafc] no-scrollbar">
         <UpdatePrompt />
         {children}
       </div>
