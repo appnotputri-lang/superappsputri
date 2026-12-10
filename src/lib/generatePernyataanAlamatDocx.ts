@@ -11,6 +11,7 @@ import {
   PendirianPtSuratData,
   SURAT_FONT,
   SURAT_FONT_SIZE,
+  SURAT_LINE,
   SURAT_MARGIN,
   getShareholders,
   getDirektur,
@@ -80,7 +81,6 @@ export async function generatePernyataanAlamatDocx(
   );
 
   children.push(identityRow("Alamat", alamatKantor));
-  children.push(identityRow("Luas Tempat Usaha", "................"));
 
   children.push(
     bodyRunsPara(
@@ -106,7 +106,7 @@ export async function generatePernyataanAlamatDocx(
           bold: true,
         }),
       ],
-      spacing: { before: 1440, after: 120, line: 276 },
+      spacing: { before: 1440, after: 120, line: SURAT_LINE },
     })
   );
 

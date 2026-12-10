@@ -1,7 +1,7 @@
 // Pembantu bersama untuk Surat Pernyataan Pendirian PT (Setor Saham & Alamat).
-// Format mengikuti contoh surat yang dipakai user (Arial 11pt, judul tebal
-// rata tengah, baris identitas "Label : Nilai" dengan tab, isi rata kiri-kanan,
-// "Materai 10.000", tanda tangan "(NAMA)").
+// Format mengikuti contoh surat yang dipakai user (Arial 12pt, spasi 1,5,
+// judul tebal rata tengah, baris identitas "Label : Nilai" dengan tab, isi
+// rata kiri-kanan, "Materai 10.000", tanda tangan "(NAMA)").
 import { Paragraph, TextRun, AlignmentType, TabStopType } from "docx";
 import {
   formatNumber,
@@ -13,7 +13,8 @@ import {
 import type { Shareholder } from "../../types";
 
 export const SURAT_FONT = "Arial";
-export const SURAT_FONT_SIZE = 22; // 11pt
+export const SURAT_FONT_SIZE = 24; // 12pt
+export const SURAT_LINE = 360; // spasi 1,5 (360/240)
 export const SURAT_MARGIN = 1440; // 1 inci
 export const IDENTITY_TAB = 2600;
 
@@ -108,7 +109,7 @@ export function titlePara(text: string, opts?: { underline?: boolean }): Paragra
       }),
     ],
     alignment: AlignmentType.CENTER,
-    spacing: { before: 0, after: 240, line: 276 },
+    spacing: { before: 0, after: 240, line: SURAT_LINE },
   });
 }
 
@@ -125,7 +126,7 @@ export function bodyPara(
       : opts?.justified
         ? AlignmentType.JUSTIFIED
         : AlignmentType.LEFT,
-    spacing: { before: 0, after: 120, line: 276 },
+    spacing: { before: 0, after: 120, line: SURAT_LINE },
   });
 }
 
@@ -138,7 +139,7 @@ export function bodyRunsPara(
       (r) => new TextRun({ text: r.text, font: SURAT_FONT, size: SURAT_FONT_SIZE, bold: !!r.bold })
     ),
     alignment: opts?.justified ? AlignmentType.JUSTIFIED : AlignmentType.LEFT,
-    spacing: { before: 0, after: 120, line: 276 },
+    spacing: { before: 0, after: 120, line: SURAT_LINE },
   });
 }
 
@@ -157,14 +158,14 @@ export function identityRow(label: string, value: string): Paragraph {
     ],
     tabStops: [{ type: TabStopType.LEFT, position: IDENTITY_TAB }],
     indent: { left: IDENTITY_TAB, hanging: IDENTITY_TAB },
-    spacing: { before: 0, after: 0, line: 276 },
+    spacing: { before: 0, after: 0, line: SURAT_LINE },
   });
 }
 
 export function materaiPara(text: string): Paragraph {
   return new Paragraph({
     children: [new TextRun({ text, font: SURAT_FONT, size: 16 })], // 8pt
-    spacing: { before: 0, after: 120, line: 276 },
+    spacing: { before: 0, after: 120, line: SURAT_LINE },
   });
 }
 

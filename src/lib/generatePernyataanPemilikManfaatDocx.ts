@@ -12,6 +12,7 @@ import {
   PendirianPtSuratData,
   SURAT_FONT,
   SURAT_FONT_SIZE,
+  SURAT_LINE,
   SURAT_MARGIN,
   totalShares,
   sharePercent,
@@ -61,7 +62,7 @@ function numberedDasarPara(num: number, text: string): Paragraph {
     ],
     alignment: AlignmentType.JUSTIFIED,
     indent: { left: 360, hanging: 360 },
-    spacing: { before: 0, after: 120, line: 276 },
+    spacing: { before: 0, after: 120, line: SURAT_LINE },
   });
 }
 
@@ -175,7 +176,7 @@ export async function generatePernyataanPemilikManfaatDocx(
           bold: true,
         }),
       ],
-      spacing: { before: 1440, after: 120, line: 276 },
+      spacing: { before: 1440, after: 120, line: SURAT_LINE },
     })
   );
 
