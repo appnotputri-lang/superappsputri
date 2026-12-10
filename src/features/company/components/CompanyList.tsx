@@ -105,6 +105,20 @@ export const CompanyList: React.FC<CompanyListProps> = ({
     }
   };
 
+  const handleDownloadProfilePdf = async (profileId: string) => {
+    try {
+      const fullProfile = await CompanyService.getCompanyProfile(profileId);
+      if (fullProfile) {
+        generateCompanyProfileSummaryPdf(fullProfile);
+      } else {
+        alert('Gagal memuat profil lengkap klien.');
+      }
+    } catch (err) {
+      console.error('Error generating PDF:', err);
+      alert('Gagal membuat ringkasan PDF.');
+    }
+  };
+
   const getProfilePageRange = () => {
     const pages: (number | string)[] = [];
     if (totalProfilePages <= 5) {
@@ -201,7 +215,7 @@ export const CompanyList: React.FC<CompanyListProps> = ({
                   {renderProfileSortArrows('updatedAt')}
                 </div>
               </th>
-              <th className="px-3 py-2.5 text-center w-14">AKSI</th>
+              <th className="px-3 py-2.5 text-center w-28">AKSI</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -283,7 +297,18 @@ export const CompanyList: React.FC<CompanyListProps> = ({
                     className="px-3 py-2.5 text-center relative border-r border-slate-100"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="flex items-center justify-center">
+                    <div className="flex items-center justify-center gap-1.5">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDownloadProfilePdf(p.id);
+                        }}
+                        className="p-1.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-100 hover:border-slate-300 text-slate-600 hover:text-slate-900 transition-all shadow-xs cursor-pointer flex items-center gap-1"
+                        title="Unduh Ringkasan PDF"
+                      >
+                        <FileDown className="w-4 h-4" />
+                        <span className="text-[10px] font-bold uppercase tracking-wide">PDF</span>
+                      </button>
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -361,20 +386,10 @@ export const CompanyList: React.FC<CompanyListProps> = ({
                           <span>Duplikat</span>
                         </button>
                         <button
-                          onClick={async (e) => {
+                          onClick={(e) => {
                             e.stopPropagation();
                             setOpenDropdownId(null);
-                            try {
-                              const fullProfile = await CompanyService.getCompanyProfile(p.id);
-                              if (fullProfile) {
-                                generateCompanyProfileSummaryPdf(fullProfile);
-                              } else {
-                                alert('Gagal memuat profil lengkap klien.');
-                              }
-                            } catch (err) {
-                              console.error('Error generating PDF:', err);
-                              alert('Gagal membuat ringkasan PDF.');
-                            }
+                            void handleDownloadProfilePdf(p.id);
                           }}
                           className="w-full px-3.5 py-2 text-slate-700 hover:bg-slate-50 text-[11px] font-bold flex items-center gap-2 uppercase tracking-wide border-b border-slate-100 cursor-pointer"
                         >
@@ -468,6 +483,19 @@ export const CompanyList: React.FC<CompanyListProps> = ({
                 }
               }}
               onDelete={userProfile?.role === 'Super Admin' && deleteCompany ? () => deleteCompany(p.id, false) : undefined}
+              extraFooterAction={
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleDownloadProfilePdf(p.id);
+                  }}
+                  className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-slate-600 hover:text-slate-900 cursor-pointer"
+                  title="Unduh Ringkasan PDF"
+                >
+                  <FileDown className="w-3.5 h-3.5" />
+                  <span>PDF</span>
+                </button>
+              }
             />
           );
         })}
