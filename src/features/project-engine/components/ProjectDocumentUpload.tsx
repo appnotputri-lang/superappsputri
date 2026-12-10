@@ -100,8 +100,12 @@ export function ProjectDocumentUpload({ project, currentUser }: ProjectDocumentU
     const familiesMap = new Map<string, UploadedDocument[]>();
 
     documents.forEach(doc => {
-      // Group by parentDocumentId if present, else fallback to category for generated docs, or doc.id
-      const familyKey = doc.parentDocumentId || (doc.documentCategory && doc.documentSource === 'generated' ? `cat_${doc.documentCategory}` : doc.id);
+      // Group by parentDocumentId if present, else fallback to category+title
+      // for generated docs, or doc.id. Judul harus ikut jadi kunci: dokumen
+      // hasil generate yang kategorinya sama tapi judulnya beda (mis. 3 surat
+      // pernyataan Pendirian PT) adalah dokumen yang berbeda, bukan revisi
+      // dari satu dokumen yang sama.
+      const familyKey = doc.parentDocumentId || (doc.documentCategory && doc.documentSource === 'generated' ? `cat_${doc.documentCategory}__${doc.title || doc.fileName}` : doc.id);
       if (!familiesMap.has(familyKey)) {
         familiesMap.set(familyKey, []);
       }
