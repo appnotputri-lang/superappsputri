@@ -787,14 +787,17 @@ readCount: ${targetClientId ? 1 : 0}`);
   };
 
   const performKbliModalSearch = (term: string) => {
-    setKbliModalSearchTerm(term);
-    if (!term.trim()) {
+    // Dipanggil langsung sebagai onClick tombol search, argumennya bisa berupa
+    // objek event klik — pakai teks di kotak search bila argumen bukan string.
+    const q = typeof term === 'string' ? term : kbliModalSearchTerm;
+    setKbliModalSearchTerm(q);
+    if (!q.trim()) {
       setKbliModalSearchResults([]);
       return;
     }
-    const q = term.toLowerCase().trim();
+    const query = q.toLowerCase().trim();
     const results = kbliPickerItems.filter((k: any) =>
-      k.code.toLowerCase().includes(q) || k.name.toLowerCase().includes(q)
+      k.code.toLowerCase().includes(query) || k.name.toLowerCase().includes(query)
     );
     setKbliModalSearchResults(results);
     setKbliCurrentPage(1);
