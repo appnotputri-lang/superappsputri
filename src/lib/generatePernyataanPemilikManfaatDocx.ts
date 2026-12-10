@@ -18,7 +18,7 @@ import {
   formatBirthPlaceDate,
   formatShareholderAddress,
   ptDisplayName,
-  ptFilenameSlug,
+  cleanPtName,
   titlePara,
   bodyPara,
   bodyRunsPara,
@@ -35,11 +35,13 @@ function formatPercent(pct: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, "");
 }
 
-function personSlug(name: string): string {
-  return (name || "PEMEGANG_SAHAM")
+/** Nama pemegang saham untuk nama file: huruf besar, spasi (tanpa underscore). */
+function personDisplay(name: string): string {
+  return (name || "PEMEGANG SAHAM")
     .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "") || "PEMEGANG_SAHAM";
+    .replace(/[^A-Z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim() || "PEMEGANG SAHAM";
 }
 
 /** "Kota Bandung" -> "Bandung", "Kabupaten Bandung Barat" -> "Bandung Barat". */
@@ -196,7 +198,7 @@ export async function generatePernyataanPemilikManfaatDocx(
   });
 
   const blob = await Packer.toBlob(doc);
-  const filename = `Surat_Pernyataan_Pemilik_Manfaat_${personSlug(shareholder.name || "")}_${ptFilenameSlug(data.namaPt)}.docx`;
+  const filename = `SURAT PERNYATAAN PEMILIK MANFAAT ${personDisplay(shareholder.name || "")} PT ${cleanPtName(data.namaPt)}.docx`;
 
   if (returnBlob) {
     return { filename, blob };

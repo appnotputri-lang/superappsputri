@@ -12,7 +12,7 @@ import {
   formatBirthPlaceDate,
   formatShareholderAddress,
   ptDisplayName,
-  ptFilenameSlug,
+  cleanPtName,
   titlePara,
   bodyPara,
   bodyRunsPara,
@@ -92,7 +92,7 @@ export async function generatePernyataanAlamatDocx(
   });
 
   const blob = await Packer.toBlob(doc);
-  const filename = `Surat_Pernyataan_Alamat_${ptFilenameSlug(data.namaPt)}.docx`;
+  const filename = `SURAT PERNYATAAN ALAMAT PT ${cleanPtName(data.namaPt)}.docx`;
 
   if (returnBlob) {
     return { filename, blob };

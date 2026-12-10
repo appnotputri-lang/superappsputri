@@ -13,7 +13,7 @@ import {
   formatBirthPlaceDate,
   formatShareholderAddress,
   ptDisplayName,
-  ptFilenameSlug,
+  cleanPtName,
   titlePara,
   bodyPara,
   bodyRunsPara,
@@ -117,7 +117,7 @@ export async function generatePernyataanSetorSahamDocx(
   });
 
   const blob = await Packer.toBlob(doc);
-  const filename = `Surat_Pernyataan_Setor_Saham_${ptFilenameSlug(data.namaPt)}.docx`;
+  const filename = `SURAT PERNYATAAN SETOR SAHAM PT ${cleanPtName(data.namaPt)}.docx`;
 
   if (returnBlob) {
     return { filename, blob };

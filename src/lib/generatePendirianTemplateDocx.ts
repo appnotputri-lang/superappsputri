@@ -759,8 +759,10 @@ export async function generatePendirianTemplateDocx(data: PendirianData, returnB
     .trim()
     .replace(/^(PT\.?|PERSEROAN TERBATAS)\s*/i, "")
     .toUpperCase()
-    .replace(/\s+/g, "_");
-  const fileName = `Akta_Pendirian_PT_${safeName}.docx`;
+    .replace(/[^A-Z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim() || "PERSEROAN";
+  const fileName = `Akta Pendirian PT ${safeName}.docx`;
   if (returnBlob) return { filename: fileName, blob };
   saveAs(blob, fileName);
 }
