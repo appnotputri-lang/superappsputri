@@ -1021,6 +1021,17 @@ export interface PerubahanCVData {
   aktaPendirianNomor?: string;
   aktaPendirianTanggal?: string;
   aktaPendirianNotaris?: string;
+  // Riwayat perseroan untuk Notulen Rapat (bagian I. Rapat): pendaftaran
+  // Pengadilan Negeri, pencatatan SABH, dan akta perubahan terakhir.
+  pendaftaranPnKota?: string;
+  pendaftaranPnTanggal?: string;
+  pendaftaranPnNomor?: string;
+  sabhPencatatanNomor?: string;
+  aktaPerubahanTerakhirNomor?: string;
+  aktaPerubahanTerakhirTanggal?: string;
+  aktaPerubahanTerakhirNotaris?: string;
+  sabhPerubahanNomor?: string;
+  sabhPerubahanTanggal?: string;
   // Agenda yang diubah.
   agenda: PerubahanCVAgenda;
   // Keadaan CV sebelum perubahan.

@@ -441,6 +441,86 @@ export default function DraftAktaPerubahanCV({
           <p className="mt-2 text-[11px] text-slate-500">
             Akta pendirian asal disebut di pembukaan akta perubahan. Bila CV ini didirikan di kantor ini, nomor dan tanggalnya biasanya sudah terisi dari data proyek.
           </p>
+          <p className="mt-4 mb-2 text-[12px] font-bold text-slate-700">
+            Riwayat Perseroan (untuk Notulen Rapat)
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <AhuLabel label="Pengadilan Negeri (Kota)" />
+              <AhuInput
+                value={data.pendaftaranPnKota || ''}
+                onChange={(e) => updateNew({ pendaftaranPnKota: e.target.value })}
+                placeholder="Contoh: Kota Tangerang"
+              />
+            </div>
+            <div>
+              <AhuLabel label="Tanggal Pendaftaran PN" />
+              <AhuInput
+                type="date"
+                value={data.pendaftaranPnTanggal || ''}
+                onChange={(e) => updateNew({ pendaftaranPnTanggal: e.target.value })}
+              />
+            </div>
+            <div>
+              <AhuLabel label="Nomor Pendaftaran PN" />
+              <AhuInput
+                value={data.pendaftaranPnNomor || ''}
+                onChange={(e) => updateNew({ pendaftaranPnNomor: e.target.value })}
+                placeholder="Contoh: HT.01.04.1089/2014/PN.TNG"
+              />
+            </div>
+            <div>
+              <AhuLabel label="No. Surat Keterangan Pencatatan Pendaftaran SABH" />
+              <AhuInput
+                value={data.sabhPencatatanNomor || ''}
+                onChange={(e) => updateNew({ sabhPencatatanNomor: e.target.value })}
+                placeholder="Contoh: AHU-0058103-AH.01.15 Tahun 2020"
+              />
+            </div>
+            <div>
+              <AhuLabel label="Nomor Akta Perubahan Terakhir" />
+              <AhuInput
+                value={data.aktaPerubahanTerakhirNomor || ''}
+                onChange={(e) => updateNew({ aktaPerubahanTerakhirNomor: e.target.value })}
+                placeholder="Contoh: 04"
+              />
+            </div>
+            <div>
+              <AhuLabel label="Tanggal Akta Perubahan Terakhir" />
+              <AhuInput
+                type="date"
+                value={data.aktaPerubahanTerakhirTanggal || ''}
+                onChange={(e) => updateNew({ aktaPerubahanTerakhirTanggal: e.target.value })}
+              />
+            </div>
+            <div>
+              <AhuLabel label="Notaris Akta Perubahan Terakhir" />
+              <AhuInput
+                value={data.aktaPerubahanTerakhirNotaris || ''}
+                onChange={(e) => updateNew({ aktaPerubahanTerakhirNotaris: e.target.value })}
+                placeholder="Contoh: ABDUL AZIZ, SH, Notaris di Jakarta"
+              />
+            </div>
+            <div>
+              <AhuLabel label="No. Surat Keterangan Pendaftaran Perubahan SABH" />
+              <AhuInput
+                value={data.sabhPerubahanNomor || ''}
+                onChange={(e) => updateNew({ sabhPerubahanNomor: e.target.value })}
+                placeholder="Contoh: AHU-0038708-AH.01.16 Tahun 2020"
+              />
+            </div>
+            <div>
+              <AhuLabel label="Tanggal SABH Perubahan" />
+              <AhuInput
+                type="date"
+                value={data.sabhPerubahanTanggal || ''}
+                onChange={(e) => updateNew({ sabhPerubahanTanggal: e.target.value })}
+              />
+            </div>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-500">
+            Riwayat ini disebut di bagian I. Rapat pada Notulen Rapat CV yang dibuat otomatis saat simpan. Kolom yang dikosongkan tidak akan disebut di notulen.
+          </p>
         </AhuSection>
 
         {/* 2. INFORMASI AKTA PERUBAHAN */}

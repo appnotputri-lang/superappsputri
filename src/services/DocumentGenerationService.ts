@@ -199,7 +199,10 @@ export class DocumentGenerationService {
     } else if (jobType === 'pendirian_cv') {
       kinds = [{ kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Pendirian', title: 'Akta Pendirian CV' }];
     } else if (jobType === 'perubahan_cv') {
-      kinds = [{ kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Perubahan', title: 'Akta Perubahan CV' }];
+      kinds = [
+        { kind: 'pendirian', category: 'draft_akta', label: 'Dokumen Perubahan', title: 'Akta Perubahan CV' },
+        { kind: 'notulen', category: 'notulen', label: 'Notulen Rapat CV', title: 'Notulen Rapat CV' },
+      ];
     } else if (jobType === 'rups_t' || jobType === 'sirkuler') {
       kinds = [
         { kind: 'notulen', category: 'notulen', label: 'Draft Notulen / Sirkuler', title: 'Draft Notulen / Sirkuler' },
@@ -290,7 +293,10 @@ export class DocumentGenerationService {
 
         genResult = { filename, blob };
       } else {
-        if (jobType === 'pendirian_pt' && item.kind === 'pernyataan') {
+        if (jobType === 'perubahan_cv' && item.kind === 'notulen') {
+          const { generateNotulenPerubahanCVDocx } = await import('../lib/generateNotulenPerubahanCVDocx');
+          genResult = await generateNotulenPerubahanCVDocx(dataToUse, true) as any;
+        } else if (jobType === 'pendirian_pt' && item.kind === 'pernyataan') {
           if (item.title === 'Surat Pernyataan Setor Saham') {
             const { generatePernyataanSetorSahamDocx } = await import('../lib/generatePernyataanSetorSahamDocx');
             genResult = await generatePernyataanSetorSahamDocx(dataToUse, true) as any;
