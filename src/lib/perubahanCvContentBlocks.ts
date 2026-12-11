@@ -343,7 +343,7 @@ export function perubahanToCvProfile(data: PerubahanCVData): CVProfile {
     selectedProfileId: data.selectedProfileId,
     nomorUrut: undefined,
     jobType: 'perubahan_cv',
-    namaCV: data.namaCV || '',
+    namaCV: data.namaCV || data.oldData?.namaCV || '',
     kotaKedudukan: data.kotaKedudukan || '',
     alamatLengkapCV: data.alamatLengkapCV || '',
     modalTotal: Number(data.modalTotal || 0),

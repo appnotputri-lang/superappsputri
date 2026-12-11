@@ -168,7 +168,7 @@ export async function generateNotulenPerubahanCVDocx(
 
   const newP = perubahanToCvProfile(data);
   const oldP: any = data.oldData || {};
-  const namaBaru = cleanCompanyName(newP.namaCV || "").toUpperCase();
+  const namaBaru = cleanCompanyName(newP.namaCV || oldP.namaCV || "").toUpperCase();
   const namaLama = cleanCompanyName(oldP.namaCV || newP.namaCV || "").toUpperCase();
   const peseros = newP.peseros || [];
   let pengurusCounter = 0;
