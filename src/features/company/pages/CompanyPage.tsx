@@ -27,9 +27,7 @@ import { KbliModal } from '../../../components/modals/KbliModal';
 import { AppLoader } from '../../../components/ui/AppLoader';
 import { MergeClientsModal } from '../../../components/modals/MergeClientsModal';
 import { INITIAL_STATE, INITIAL_ADDRESS } from '../../../domain/company/initialCompanyData';
-import { KBLI_DATA } from '../../../../utils/kbliData';
-import { KBLI_2025_CATEGORIES } from '../../../lib/kbliConstants';
-import kbli2025Data from '../../../../kbli_2025.json';
+import { loadKbli2025PickerItems } from '../../../lib/kbli2025Picker';
 import { CompanyProfile, Shareholder, KbliItem } from '../../../../types';
 import { formatCompanyName } from '../../../lib/formatter';
 import { MobileHeader } from '../../../components/ui/MobileHeader';
@@ -275,6 +273,9 @@ export const CompanyPage: React.FC<CompanyPageProps> = ({ setIsSidebarOpen, ...p
   const [isAddKbliModalOpen, setIsAddKbliModalOpen] = useState<boolean>(false);
   const [kbliModalSearchTerm, setKbliModalSearchTerm] = useState<string>('');
   const [kbliModalSearchResults, setKbliModalSearchResults] = useState<any[]>([]);
+  // Sumber picker sama dengan picker akta: data KBLI 2025 (1.559 kode).
+  // Dulu memakai kbli_2025.json bawaan bundle (1.541 kode).
+  const [kbliSourceItems, setKbliSourceItems] = useState<any[]>([]);
   const [kbliCurrentPage, setKbliCurrentPage] = useState<number>(1);
   const [kbliCheckedKblis, setKbliCheckedKblis] = useState<string[]>([]);
 
@@ -423,23 +424,30 @@ export const CompanyPage: React.FC<CompanyPageProps> = ({ setIsSidebarOpen, ...p
 
   // 6. KBLI Modal Search Engine
   useEffect(() => {
-    if (kbli2025Data?.data) {
-      const sorted = [...kbli2025Data.data].sort((a: any, b: any) => a.kode.localeCompare(b.kode));
-      setKbliModalSearchResults(sorted);
-    }
+    let alive = true;
+    loadKbli2025PickerItems().then((items) => {
+      if (!alive) return;
+      const mapped = items.map((k) => ({
+        kode: k.code,
+        judul: k.name,
+        uraian: k.description,
+        categoryLetter: k.categoryLetter,
+        categoryName: k.categoryName,
+      }));
+      setKbliSourceItems(mapped);
+      setKbliModalSearchResults(mapped);
+    });
+    return () => { alive = false; };
   }, []);
 
   const performKbliModalSearch = () => {
     setKbliCurrentPage(1);
     if (!kbliModalSearchTerm.trim()) {
-      if (kbli2025Data?.data) {
-        const sorted = [...kbli2025Data.data].sort((a: any, b: any) => a.kode.localeCompare(b.kode));
-        setKbliModalSearchResults(sorted);
-      }
+      setKbliModalSearchResults(kbliSourceItems);
       return;
     }
     const term = kbliModalSearchTerm.toLowerCase();
-    const filtered = (kbli2025Data.data as any[]).filter(item => {
+    const filtered = kbliSourceItems.filter(item => {
       return (
         item.kode.includes(term) ||
         (item.judul || '').toLowerCase().includes(term) ||
@@ -493,7 +501,7 @@ export const CompanyPage: React.FC<CompanyPageProps> = ({ setIsSidebarOpen, ...p
   };
 
   const handleAddKbliBatch = () => {
-    const itemsToAdd = (kbli2025Data.data as any[]).filter(item =>
+    const itemsToAdd = kbliSourceItems.filter(item =>
       kbliCheckedKblis.includes(item.kode) && !data.kbliItems.some((i: any) => i.code === item.kode)
     );
 
@@ -503,17 +511,13 @@ export const CompanyPage: React.FC<CompanyPageProps> = ({ setIsSidebarOpen, ...p
     }
 
     const newKbliItems: KbliItem[] = itemsToAdd.map(item => {
-      const existingKbli = KBLI_DATA.find((k: any) => k.code === item.kode);
-      const categoryLetter = existingKbli?.categoryLetter || '';
-      const categoryName = existingKbli?.categoryName || KBLI_2025_CATEGORIES[categoryLetter] || '';
-
       return {
         id: crypto.randomUUID(),
         code: item.kode,
         name: item.judul,
         description: item.uraian,
-        categoryLetter,
-        categoryName
+        categoryLetter: item.categoryLetter || '',
+        categoryName: item.categoryName || ''
       };
     });
 

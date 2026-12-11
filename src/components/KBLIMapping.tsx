@@ -781,17 +781,21 @@ const KBLIMapping: React.FC = () => {
 
   const [isSavingRecord, setIsSavingRecord] = useState(false);
   const [savedRecords, setSavedRecords] = useState<any[]>([]);
+  const [isLoadingRecords, setIsLoadingRecords] = useState(true);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [viewMode, setViewMode] = useState<"list" | "form">("list");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [listSearch, setListSearch] = useState("");
 
   const loadMappingRecords = async () => {
+    setIsLoadingRecords(true);
     try {
       const records = await KbliService.fetchMappingRecords();
       setSavedRecords(records);
     } catch (e) {
       console.error("Error loading mapping records from D1:", e);
+    } finally {
+      setIsLoadingRecords(false);
     }
   };
 
@@ -2662,7 +2666,9 @@ const KBLIMapping: React.FC = () => {
                         return (
                           <tr>
                             <td colSpan={6} className="text-center py-12 text-slate-400 italic font-medium">
-                              {listSearch.trim() ? "Data klien tidak ditemukan untuk pencarian ini." : "Belum ada data pemetaan KBLI. Silakan klik tombol \"Tambah Pemetaan KBLI\" untuk memulai."}
+                              {isLoadingRecords
+                                ? "Memuat data pemetaan KBLI..."
+                                : listSearch.trim() ? "Data klien tidak ditemukan untuk pencarian ini." : "Belum ada data pemetaan KBLI. Silakan klik tombol \"Tambah Pemetaan KBLI\" untuk memulai."}
                             </td>
                           </tr>
                         );
