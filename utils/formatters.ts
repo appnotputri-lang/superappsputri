@@ -39,6 +39,49 @@ export const parseFormattedNumber = (s: string): number => {
   return isNegative ? -parsed : parsed;
 };
 
+// Nominal uang PERSIS dokumen, tanpa pembulatan ke rupiah bulat (notaris tidak
+// mengenal pembulatan). Format Indonesia: titik = ribuan, koma = desimal.
+// "13.332.234,50" -> 13332234.5 (bukan 1333223450 seperti parseFormattedNumber).
+export const parseFormattedDecimal = (s: string): number => {
+  if (!s) return 0;
+  let isNegative = false;
+  let clean = s.trim();
+  if (clean.startsWith('-')) {
+    isNegative = true;
+    clean = clean.substring(1);
+  }
+  clean = clean.replace(/\./g, '').replace(/,/g, '.');
+  const parsed = parseFloat(clean) || 0;
+  return isNegative ? -parsed : parsed;
+};
+
+// Tampilan input untuk nominal desimal: bulat -> "13.332.234",
+// berkoma -> "13.332.234,50" (2 desimal persis, tanpa pembulatan).
+export const formatInputDecimal = (n: number | string): string => {
+  if (n === '' || n === undefined || n === null) return '';
+
+  let isNegative = false;
+  let numStr = n.toString();
+  if (numStr.startsWith('-')) {
+    isNegative = true;
+    numStr = numStr.substring(1);
+  }
+
+  const parsed = typeof n === 'string'
+    ? parseFormattedDecimal(n)
+    : parseFloat(numStr);
+  if (isNaN(parsed)) {
+    return isNegative ? '-' : '';
+  }
+
+  const fixed = Math.abs(parsed).toFixed(2);
+  const hasDecimal = !fixed.endsWith('.00');
+  const formatted = Number(fixed).toLocaleString('id-ID', hasDecimal
+    ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+    : { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  return (isNegative ? '-' : '') + formatted;
+};
+
 export const numberToWords = (n: number): string => {
   if (n === 0) return 'nol';
   

@@ -3,6 +3,7 @@ import { buildAmendmentDeedBlocks } from "./sections/history/amendmentDeeds";
 import { addPersonIdentificationBlocks } from "./sections/personIdentification";
 import {
   formatNumber,
+  formatMoney,
   toTitleCase,
   formatPersonDetails,
   formatDateStr,
@@ -11,6 +12,7 @@ import {
   dateToWords,
   formatDateRupst,
   terbilang,
+  terbilangRupiah,
   formatCompanyName,
   formatCompanyEstablishment,
   formatCompanyEstablishmentOnly,
@@ -964,9 +966,9 @@ export function generateSirkulerLaporanBlocks(data: CompanyData): Block[] {
   // 4. Laba Bersih / Dividen
   const isNetProfitNeg = (data.rupstNetProfit !== undefined) && (data.rupstNetProfit < 0);
   const netProfitAbsVal = Math.abs(data.rupstNetProfit || 0);
-  const netProfitAmtStr = `Rp. ${formatNumber(netProfitAbsVal)},- (${terbilang(netProfitAbsVal)} rupiah)`;
+  const netProfitAmtStr = `Rp. ${formatMoney(netProfitAbsVal)} (${terbilangRupiah(netProfitAbsVal)})`;
   const prevRetProfitAbsVal = Math.abs(data.rupstRetainedProfit || 0);
-  const prevRetProfitAmtStr = `Rp${formatNumber(prevRetProfitAbsVal)},- (${terbilang(prevRetProfitAbsVal)} rupiah)`;
+  const prevRetProfitAmtStr = `Rp${formatMoney(prevRetProfitAbsVal)} (${terbilangRupiah(prevRetProfitAbsVal)})`;
 
   if (isNetProfitNeg) {
     const showRetained = data.rupstShowRetainedProfit ?? ((data.rupstRetainedProfit !== undefined) && (data.rupstRetainedProfit !== 0));
@@ -976,7 +978,7 @@ export function generateSirkulerLaporanBlocks(data: CompanyData): Block[] {
       const retainedLabel = previousRetained < 0 ? "rugi" : "laba";
       const totalAkumulasi = (data.rupstNetProfit || 0) + previousRetained;
       const totalLabel = totalAkumulasi < 0 ? "rugi" : "laba";
-      const totalAmtStr = `Rp${formatNumber(Math.abs(totalAkumulasi))},- (${terbilang(Math.abs(totalAkumulasi))} rupiah)`;
+      const totalAmtStr = `Rp${formatMoney(Math.abs(totalAkumulasi))} (${terbilangRupiah(Math.abs(totalAkumulasi))})`;
       rugiText = `Menetapkan Perseroan mengalami rugi bersih untuk tahun buku ${fiscalYear} sebesar ${netProfitAmtStr}, dengan saldo ${retainedLabel} ditahan tahun-tahun sebelumnya sebesar ${prevRetProfitAmtStr}, dan oleh karenanya memutuskan bahwa tidak terdapat laba bersih yang dapat dibagikan sebagai dividen kepada para pemegang saham untuk Tahun Buku ${fiscalYear}. Rugi bersih tahun berjalan sebesar ${netProfitAmtStr} ditambah saldo ${retainedLabel} ditahan tahun sebelumnya sebesar ${prevRetProfitAmtStr} menjadi sebesar ${totalAmtStr} dicatat sebagai akumulasi ${totalLabel} Perseroan sesuai ketentuan peraturan perundang-undangan yang berlaku.`;
     }
     blocks.push({
@@ -1008,7 +1010,7 @@ export function generateSirkulerLaporanBlocks(data: CompanyData): Block[] {
 
     if (data.rupstDividendAmount && data.rupstDividendAmount > 0) {
       const divAmt = data.rupstDividendAmount;
-      const subTextA = `Sebesar Rp${formatNumber(divAmt)},- (${terbilang(divAmt)} rupiah) dibagikan sebagai dividen tunai kepada para pemegang saham sesuai dengan porsi kepemilikan saham masing-masing, yaitu:`;
+      const subTextA = `Sebesar Rp${formatMoney(divAmt)} (${terbilangRupiah(divAmt)}) dibagikan sebagai dividen tunai kepada para pemegang saham sesuai dengan porsi kepemilikan saham masing-masing, yaitu:`;
       blocks.push({
         type: "list",
         bullet: "-",
@@ -1027,8 +1029,8 @@ export function generateSirkulerLaporanBlocks(data: CompanyData): Block[] {
           
           const pctFormatted = formatPercentageIndo(div.percentage);
           const pctWords = terbilangPersen(div.percentage);
-          const amtFormatted = `Rp${formatNumber(div.amount)},-`;
-          const amtWords = `${terbilang(div.amount)} rupiah`;
+          const amtFormatted = `Rp${formatMoney(div.amount)}`;
+          const amtWords = `${terbilangRupiah(div.amount)}`;
           
           const pd = div.paymentDate ? formatDateRupst(div.paymentDate) : '';
           const divLine = `${fullShareholderDesc}, pemegang ${pctFormatted}% (${pctWords}) saham dalam Perseroan, memperoleh dividen sebesar ${amtFormatted} (${amtWords})${pd ? ` yang telah dibayarkan oleh Perseroan pada tanggal ${pd}` : ''};`;
@@ -1053,7 +1055,7 @@ export function generateSirkulerLaporanBlocks(data: CompanyData): Block[] {
         const totalRetainedLabel = isTotalRetainedNeg ? "rugi" : "laba";
         const prevLabel = previousRetained < 0 ? "rugi" : "laba";
 
-        remainderText = `Laba bersih tahun berjalan sebesar ${netProfitAmtStr} ditambah saldo ${prevLabel} ditahan tahun sebelumnya sebesar ${prevRetProfitAmtStr} menjadi sebesar Rp${formatNumber(Math.abs(totalLabaDitahan))},- (${terbilang(Math.abs(totalLabaDitahan))} rupiah) ditetapkan sebagai saldo ${totalRetainedLabel} ditahan Perseroan.`;
+        remainderText = `Laba bersih tahun berjalan sebesar ${netProfitAmtStr} ditambah saldo ${prevLabel} ditahan tahun sebelumnya sebesar ${prevRetProfitAmtStr} menjadi sebesar Rp${formatMoney(Math.abs(totalLabaDitahan))} (${terbilangRupiah(Math.abs(totalLabaDitahan))}) ditetapkan sebagai saldo ${totalRetainedLabel} ditahan Perseroan.`;
       }
 
       blocks.push(
@@ -1093,7 +1095,7 @@ export function generateSirkulerLaporanBlocks(data: CompanyData): Block[] {
         const totalRetainedLabel = isTotalRetainedNeg ? "rugi" : "laba";
         const prevLabel = previousRetained < 0 ? "rugi" : "laba";
 
-        retainedText = `Laba bersih tahun berjalan sebesar ${netProfitAmtStr} ditambah saldo ${prevLabel} ditahan tahun sebelumnya sebesar ${prevRetProfitAmtStr} menjadi sebesar Rp${formatNumber(Math.abs(totalLabaDitahan))},- (${terbilang(Math.abs(totalLabaDitahan))} rupiah) ditetapkan sebagai saldo ${totalRetainedLabel} ditahan Perseroan.`;
+        retainedText = `Laba bersih tahun berjalan sebesar ${netProfitAmtStr} ditambah saldo ${prevLabel} ditahan tahun sebelumnya sebesar ${prevRetProfitAmtStr} menjadi sebesar Rp${formatMoney(Math.abs(totalLabaDitahan))} (${terbilangRupiah(Math.abs(totalLabaDitahan))}) ditetapkan sebagai saldo ${totalRetainedLabel} ditahan Perseroan.`;
       }
 
       const netProfitVal = data.rupstNetProfit || 0;

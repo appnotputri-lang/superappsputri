@@ -5,7 +5,9 @@
 import { Paragraph, TextRun, AlignmentType, TabStopType } from "docx";
 import {
   formatNumber,
+  formatMoney,
   terbilang,
+  terbilangRupiah,
   formatDateRupst,
   formatFullAddressData,
   cleanCompanyName,
@@ -184,4 +186,4 @@ export function signingLine(kotaKedudukan?: string, tanggal?: string): string {
   return `Ditandatangani di ${kota}, pada tanggal ${tgl}`;
 }
 
-export { formatNumber, terbilang, formatDateRupst };
+export { formatNumber, formatMoney, terbilang, terbilangRupiah, formatDateRupst };

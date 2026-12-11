@@ -22,7 +22,7 @@ import { INITIAL_STATE, INITIAL_MANUAL_REP } from '../../../domain/company/initi
 import { DocumentDraftService, UnifiedDraftItem } from '../../../services/DocumentDraftService';
 import { DocumentDraftListView, DownloadOption } from '../components/DocumentDraftListView';
 import JSZip from 'jszip';
-import { formatInputNumber, parseFormattedNumber } from '../../../../utils/formatters';
+import { formatInputNumber, parseFormattedNumber, formatInputDecimal, parseFormattedDecimal } from '../../../../utils/formatters';
 import { MeetingFormShell } from '../../../components/MeetingFormShell';
 import ShareholderEditor from '../../../components/editors/ShareholderEditor';
 import CompositionEditor from '@/components/CompositionEditor';
@@ -40,6 +40,52 @@ import { PullClientDataModal } from '../../../components/common/PullClientDataMo
 import { ToastNotification, ToastState } from '../../../components/common/ToastNotification';
 import { getRupsLbChairCandidates, resolveRupsLbChairPosition } from '../../../lib/meetingChairHelper';
 import { CorporateShareholderService } from '../../../services/CorporateShareholderService';
+
+// Input uang yang bisa diketik berkoma (mis. 13.332.234,50), tanpa pembulatan.
+// Teks ketikan disimpan apa adanya di state lokal supaya koma tidak hilang
+// saat mengetik — input terkontrol angka murni akan membuang koma begitu
+// diketik, sehingga digit desimal malah nempel ke bilangan bulat.
+// Angka persis diteruskan ke atas; teks dirapikan ke "13.332.234,50" saat blur.
+function RupstMoneyInput({
+  value,
+  onNumberChange,
+  className,
+  placeholder,
+}: {
+  value: number | undefined;
+  onNumberChange: (v: number) => void;
+  className: string;
+  placeholder?: string;
+}) {
+  const [text, setText] = useState(() => formatInputDecimal(value ?? ''));
+  const lastCommitted = useRef<number | undefined>(value);
+
+  useEffect(() => {
+    if (value !== lastCommitted.current) {
+      lastCommitted.current = value;
+      setText(formatInputDecimal(value ?? ''));
+    }
+  }, [value]);
+
+  return (
+    <input
+      type="text"
+      value={text}
+      placeholder={placeholder ?? '0'}
+      onChange={e => {
+        const raw = e.target.value;
+        if (!/^-?[\d.,]*$/.test(raw)) return;
+        if ((raw.match(/,/g) || []).length > 1) return;
+        setText(raw);
+        const parsed = parseFormattedDecimal(raw);
+        lastCommitted.current = parsed;
+        onNumberChange(parsed);
+      }}
+      onBlur={() => setText(formatInputDecimal(lastCommitted.current ?? ''))}
+      className={className}
+    />
+  );
+}
 
 export interface RUPSTPageProps {
   user: any;
@@ -1159,10 +1205,9 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                   </label>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">Rp.</span>
-                    <input
-                      type="text"
-                      value={formatInputNumber(data.rupstNetProfit)}
-                      onChange={e => updateData({ rupstNetProfit: parseFormattedNumber(e.target.value) })}
+                    <RupstMoneyInput
+                      value={data.rupstNetProfit}
+                      onNumberChange={v => updateData({ rupstNetProfit: v })}
                       placeholder="0"
                       className="w-full border border-slate-200 rounded-lg pl-10 pr-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
                     />
@@ -1176,10 +1221,9 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                   </label>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">Rp.</span>
-                    <input
-                      type="text"
-                      value={formatInputNumber(data.rupstDividendAmount)}
-                      onChange={e => updateData({ rupstDividendAmount: parseFormattedNumber(e.target.value) })}
+                    <RupstMoneyInput
+                      value={data.rupstDividendAmount}
+                      onNumberChange={v => updateData({ rupstDividendAmount: v })}
                       placeholder="0"
                       className="w-full border border-slate-200 rounded-lg pl-10 pr-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
                     />
@@ -1221,10 +1265,9 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                   </label>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">Rp.</span>
-                    <input
-                      type="text"
-                      value={formatInputNumber(data.rupstRetainedProfit)}
-                      onChange={e => updateData({ rupstRetainedProfit: parseFormattedNumber(e.target.value) })}
+                    <RupstMoneyInput
+                      value={data.rupstRetainedProfit}
+                      onNumberChange={v => updateData({ rupstRetainedProfit: v })}
                       placeholder="0"
                       className="w-full border border-slate-200 rounded-lg pl-10 pr-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:border-blue-600"
                     />
@@ -1237,7 +1280,7 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                   </label>
                   <div className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 flex items-center">
                     {((data.rupstNetProfit || 0) + (data.rupstRetainedProfit || 0) - (data.rupstDividendAmount || 0)) < 0 ? '- ' : ''}
-                    Rp {formatInputNumber(Math.abs((data.rupstNetProfit || 0) + (data.rupstRetainedProfit || 0) - (data.rupstDividendAmount || 0)))}
+                    Rp {formatInputDecimal(Math.abs((data.rupstNetProfit || 0) + (data.rupstRetainedProfit || 0) - (data.rupstDividendAmount || 0)))}
                   </div>
                 </div>
               </div>
@@ -1372,7 +1415,7 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                         <Coins className="w-4 h-4 text-blue-700" /> Distribusi Pembagian Dividen Ke Pemegang Saham
                       </h5>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Total dividen yang dibagikan: <strong>Rp {formatInputNumber(data.rupstDividendAmount)}</strong>
+                        Total dividen yang dibagikan: <strong>Rp {formatInputDecimal(data.rupstDividendAmount)}</strong>
                       </p>
                     </div>
                     <button
@@ -1458,14 +1501,10 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
 
                             <div className="md:col-span-2">
                               <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Jumlah Uang (Rp)</label>
-                              <input
-                                type="text"
-                                placeholder="Jumlah..."
-                                className="w-full text-xs border border-slate-300 rounded-md p-1.5 bg-white font-medium focus:border-blue-500"
-                                value={divItem.amount === 0 ? '' : formatInputNumber(divItem.amount)}
-                                onChange={e => {
-                                  const cash = parseFormattedNumber(e.target.value);
-                                  const computedPct = (data.rupstDividendAmount || 0) > 0 
+                              <RupstMoneyInput
+                                value={divItem.amount === 0 ? undefined : divItem.amount}
+                                onNumberChange={cash => {
+                                  const computedPct = (data.rupstDividendAmount || 0) > 0
                                     ? parseFloat(((cash / (data.rupstDividendAmount || 1)) * 100).toFixed(4))
                                     : 0;
                                   const newDividends = (data.rupstDividends || []).map((d: any) =>
@@ -1473,6 +1512,8 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                                   );
                                   updateData({ rupstDividends: newDividends });
                                 }}
+                                placeholder="Jumlah..."
+                                className="w-full text-xs border border-slate-300 rounded-md p-1.5 bg-white font-medium focus:border-blue-500"
                               />
                             </div>
 

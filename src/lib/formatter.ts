@@ -42,6 +42,17 @@ export function terbilang(angka: number): string {
     "", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", 
     "sepuluh", "sebelas"
   ];
+
+  // Desimal: "koma" + kata per digit, supaya tidak pernah menghasilkan
+  // "undefined" (dulu helper(4.5) membaca huruf[4.5]). Nominal uang sebaiknya
+  // memakai terbilangRupiah di bawah (kata "sen"), ini hanya pengaman umum.
+  if (!Number.isInteger(val)) {
+    const parts = val.toFixed(2).replace(/0+$/, "").replace(/\.$/, "").split(".");
+    const intWords = helper(parseInt(parts[0], 10)).trim() || "nol";
+    const digitWords = ["nol", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan"];
+    const decWords = (parts[1] || "").split("").map((d) => digitWords[parseInt(d, 10)]).join(" ");
+    return (isNegative ? "minus " : "") + `${intWords} koma ${decWords}`;
+  }
   
   function helper(n: number): string {
     if (n === 0) return "";
@@ -157,7 +168,39 @@ export function formatNumber(num: number | string): string {
   if (num === "" || num === undefined || num === null) return "";
   const val = typeof num === "string" ? parseFloat(num.replace(/\./g, "").replace(/,/g, ".")) : num;
   if (isNaN(val)) return String(num);
-  return val.toLocaleString("id-ID");
+  // Bilangan bulat: sama seperti sebelumnya. Berkoma: tampilkan 2 desimal
+  // persis (13332234.5 -> "13.332.234,50"), TANPA pembulatan ke rupiah bulat.
+  const fixed = val.toFixed(2);
+  if (fixed.endsWith(".00")) return Number(fixed).toLocaleString("id-ID");
+  return Number(fixed).toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// Nominal uang lengkap dengan akhiran: bulat -> "13.332.234,-",
+// berkoma -> "13.332.234,50". Dipakai di dokumen RUPST supaya
+// "Rp13.332.234,50" tidak jadi "Rp13.332.234,5,-".
+export function formatMoney(num: number | string): string {
+  if (num === "" || num === undefined || num === null) return "";
+  const val = typeof num === "string" ? parseFloat(num.replace(/\./g, "").replace(/,/g, ".")) : num;
+  if (isNaN(val)) return String(num);
+  const fixed = val.toFixed(2);
+  if (fixed.endsWith(".00")) return `${Number(fixed).toLocaleString("id-ID")},-`;
+  return Number(fixed).toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// Terbilang nominal uang persis dokumen: bulat -> "... rupiah",
+// berkoma -> "... rupiah ... sen"
+// (13332234.5 -> "tiga belas juta tiga ratus tiga puluh dua ribu dua ratus
+// tiga puluh empat rupiah lima puluh sen").
+export function terbilangRupiah(angka: number): string {
+  if (angka === 0) return "nol rupiah";
+  const isNegative = angka < 0;
+  const fixed = Math.abs(angka).toFixed(2);
+  const [intPart, senPart] = fixed.split(".");
+  const intWords = terbilang(parseInt(intPart, 10));
+  const senVal = parseInt(senPart, 10);
+  const prefix = isNegative ? "minus " : "";
+  if (senVal === 0) return `${prefix}${intWords} rupiah`;
+  return `${prefix}${intWords} rupiah ${terbilang(senVal)} sen`;
 }
 
 export function parseNumber(formattedStr: string): string {

@@ -9,8 +9,10 @@ import {
   formatDateRupst,
   timeToWords,
   terbilang,
+  terbilangRupiah,
   toTitleCase,
   formatNumber,
+  formatMoney,
   formatAddress,
   formatCompanyName,
   formatPersonDetails,
@@ -1816,7 +1818,7 @@ export const generateRupstAktaBlocks = (data: CompanyData): Block[] => {
       let netProfitText = "";
       if (data.rupstNetProfit !== undefined && data.rupstNetProfit !== null) {
         const absVal = Math.abs(data.rupstNetProfit);
-        const amtStr = `Rp. ${formatNumber(absVal)},- (${terbilang(absVal)} rupiah)`;
+        const amtStr = `Rp. ${formatMoney(absVal)} (${terbilangRupiah(absVal)})`;
         if (isNeg) {
           const previousRetained = data.rupstRetainedProfit || 0;
           const showRetainedInfo =
@@ -1825,8 +1827,8 @@ export const generateRupstAktaBlocks = (data: CompanyData): Block[] => {
             const retainedLabel = previousRetained < 0 ? "rugi" : "laba";
             const totalAkumulasi = (data.rupstNetProfit || 0) + previousRetained;
             const totalLabel = totalAkumulasi < 0 ? "rugi" : "laba";
-            const prevStr = `Rp${formatNumber(Math.abs(previousRetained))},- (${terbilang(Math.abs(previousRetained))} rupiah)`;
-            const totalStr = `Rp${formatNumber(Math.abs(totalAkumulasi))},- (${terbilang(Math.abs(totalAkumulasi))} rupiah)`;
+            const prevStr = `Rp${formatMoney(Math.abs(previousRetained))} (${terbilangRupiah(Math.abs(previousRetained))})`;
+            const totalStr = `Rp${formatMoney(Math.abs(totalAkumulasi))} (${terbilangRupiah(Math.abs(totalAkumulasi))})`;
             netProfitText = `Menetapkan Perseroan mengalami rugi bersih untuk tahun buku ${fiscalYear} sebesar ${amtStr}, dengan saldo ${retainedLabel} ditahan tahun-tahun sebelumnya sebesar ${prevStr}, dan oleh karenanya memutuskan bahwa tidak terdapat laba bersih yang dapat dibagikan sebagai dividen kepada para pemegang saham untuk Tahun Buku ${fiscalYear}. Rugi bersih tahun berjalan sebesar ${amtStr} ditambah saldo ${retainedLabel} ditahan tahun sebelumnya sebesar ${prevStr} menjadi sebesar ${totalStr} dicatat sebagai akumulasi ${totalLabel} Perseroan sesuai ketentuan peraturan perundang-undangan yang berlaku.`;
           } else {
             netProfitText = `Menetapkan Perseroan mengalami rugi bersih untuk tahun buku ${fiscalYear} sebesar ${amtStr}, dan oleh karenanya memutuskan bahwa tidak terdapat laba bersih yang dapat dibagikan sebagai dividen kepada para pemegang saham untuk Tahun Buku ${fiscalYear}. Seluruh saldo rugi tersebut akan dicatat sebagai akumulasi rugi Perseroan sesuai ketentuan peraturan perundang-undangan yang berlaku.`;
@@ -1868,12 +1870,12 @@ export const generateRupstAktaBlocks = (data: CompanyData): Block[] => {
             const totalRetainedLabel = isTotalRetainedNeg ? "rugi" : "laba";
 
             if (showRetainedInfo) {
-              netProfitText = `Menetapkan penggunaan laba bersih sebesar ${amtStr}, dimana sebesar Rp${formatNumber(divAmt)},- (${terbilang(divAmt)} rupiah) dibagikan sebagai dividen dan sisanya setelah ditambah saldo ${retainedLabel} ditahan tahun sebelumnya sebesar Rp${formatNumber(Math.abs(previousRetained))},- (${terbilang(Math.abs(previousRetained))} rupiah) menjadi sebesar Rp${formatNumber(Math.abs(totalLabaDitahan))},- (${terbilang(Math.abs(totalLabaDitahan))} rupiah) ditetapkan sebagai saldo ${totalRetainedLabel} ditahan Perseroan.`;
+              netProfitText = `Menetapkan penggunaan laba bersih sebesar ${amtStr}, dimana sebesar Rp${formatMoney(divAmt)} (${terbilangRupiah(divAmt)}) dibagikan sebagai dividen dan sisanya setelah ditambah saldo ${retainedLabel} ditahan tahun sebelumnya sebesar Rp${formatMoney(Math.abs(previousRetained))} (${terbilangRupiah(Math.abs(previousRetained))}) menjadi sebesar Rp${formatMoney(Math.abs(totalLabaDitahan))} (${terbilangRupiah(Math.abs(totalLabaDitahan))}) ditetapkan sebagai saldo ${totalRetainedLabel} ditahan Perseroan.`;
             } else {
               const sisanya = netProfit - divAmt;
               const isSisanyaNeg = sisanya < 0;
               const sisanyaLabel = isSisanyaNeg ? "rugi" : "laba";
-              netProfitText = `Menetapkan penggunaan laba bersih sebesar ${amtStr}, dimana sebesar Rp${formatNumber(divAmt)},- (${terbilang(divAmt)} rupiah) dibagikan sebagai dividen dan sisanya sebesar Rp${formatNumber(Math.abs(sisanya))},- (${terbilang(Math.abs(sisanya))} rupiah) ditetapkan sebagai saldo ${sisanyaLabel} ditahan Perseroan.`;
+              netProfitText = `Menetapkan penggunaan laba bersih sebesar ${amtStr}, dimana sebesar Rp${formatMoney(divAmt)} (${terbilangRupiah(divAmt)}) dibagikan sebagai dividen dan sisanya sebesar Rp${formatMoney(Math.abs(sisanya))} (${terbilangRupiah(Math.abs(sisanya))}) ditetapkan sebagai saldo ${sisanyaLabel} ditahan Perseroan.`;
             }
           }
         }
@@ -1926,15 +1928,15 @@ export const generateRupstAktaBlocks = (data: CompanyData): Block[] => {
       data.rupstNetProfit < 0
     ) {
       const absNetProfit = Math.abs(data.rupstNetProfit);
-      const netProfitDisplayPositive = `Rp. ${formatNumber(absNetProfit)},- (${terbilang(absNetProfit)} rupiah)`;
+      const netProfitDisplayPositive = `Rp. ${formatMoney(absNetProfit)} (${terbilangRupiah(absNetProfit)})`;
       const previousRetained = data.rupstRetainedProfit || 0;
       const showRetainedInfo =
         data.rupstShowRetainedProfit ?? previousRetained !== 0;
       const retainedLabel = previousRetained < 0 ? "rugi" : "laba";
       const totalAkumulasi = (data.rupstNetProfit || 0) + previousRetained;
       const totalLabel = totalAkumulasi < 0 ? "rugi" : "laba";
-      const prevStr = `Rp${formatNumber(Math.abs(previousRetained))},- (${terbilang(Math.abs(previousRetained))} rupiah)`;
-      const totalStr = `Rp. ${formatNumber(Math.abs(totalAkumulasi))},- (${terbilang(Math.abs(totalAkumulasi))} rupiah)`;
+      const prevStr = `Rp${formatMoney(Math.abs(previousRetained))} (${terbilangRupiah(Math.abs(previousRetained))})`;
+      const totalStr = `Rp. ${formatMoney(Math.abs(totalAkumulasi))} (${terbilangRupiah(Math.abs(totalAkumulasi))})`;
       const rugiRuns = showRetainedInfo
         ? [
             {
@@ -1981,10 +1983,10 @@ export const generateRupstAktaBlocks = (data: CompanyData): Block[] => {
       const divAmt = data.rupstDividendAmount || 0;
       const totalLabaDitahan = netProfit + previousRetained - divAmt;
 
-      const amtStr = `Rp. ${formatNumber(netProfit)},- (${terbilang(netProfit)} rupiah)`;
-      const divAmtStr = `Rp. ${formatNumber(divAmt)},- (${terbilang(divAmt)} rupiah)`;
-      const previousRetainedStr = `Rp${formatNumber(Math.abs(previousRetained))},- (${terbilang(Math.abs(previousRetained))} rupiah)`;
-      const totalLabaDitahanStr = `Rp. ${formatNumber(Math.abs(totalLabaDitahan))},- (${terbilang(Math.abs(totalLabaDitahan))} rupiah)`;
+      const amtStr = `Rp. ${formatMoney(netProfit)} (${terbilangRupiah(netProfit)})`;
+      const divAmtStr = `Rp. ${formatMoney(divAmt)} (${terbilangRupiah(divAmt)})`;
+      const previousRetainedStr = `Rp${formatMoney(Math.abs(previousRetained))} (${terbilangRupiah(Math.abs(previousRetained))})`;
+      const totalLabaDitahanStr = `Rp. ${formatMoney(Math.abs(totalLabaDitahan))} (${terbilangRupiah(Math.abs(totalLabaDitahan))})`;
 
       const fiscalYear = data.rupstFiscalYear || "2025";
       const prevYear = String(Number(fiscalYear) - 1);
@@ -2046,7 +2048,7 @@ export const generateRupstAktaBlocks = (data: CompanyData): Block[] => {
               { text: amtStr, color: netProfitColor },
               { text: ` setelah dikurangi dividen, sisanya sebesar ` },
               {
-                text: `Rp. ${formatNumber(Math.abs(netProfit - divAmt))},- (${terbilang(Math.abs(netProfit - divAmt))} rupiah)`,
+                text: `Rp. ${formatMoney(Math.abs(netProfit - divAmt))} (${terbilangRupiah(Math.abs(netProfit - divAmt))})`,
               },
               { text: ` ditetapkan sebagai saldo laba ditahan Perseroan.` },
             ];
