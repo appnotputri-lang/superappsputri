@@ -16,13 +16,14 @@ import {
   Header,
   LevelFormat,
   HeightRule,
+  PageBreak,
 } from "docx";
 import { saveAs } from "file-saver";
 import { PerubahanCVData, Pesero, PERUBAHAN_CV_AGENDA_KEYS } from "../../types";
 import { perubahanToCvProfile, diffPeseros, hasAnyAgenda } from "./perubahanCvContentBlocks";
 import { cleanCompanyName, formatNumber, terbilang, toTitleCase } from "./formatter";
 
-const FONT = "Bookman Old Style";
+const FONT = "Arial";
 const SIZE = 22; // 11pt
 const SPACING = { before: 0, after: 0, line: 360 };
 
@@ -60,7 +61,7 @@ function jamTambahSatu(waktu?: string): string {
   return `${String(h).padStart(2, "0")}.${m[2]}`;
 }
 
-interface Run { text: string; bold?: boolean; underline?: boolean; size?: number; font?: string }
+interface Run { text: string; bold?: boolean; underline?: boolean; size?: number; font?: string; color?: string }
 
 interface ParaOpts {
   align?: (typeof AlignmentType)[keyof typeof AlignmentType];
@@ -77,24 +78,27 @@ interface ParaOpts {
 function para(runs: Run[], opts?: ParaOpts): Paragraph {
   return new Paragraph({
     children: runs.map(
-      (r) => new TextRun({ text: r.text, font: r.font || FONT, size: r.size || SIZE, bold: !!r.bold, underline: r.underline ? {} : undefined })
+      (r) => new TextRun({ text: r.text, font: r.font || FONT, size: r.size || SIZE, bold: !!r.bold, color: r.color, underline: r.underline ? {} : undefined })
     ),
     alignment: opts?.align ?? AlignmentType.JUSTIFIED,
     spacing: { before: 0, after: opts?.after ?? 0, line: 360 },
-    indent: {
-      left: opts?.left ?? 0,
-      right: opts?.right ?? 454,
-      hanging: opts?.hanging ?? 0,
-    },
+    indent: opts?.numbering
+      ? undefined
+      : {
+          left: opts?.left ?? 0,
+          right: opts?.right ?? 0,
+          hanging: opts?.hanging ?? 0,
+        },
     numbering: opts?.numbering ? { reference: opts.numbering, level: 0 } : undefined,
   });
 }
 
-function heading(roman: string, title: string): Paragraph {
-  return para(
-    [{ text: `${roman}.\t` }, { text: title, bold: true }],
-    { left: 567, hanging: 283 }
-  );
+function heading(roman: string, title: string, first = false): Paragraph {
+  return new Paragraph({
+    alignment: AlignmentType.LEFT,
+    spacing: { before: first ? 0 : 240, after: 0, line: 360 },
+    children: [new TextRun({ text: `${roman}. ${title}`, font: FONT, size: SIZE, bold: true })],
+  });
 }
 
 function blank(): Paragraph {
@@ -194,12 +198,13 @@ export async function generateNotulenPerubahanCVDocx(
   const children: (Paragraph | Table)[] = [];
 
   // ── Judul ──
-  children.push(para([{ text: "Notulen ", size: 24, font: "Times New Roman" }], { align: AlignmentType.CENTER }));
-  children.push(para([{ text: `CV. ${namaBaru} `, bold: true }], { align: AlignmentType.CENTER }));
-  children.push(para([{ text: "-".repeat(107), bold: true }], { align: AlignmentType.CENTER }));
+  children.push(para([{ text: "NOTULEN", bold: true }], { align: AlignmentType.CENTER }));
+  children.push(para([{ text: "RAPAT PERSERO", bold: true }], { align: AlignmentType.CENTER }));
+  children.push(para([{ text: `CV. ${namaBaru}`, bold: true, underline: true }], { align: AlignmentType.CENTER }));
+  children.push(blank());
 
   // ── I. RAPAT ──
-  children.push(heading("I", "RAPAT"));
+  children.push(heading("I", "RAPAT", true));
   const riwayat: string[] = [];
   riwayat.push(
     `Rapat CV. ${namaLama} (selanjutnya disebut sebagai “Rapat”) Perseroan yang berkedudukan di ${oldP.kotaKedudukan || newP.kotaKedudukan || "............................"}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${tglPanjang(data.aktaPendirianTanggal)}, Nomor ${data.aktaPendirianNomor || "............................"} dibuat dihadapan ${data.aktaPendirianNotaris || "............................"}`
@@ -235,19 +240,18 @@ export async function generateNotulenPerubahanCVDocx(
           { text: riwayatText.slice(rapatIdx + rapatMark.length) },
         ]
       : [{ text: riwayatText }],
-    { left: 567 }
+    {}
   ));
   children.push(blank());
 
   // ── II. PESERTA RAPAT ──
   children.push(heading("II", "PESERTA RAPAT"));
-  children.push(para([{ text: "Bahwa dalam rapat telah hadir dan/atau mewakili antara lain :" }]));
+  children.push(para([{ text: "Rapat tersebut dihadiri oleh:" }]));
   peseros.forEach((p, idx) => {
-    children.push(para(identitasPesero(p), { left: 851, right: 738, hanging: 284, numbering: "peserta" }));
-    children.push(para([{ text: "Dalam hal ini hadir selaku :" }], { left: 1134, right: 738, hanging: 283, numbering: "peserta-sub" }));
+    children.push(para(identitasPesero(p), { numbering: "peserta" }));
     children.push(para(
-      [{ text: `${jabatanList[idx]}${p.role === "PENGURUS" ? " Perseroan" : ""}${idx === peseros.length - 1 ? "." : ";"}` }],
-      { left: 1134, right: 738, hanging: 283, numbering: `jabatan-${idx}` }
+      [{ text: `Dalam hal ini hadir selaku ${jabatanList[idx]}${p.role === "PENGURUS" ? " Perseroan" : ""}${idx === peseros.length - 1 ? "." : ";"}` }],
+      { numbering: "peserta-sub" }
     ));
   });
   children.push(blank());
@@ -271,16 +275,23 @@ export async function generateNotulenPerubahanCVDocx(
   }
   children.push(blank());
 
-  // ── V. KEPUTUSAN-KEPUTUSAN ──
-  children.push(heading("V", "KEPUTUSAN-KEPUTUSAN"));
+  // ── V. JALANNYA RAPAT ──
+  children.push(heading("V", "JALANNYA RAPAT"));
+  children.push(para([{
+    text: `Ketua Rapat menyatakan bahwa dalam Rapat ini telah hadir seluruh pesero Perseroan, yaitu sebanyak ${peseros.length} (${terbilang(peseros.length)}) orang pesero.`,
+  }], { after: 120 }));
+  children.push(para([{
+    text: "Oleh karena itu, Ketua Rapat menyatakan Rapat ini sah dan berhak mengambil keputusan yang sah dan mengikat Perseroan mengenai hal-hal yang dibicarakan dalam Rapat.",
+  }], { after: 120 }));
+
+  // ── VI. KEPUTUSAN-KEPUTUSAN ──
+  children.push(heading("VI", "KEPUTUSAN-KEPUTUSAN"));
   children.push(para([{
     text: "Oleh karena agenda rapat telah diketahui dan dipahami sepenuhnya oleh para hadirin, maka setelah memberikan penjelasan-penjelasan yang diperlukan sehubungan dengan rapat ini, ketua rapat langsung saja mengusulkan kepada rapat untuk mengambil keputusan-keputusan dan selanjutnya, Rapat dengan suara bulat memutuskan dan menetapkan sebagai berikut :",
-  }], { left: 630 }));
+  }], {}));
 
   const keputusan = (runs: Run[], kuasa = false) => {
-    children.push(para(runs, kuasa
-      ? { left: 851, hanging: 270, numbering: "keputusan" }
-      : { hanging: 270, numbering: "keputusan" }));
+    children.push(para(runs, { numbering: "keputusan" }));
   };
 
   if (data.agenda?.nama) {
@@ -290,15 +301,14 @@ export async function generateNotulenPerubahanCVDocx(
   }
 
   if (data.agenda?.kedudukan) {
-    keputusan([{ text: "Menyetujui dan memutuskan untuk merubah alamat perseroan yang semula :" }]);
-    children.push(para([{ text: `${oldP.alamatLengkapCV || "............................"}${oldP.kotaKedudukan ? `, ${oldP.kotaKedudukan}` : ""}.` }], { left: 900 }));
-    children.push(para([{ text: "Menjadi :", bold: true }], { left: 900 }));
-    children.push(para([{ text: `${newP.alamatLengkapCV || "............................"}${newP.kotaKedudukan ? `, ${newP.kotaKedudukan}` : ""}` }], { left: 900 }));
+    keputusan([{
+      text: `Menyetujui dan memutuskan untuk merubah alamat perseroan, yang semula beralamat di ${oldP.alamatLengkapCV || "............................"}${oldP.kotaKedudukan ? `, ${oldP.kotaKedudukan}` : ""} menjadi beralamat di ${newP.alamatLengkapCV || "............................"}${newP.kotaKedudukan ? `, ${newP.kotaKedudukan}` : ""}.`,
+    }]);
   }
 
   if (data.agenda?.kbli) {
     keputusan([{ text: "Menyetujui dan memutuskan untuk merubah maksud dan tujuan serta kegiatan usaha, menjadi sebagai berikut :" }]);
-    children.push(para([{ text: "1.Maksud dan tujuan Perseroan ialah berusaha dalam bidang :" }], { left: 1134, hanging: 283 }));
+    children.push(para([{ text: "Maksud dan Tujuan Perseroan adalah berusaha dalam bidang :" }], { numbering: "kbli-sub" }));
     const bidang: string[] = [];
     for (const item of newP.kbliItems || []) {
       const cat = (item.categoryName || "").trim();
@@ -306,23 +316,22 @@ export async function generateNotulenPerubahanCVDocx(
     }
     if (bidang.length === 0 && newP.mainActivityDescription) bidang.push(newP.mainActivityDescription);
     for (const b of bidang) {
-      children.push(para([{ text: b }], { left: 1418, right: 0, hanging: 284, numbering: "bidang" }));
+      children.push(para([{ text: b }], { numbering: "bidang" }));
     }
-    children.push(para([{ text: "2.Untuk mencapai maksud dan tujuan tersebut di atas Perseroan dapat melaksanakan" }], { left: 1134, hanging: 283 }));
-    children.push(para([{ text: "kegiatan usaha sebagai berikut :" }], { left: 1134 }));
+    children.push(para([{ text: "Untuk mencapai maksud dan tujuan tersebut diatas, perseroan dapat melaksanakan kegiatan usaha sebagai berikut :" }], { numbering: "kbli-sub" }));
     let kbliFirst = true;
     for (const item of newP.kbliItems || []) {
       const code = item.code || item.id || "";
       const title = (item.name || item.description || "").toUpperCase();
-      children.push(para([{ text: `${code} - ${title};`, bold: true }], { left: 1418, right: 0, after: kbliFirst ? 0 : 60, numbering: "kbli" }));
+      children.push(para([{ text: `${code} - ${title};`, bold: true }], { after: kbliFirst ? 0 : 60, numbering: "kbli" }));
       kbliFirst = false;
       const uraian = (item.uraian || item.description || "").trim();
       if (uraian && uraian.toUpperCase() !== title) {
         for (const seg of splitUraian(uraian)) {
           if (seg.startsWith("-")) {
-            children.push(para([{ text: seg }], { left: 1701, right: 0, hanging: 283 }));
+            children.push(para([{ text: seg }], { left: 1417, hanging: 283 }));
           } else {
-            children.push(para([{ text: seg }], { left: 1418, right: 0 }));
+            children.push(para([{ text: seg }], { left: 1134 }));
           }
         }
       }
@@ -380,48 +389,47 @@ export async function generateNotulenPerubahanCVDocx(
   children.push(blank());
   children.push(para([{ text: "KETUA RAPAT,", bold: true }]));
   children.push(blank());
-  children.push(para([{ text: "Meterai Rp.10.000,-", size: 14 }]));
-  children.push(para([{ text: "Dan cap perusahaan", size: 14 }]));
+  children.push(para([{ text: "Meterai Rp.10.000,- + cap perusahaan", size: 16, color: "FF0000" }]));
   children.push(blank());
-  children.push(para([{ text: `${ketuaNama} `, bold: true }]));
+  children.push(para([{ text: ketuaNama, bold: true, underline: true }]));
   children.push(para([{ text: ketuaJabatan, bold: true }]));
   children.push(blank());
-  children.push(para([{ text: "TANDA TANGAN PESERTA RAPAT :", bold: true, size: 20 }]));
+  children.push(para([{ text: "TANDA TANGAN PESERTA RAPAT :", bold: true }]));
   children.push(blank());
   children.push(blank());
   peseros.forEach((p, idx) => {
     if (idx === ketuaIdx) return;
     children.push(para([
-      { text: `${(p.name || "").toUpperCase()} `, bold: true, size: 20 },
+      { text: `${(p.name || "").toUpperCase()} `, bold: true },
       { text: "…………………………..", bold: true },
-    ], { left: 450, hanging: 450, numbering: "tanda-tangan" }));
+    ], { numbering: "tanda-tangan" }));
     children.push(blank());
     children.push(blank());
     children.push(blank());
   });
 
-  // ── DAFTAR HADIR ──
-  children.push(para([{ text: "DAFTAR HADIR", bold: true }], { align: AlignmentType.CENTER, right: 0 }));
-  children.push(para([{ text: `CV. ${namaBaru}`, bold: true }], { align: AlignmentType.CENTER, right: 0 }));
-  children.push(para([{ text: `TANGGAL ${tglPanjang(data.tanggal).toUpperCase()}`, bold: true }], { align: AlignmentType.CENTER, right: 0 }));
-  children.push(blank());
-  children.push(blank());
+  // ── DAFTAR HADIR (selalu halaman terpisah, seperti RUPS LB) ──
+  children.push(new Paragraph({ children: [new PageBreak()] }));
+  children.push(para([{ text: "DAFTAR HADIR", bold: true }], { align: AlignmentType.CENTER, after: 120 }));
+  children.push(para([{ text: "RAPAT PERSERO", bold: true }], { align: AlignmentType.CENTER, after: 120 }));
+  children.push(para([{ text: `CV. ${namaBaru}`, bold: true }], { align: AlignmentType.CENTER, after: 120 }));
+  children.push(para([{ text: `TANGGAL ${tglPanjang(data.tanggal)}`, bold: true }], { align: AlignmentType.CENTER, after: 480 }));
 
-  const colWidths = [534, 3534, 2561, 3289];
+  const colWidths = [600, 2500, 2500, 2904];
   const cell = (text: string, bold = false, center = false, col = 0) =>
     new TableCell({
       width: { size: colWidths[col], type: WidthType.DXA },
       children: [para([{ text, bold }], { align: center ? AlignmentType.CENTER : AlignmentType.LEFT, right: 0 })],
     });
-  const border = { style: BorderStyle.SINGLE, size: 6, color: "000000" };
+  const border = { style: BorderStyle.SINGLE, size: 4, color: "000000" };
   const table = new Table({
-    width: { size: 9918, type: WidthType.DXA },
+    width: { size: 8504, type: WidthType.DXA },
     columnWidths: colWidths,
     borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
     rows: [
       new TableRow({
         height: { value: 720, rule: HeightRule.ATLEAST },
-        children: [cell("NO", true, false, 0), cell("NAMA", true, false, 1), cell("KEDUDUKAN", true, false, 2), cell("TANDATANGAN", true, false, 3)],
+        children: [cell("NO", true, true, 0), cell("NAMA", true, true, 1), cell("KEDUDUKAN", true, true, 2), cell("TANDATANGAN", true, true, 3)],
       }),
       ...peseros.map((p, idx) =>
         new TableRow({
@@ -448,30 +456,27 @@ export async function generateNotulenPerubahanCVDocx(
   const doc = new Document({
     numbering: {
       config: [
-        { reference: "peserta", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 851, 284)] },
-        { reference: "peserta-sub", levels: [numLevel(LevelFormat.BULLET, "-", 1134, 283)] },
-        ...peseros.map((_, idx) => ({
-          reference: `jabatan-${idx}`,
-          levels: [numLevel(LevelFormat.LOWER_LETTER, "%1.", 1134, 283)],
-        })),
-        { reference: "agenda", levels: [numLevel(LevelFormat.BULLET, "-", 927, 360)] },
-        { reference: "keputusan", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 900, 360)] },
-        { reference: "bidang", levels: [numLevel(LevelFormat.BULLET, "-", 1418, 284)] },
-        { reference: "kbli", levels: [numLevel(LevelFormat.BULLET, "-", 1418, 283)] },
-        { reference: "tanda-tangan", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 450, 450)] },
+        { reference: "peserta", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
+        { reference: "peserta-sub", levels: [numLevel(LevelFormat.BULLET, "-", 709, 283)] },
+        { reference: "agenda", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
+        { reference: "keputusan", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
+        { reference: "bidang", levels: [numLevel(LevelFormat.BULLET, "-", 1134, 283)] },
+        { reference: "kbli-sub", levels: [numLevel(LevelFormat.DECIMAL, "%1)", 851, 426)] },
+        { reference: "kbli", levels: [numLevel(LevelFormat.BULLET, "-", 1134, 283)] },
+        { reference: "tanda-tangan", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
       ],
     },
     sections: [
       {
         properties: {
           page: {
-            size: { width: 12240, height: 15840 },
-            margin: { top: 1276, right: 630, bottom: 993, left: 1800, header: 720, footer: 720 },
+            size: { width: 11906, height: 16838 },
+            margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 },
           },
         },
         headers: {
           default: new Header({
-            children: [para([{ text: "KOP SURAT" }], { align: AlignmentType.LEFT, right: 0 })],
+            children: [para([{ text: "KOP SURAT CV", bold: true, size: 24, color: "E06666" }], { align: AlignmentType.CENTER, after: 240 })],
           }),
         },
         children,
