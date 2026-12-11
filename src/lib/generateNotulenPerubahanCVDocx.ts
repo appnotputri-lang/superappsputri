@@ -17,11 +17,13 @@ import {
   LevelFormat,
   HeightRule,
   PageBreak,
+  TabStopType,
 } from "docx";
 import { saveAs } from "file-saver";
 import { PerubahanCVData, Pesero, PERUBAHAN_CV_AGENDA_KEYS } from "../../types";
 import { perubahanToCvProfile, diffPeseros, hasAnyAgenda } from "./perubahanCvContentBlocks";
 import { cleanCompanyName, formatNumber, terbilang, toTitleCase } from "./formatter";
+import { parseKbliDescription } from "./kbliConstants";
 
 const FONT = "Arial";
 const SIZE = 22; // 11pt
@@ -140,24 +142,6 @@ function identitasPesero(p: Pesero): Run[] {
     { text: `${nama},`, bold: true },
     { text: ` ${segs.join(", ")};` },
   ];
-}
-
-// Uraian KBLI di contoh dipecah: paragraf pembuka, lalu butir "-..." satu
-// per paragraf (tanpa spasi sesudah tanda hubung), lalu "Kelompok ini
-// tidak mencakup" dan butir-butirnya.
-function splitUraian(uraian: string): string[] {
-  const byLine = uraian.split(/\n+/).map((x) => x.trim()).filter(Boolean);
-  const out: string[] = [];
-  for (const line of byLine) {
-    if (line.startsWith("-")) { out.push(line); continue; }
-    const parts = line.split(/\s+-\s+/);
-    parts.forEach((part, i) => {
-      const t = part.trim();
-      if (!t) return;
-      out.push(i === 0 ? t : `-${t}`);
-    });
-  }
-  return out;
 }
 
 const AGENDA_NOTULEN: Record<string, string> = {
@@ -327,11 +311,23 @@ export async function generateNotulenPerubahanCVDocx(
       kbliFirst = false;
       const uraian = (item.uraian || item.description || "").trim();
       if (uraian && uraian.toUpperCase() !== title) {
-        for (const seg of splitUraian(uraian)) {
-          if (seg.startsWith("-")) {
-            children.push(para([{ text: seg }], { left: 1417, hanging: 283 }));
+        // Data uraian CV menulis butir sebagai "-kegiatan" tanpa spasi/baris
+        // baru; normalkan dulu supaya parser RUPS LB memecahnya jadi butir.
+        const uraianNorm = uraian.replace(/\s+-(?=[a-z])/g, "\n- ");
+        for (const line of parseKbliDescription(uraianNorm)) {
+          if (line.isBullet) {
+            children.push(new Paragraph({
+              alignment: AlignmentType.JUSTIFIED,
+              spacing: { before: 0, after: 0, line: 360 },
+              indent: { left: 1134 + 283, hanging: 283 },
+              tabStops: [{ type: TabStopType.LEFT, position: 1134 + 283 }],
+              children: [
+                new TextRun({ text: "-\t", font: FONT, size: SIZE }),
+                new TextRun({ text: line.text, font: FONT, size: SIZE }),
+              ],
+            }));
           } else {
-            children.push(para([{ text: seg }], { left: 1134 }));
+            children.push(para([{ text: line.text }], { left: 1134 }));
           }
         }
       }
