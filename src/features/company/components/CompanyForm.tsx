@@ -135,8 +135,15 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
                   'info'
                 );
                 
+                const warnings: string[] = [];
                 if (saveResult && saveResult.d1Synced === false) {
-                  alert('Profil berhasil disimpan, namun sinkronisasi direktori sedang bermasalah.');
+                  warnings.push('sinkronisasi direktori sedang bermasalah');
+                }
+                if (saveResult && saveResult.driveSynced === false) {
+                  warnings.push('folder Google Drive gagal disiapkan/diganti namanya (profil tetap tersimpan, coba simpan lagi)');
+                }
+                if (warnings.length > 0) {
+                  alert(`Profil berhasil disimpan, namun ${warnings.join(' dan ')}.`);
                 } else {
                   alert('Profil berhasil disimpan.');
                 }

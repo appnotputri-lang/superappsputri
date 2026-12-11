@@ -858,7 +858,7 @@ export class CompanyService {
   /**
     * Save (set with merge) a Company Profile
     */
-  static async saveCompany(companyId: string, data: Partial<CompanyProfile>, isCv?: boolean): Promise<{ d1Synced: boolean }> {
+  static async saveCompany(companyId: string, data: Partial<CompanyProfile>, isCv?: boolean): Promise<{ d1Synced: boolean; driveSynced: boolean }> {
     const isCvCompany = isCv || data.clientType === 'CV' || data.companyType === 'CV';
     const collectionName = 'profiles';
     const clientType = isCvCompany ? 'CV' : (data.clientType || 'PT');
@@ -955,11 +955,15 @@ export class CompanyService {
         // Jangan throw error yang membatalkan save profile
       }
 
-      // 4. Drive folder juga tidak boleh membatalkan save profile
+      // 4. Drive folder juga tidak boleh membatalkan save profile,
+      // tapi kegagalannya harus sampai ke user (folder Drive bisa tertinggal
+      // dengan nama lama / belum terbentuk).
+      let driveSynced = true;
       if (preparedData.companyName) {
         try {
           await this.handleRenameOrEnsureFolder(companyId, oldCompanyName, preparedData.companyName, clientType);
         } catch (driveError) {
+          driveSynced = false;
           console.warn(
             '[Client Save] Profile saved but Drive sync failed:',
             driveError
@@ -967,7 +971,7 @@ export class CompanyService {
         }
       }
 
-      return { d1Synced };
+      return { d1Synced, driveSynced };
     } catch (firestoreError: any) {
       console.error('[Client Save] Failed at:', firestoreError);
       if (firestoreError instanceof Error && firestoreError.message.startsWith('KLIEN_NAME_EXISTS:')) {
