@@ -723,44 +723,6 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                   <span>Sync Data Klien</span>
                 </button>
 
-                <button
-                  type="button"
-                  disabled={isSyncing}
-                  onClick={async () => {
-                    const res = await handleManualSync('RUPST', data);
-                    if (res && (typeof res === 'boolean' ? res : res.success)) {
-                      const finalOrder = (res as any).orderNumber || data.draftAktaRupsOrderNumber;
-                      const finalDeed = (res as any).deedNumber || data.draftAktaRupsNumber;
-                      const projId = data.id || (currentEditingRupstId && currentEditingRupstId !== 'new' ? currentEditingRupstId : null);
-                      if (projId && user) {
-                        try {
-                          await setDoc(doc(db, currentCollectionName, projId), sanitizeForFirestore({
-                            ...data,
-                            draftAktaRupsOrderNumber: finalOrder,
-                            updatedAt: new Date().toISOString()
-                          }), { merge: true });
-                        } catch (e) {
-                          console.warn("Auto-saving RUPST project after sync error:", e);
-                        }
-                      }
-                      alert(`Nomor Akta ${finalDeed || ''} berhasil disimpan ke Buku Daftar Akta!\nNomor Urut Akta: ${finalOrder || ''}`);
-                    }
-                  }}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase h-9 px-3.5 rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  title="Simpan nomor akta RUPST ini ke Buku Daftar Akta Notaris"
-                >
-                  {isSyncing ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Menyimpan...</span>
-                    </>
-                  ) : (
-                    <>
-                      <BookOpen className="w-3.5 h-3.5" />
-                      <span>Simpan ke Buku Akta</span>
-                    </>
-                  )}
-                </button>
 
                 <button
                   type="button"
