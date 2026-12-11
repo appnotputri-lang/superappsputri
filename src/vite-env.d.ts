@@ -1,5 +1,9 @@
 /// <reference types="vite/client" />
 
+// Diisi saat build lewat `define` di vite.config.ts (indikator versi sidebar).
+declare const __BUILD_TIME__: string;
+declare const __COMMIT_SHA__: string;
+
 declare module '*.png' {
   const src: string;
   export default src;

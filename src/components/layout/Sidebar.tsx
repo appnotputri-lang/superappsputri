@@ -1,4 +1,5 @@
 import React from 'react';
+import { BUILD_LABEL } from '../../lib/buildInfo';
 import { 
   Home, 
   Building2, 
@@ -478,6 +479,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                   <ChevronUp size={14} className={`text-slate-400 ml-auto shrink-0 transition-transform ${isUserDropdownOpen ? 'rotate-180' : ''}`} />
                 </button>
+                {/* Indikator versi: waktu deploy bundle yang sedang berjalan */}
+                <p className="text-center text-[10px] text-slate-400 mt-2" title="Waktu deploy versi aplikasi yang sedang terbuka">
+                  {BUILD_LABEL}
+                </p>
 
                 {/* Dropup Menu (Expanded Sidebar) */}
                 {isUserDropdownOpen && (

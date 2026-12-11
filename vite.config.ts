@@ -7,6 +7,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, '.', '');
     return {
+      // Indikator versi di sidebar: waktu build (deploy) + commit pendek
+      // bila tersedia (Cloudflare Pages mengisi CF_PAGES_COMMIT_SHA).
+      define: {
+        __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+        __COMMIT_SHA__: JSON.stringify((process.env.CF_PAGES_COMMIT_SHA || '').slice(0, 7)),
+      },
       server: {
         port: 3000,
         host: '0.0.0.0',
