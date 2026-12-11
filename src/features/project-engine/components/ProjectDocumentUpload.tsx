@@ -395,7 +395,16 @@ export function ProjectDocumentUpload({ project, currentUser }: ProjectDocumentU
         }
       };
       const cat = mapTypeToCategory(selectedType);
-      const existing = documents.find(d => d.documentCategory === cat || d.type === selectedType);
+      // Jangan asal ambil dokumen pertama sekategori: satu kategori bisa
+      // berisi beberapa dokumen berbeda (mis. Draft Akta + Akta Jual Beli
+      // Saham sama-sama draft_akta). Utamakan judul yang sama persis;
+      // bila tidak ada dan kandidatnya lebih dari satu, jangan tawarkan
+      // ganti — upload sebagai dokumen baru (ganti per dokumen dari daftar).
+      const label = DOCUMENT_TYPES.find(d => d.value === selectedType)?.label || '';
+      const candidates = documents.filter(d => d.documentCategory === cat || d.type === selectedType);
+      const existing =
+        candidates.find(d => (d.title || '').trim().toLowerCase() === label.trim().toLowerCase()) ||
+        (candidates.length === 1 ? candidates[0] : undefined);
       if (existing) {
         setDocumentToReplace(existing);
         setIsReplaceModalOpen(true);
@@ -542,8 +551,11 @@ export function ProjectDocumentUpload({ project, currentUser }: ProjectDocumentU
             console.warn("Could not delete old file from drive:", e);
           }
 
-          // Clean up any duplicate records in project_uploaded_documents for this category/type
-          if (replaceDoc.documentCategory || replaceDoc.type) {
+          // Clean up duplicate records of THIS document only (same category
+          // AND same title). Dulu semua dokumen sekategori ikut dihapus —
+          // mengganti Surat Pernyataan Alamat menghapus Setor Saham dan
+          // Pemilik Manfaat. Tanpa judul, jangan hapus apa pun.
+          if (replaceDoc.title && (replaceDoc.documentCategory || replaceDoc.type)) {
             try {
               const catOrType = replaceDoc.documentCategory || mapTypeToCategory(replaceDoc.type || 'custom');
               const dupQuery = query(
@@ -555,6 +567,7 @@ export function ProjectDocumentUpload({ project, currentUser }: ProjectDocumentU
               for (const dDoc of dupSnap.docs) {
                 if (dDoc.id !== replaceDoc.id) {
                   const dData = dDoc.data() as UploadedDocument;
+                  if ((dData.title || '') !== replaceDoc.title) continue;
                   if (dData.driveFileId) {
                     try {
                       await fetch(getApiUrl(`/api/v2/drive/delete-file/${dData.driveFileId}`), {
@@ -1456,7 +1469,7 @@ export function ProjectDocumentUpload({ project, currentUser }: ProjectDocumentU
             </div>
             <h3 className="font-bold text-slate-800 text-[16px] mb-2">Dokumen Sudah Ada</h3>
             <p className="text-[13px] text-slate-500 mb-6">
-              Dokumen ini sudah ada. Apakah ingin mengganti file yang lama?
+              Dokumen <span className="font-semibold text-slate-700">"{documentToReplace.title || documentToReplace.fileName}"</span> sudah ada. Apakah ingin mengganti file yang lama?
             </p>
             <div className="flex justify-center gap-3">
               <button
