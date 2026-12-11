@@ -25,11 +25,11 @@ registerRoute(
 
 // API routes and Public Form routes: NetworkOnly (always fetch directly from network, never cache)
 registerRoute(
-  /^\/(api|webinar|delivery|tanda-terima|surat-bo|surat_bo|inv|invoice\/public|q|doc)\/.*/i,
+  /^\/(api|delivery|tanda-terima|surat-bo|surat_bo|inv|invoice\/public|q|doc)\/.*/i,
   new NetworkOnly()
 );
 registerRoute(
-  /^\/(webinar|surat-bo|surat_bo)$/i,
+  /^\/(surat-bo|surat_bo)$/i,
   new NetworkOnly()
 );
 
@@ -39,7 +39,6 @@ try {
   const navigationRoute = new NavigationRoute(handler, {
     denylist: [
       /^\/api\//,
-      /^\/webinar(\/.*)?$/i,
       /^\/delivery(\/.*)?$/i,
       /^\/tanda-terima(\/.*)?$/i,
       /^\/surat-bo(\/.*)?$/i,

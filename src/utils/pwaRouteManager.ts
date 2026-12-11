@@ -7,24 +7,6 @@ export function isPublicUrlPath(pathname: string, hash: string = ''): boolean {
   const normalizedPath = pathname.toLowerCase();
   const normalizedHash = hash.toLowerCase();
 
-  // 1. Webinar Public Form (exclude admin dashboard/peserta/pengaturan)
-  const isWebinarAdmin =
-    normalizedPath.startsWith('/webinar/dashboard') ||
-    normalizedPath.startsWith('/webinar/peserta') ||
-    normalizedPath.startsWith('/webinar/pengaturan') ||
-    normalizedHash.includes('/webinar/dashboard') ||
-    normalizedHash.includes('/webinar/peserta') ||
-    normalizedHash.includes('/webinar/pengaturan');
-
-  const isWebinarPublic =
-    !isWebinarAdmin &&
-    (normalizedPath === '/webinar' ||
-      normalizedPath.startsWith('/webinar/') ||
-      normalizedHash.includes('/webinar') ||
-      normalizedHash.includes('#/webinar'));
-
-  if (isWebinarPublic) return true;
-
   const isPublicForm = normalizedPath === '/form' || normalizedPath === '/form/';
   if (isPublicForm) return true;
 
