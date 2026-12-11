@@ -223,7 +223,13 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
         }
       }
 
-      alert(`✅ ${docLabel} berhasil disimpan.${pushNote}`);
+      // Kegagalan generate/upload ke Drive tidak boleh diam: draft tersimpan,
+      // tetapi file di Drive masih versi lama — user harus tahu.
+      const driveNote = result.driveError
+        ? `\n⚠️ PERHATIAN: dokumen di Google Drive GAGAL diperbarui — file di Drive masih versi lama.\n${result.driveError}\nCoba SIMPAN DRAFT lagi.`
+        : '';
+
+      alert(`✅ ${docLabel} berhasil disimpan.${driveNote}${pushNote}`);
 
       if (activeProjectContext) {
         handleReturnFromForm();

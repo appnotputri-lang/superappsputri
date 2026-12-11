@@ -146,7 +146,7 @@ export class DocumentDraftService {
       skipUpload?: boolean;
       allowedKinds?: ('notulen' | 'pernyataan' | 'akta' | 'pendirian' | 'peralihan_saham')[];
     }
-  ): Promise<{ id: string; success: boolean; driveFileId?: string }> {
+  ): Promise<{ id: string; success: boolean; driveFileId?: string; driveError?: string }> {
     if (!user) {
       throw new Error('Anda harus login terlebih dahulu.');
     }
@@ -184,6 +184,11 @@ export class DocumentDraftService {
       driveSyncStatus: formData.driveSyncStatus || (existingData?.driveFileId ? 'synced' : 'not_synced'),
       projectId: activeProjectContext || formData.projectId || existingData?.projectId || null
     };
+
+    // Diisi bila generate/upload dokumen ke Drive gagal. Draft tetap
+    // tersimpan, tetapi pemanggil WAJIB memberi tahu user bahwa file di
+    // Drive masih versi lama (dulu kegagalan ini ditelan diam-diam).
+    let driveError: string | undefined;
 
     try {
       // 1. Save sanitized document to Firestore collection
@@ -228,33 +233,42 @@ export class DocumentDraftService {
               userProfile?.name,
               driveUploadOptions?.allowedKinds ? { allowedKinds: driveUploadOptions.allowedKinds } : undefined
             );
+          } catch (driveErr: any) {
+            driveError = driveErr?.message || String(driveErr);
+            console.warn('[DocumentDraftService] Project Drive sync gagal:', driveErr);
+          }
 
-            // Update draft with project uploaded driveFileId if available
-            const qUpload = query(
-              collection(db, 'project_uploaded_documents'),
-              where('projectId', '==', activeProjectContext)
-            );
-            const snapUpload = await getDocs(qUpload);
-            if (!snapUpload.empty) {
-              const firstDoc = snapUpload.docs[0].data();
-              if (firstDoc.driveFileId) {
-                await setDoc(doc(db, colName, id), {
-                  driveFileId: firstDoc.driveFileId,
-                  driveFolderId: firstDoc.driveFolderId || null,
-                  driveFileUrl: `https://drive.google.com/file/d/${firstDoc.driveFileId}/view`,
-                  driveSyncStatus: 'synced',
-                  driveLastSyncedAt: new Date().toISOString()
-                }, { merge: true });
-                finalData.driveFileId = firstDoc.driveFileId;
+          // Metadata Drive di draft hanya diperbarui bila upload berhasil;
+          // kegagalan di sini tidak berarti dokumen gagal terunggah.
+          if (!driveError) {
+            try {
+              // Update draft with project uploaded driveFileId if available
+              const qUpload = query(
+                collection(db, 'project_uploaded_documents'),
+                where('projectId', '==', activeProjectContext)
+              );
+              const snapUpload = await getDocs(qUpload);
+              if (!snapUpload.empty) {
+                const firstDoc = snapUpload.docs[0].data();
+                if (firstDoc.driveFileId) {
+                  await setDoc(doc(db, colName, id), {
+                    driveFileId: firstDoc.driveFileId,
+                    driveFolderId: firstDoc.driveFolderId || null,
+                    driveFileUrl: `https://drive.google.com/file/d/${firstDoc.driveFileId}/view`,
+                    driveSyncStatus: 'synced',
+                    driveLastSyncedAt: new Date().toISOString()
+                  }, { merge: true });
+                  finalData.driveFileId = firstDoc.driveFileId;
+                }
               }
+            } catch (metaErr) {
+              console.warn('[DocumentDraftService] Gagal memperbarui metadata Drive draft:', metaErr);
             }
-          } catch (driveErr) {
-            console.warn('[DocumentDraftService] Project Drive sync non-fatal warning:', driveErr);
           }
         }
       }
 
-      return { id, success: true, driveFileId: finalData.driveFileId };
+      return { id, success: true, driveFileId: finalData.driveFileId, driveError };
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `${colName}/${id}`);
       throw error;

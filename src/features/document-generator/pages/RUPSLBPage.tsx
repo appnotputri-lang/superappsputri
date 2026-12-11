@@ -580,6 +580,9 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
 
       if (saveDriveNone || allowedKinds.length === 0) {
         alert('✅ Draft RUPS LB berhasil disimpan (tanpa upload ke Google Drive).');
+      } else if (result.driveError) {
+        // Draft tersimpan, tetapi dokumen di Drive masih versi lama.
+        alert(`⚠️ Draft RUPS LB berhasil disimpan, TETAPI dokumen gagal diperbarui ke Google Drive — file di Drive masih versi lama.\n${result.driveError}\nCoba simpan lagi.`);
       } else {
         const docNames: string[] = [];
         if (saveDriveNotulen) docNames.push(data.documentType === 'CIRCULAR' ? 'Draft Sirkuler RUPS LB' : 'Draft Notulen RUPS LB');

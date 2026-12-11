@@ -245,11 +245,18 @@ export class DocumentGenerationService {
       throw new Error(`Jenis pekerjaan '${jobType}' tidak mendukung generate dokumen otomatis.`);
     }
 
-    // 4. Generate & upload each kind sequentially
+    // 4. Generate & upload each kind sequentially.
+    // Kegagalan satu dokumen TIDAK menghentikan dokumen lain: kegagalan
+    // dikumpulkan lalu dilempar di akhir supaya pemanggil bisa memberi tahu
+    // user dokumen mana yang masih versi lama di Drive. Dulu error pertama
+    // langsung menghentikan loop, lalu ditelan pemanggil sehingga UI tetap
+    // menampilkan "berhasil" padahal file di Drive basi.
     const token = await AuthService.getToken();
     const nameToUse = currentUserName || currentUserEmail || 'Sistem';
+    const failures: string[] = [];
 
     for (const item of kinds) {
+     try {
       let genResult: { filename: string; blob: Blob } | null = null;
 
       if (item.kind === 'pendirian') {
@@ -505,6 +512,15 @@ export class DocumentGenerationService {
           await setDoc(doc(db, 'project_uploaded_documents', docId), newDoc);
         }
       }
+     } catch (itemErr: any) {
+      failures.push(`${item.label}: ${itemErr?.message || itemErr}`);
+     }
+    }
+
+    if (failures.length > 0) {
+      throw new Error(
+        `Dokumen berikut gagal diperbarui ke Google Drive:\n• ${failures.join('\n• ')}`
+      );
     }
   }
 }
