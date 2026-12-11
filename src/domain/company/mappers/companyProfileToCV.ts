@@ -3,9 +3,14 @@ import { CVProfile, Pesero, KbliItem } from '../../../../types';
 export function mapCompanyProfileToCV(profile: any, prev?: Partial<CVProfile>): CVProfile {
   if (!profile) return (prev as CVProfile) || ({} as CVProfile);
 
-  const namaCV = (profile.namaCV || profile.companyName || prev?.namaCV || '').toUpperCase().trim();
+  // Preset proyek bentuknya PT (namaPt/alamatLengkapPT/shareholders), jadi
+  // nama CV juga diambil dari namaPt dengan awalan PT/CV dibuang.
+  const namaCV = (profile.namaCV || profile.companyName || profile.namaPt || prev?.namaCV || '')
+    .replace(/^(CV\.?|PT\.?)\s*/i, '')
+    .toUpperCase()
+    .trim();
   const kotaKedudukan = profile.kotaKedudukan || profile.domicile || profile.addressDetail?.city || prev?.kotaKedudukan || '';
-  const alamatLengkapCV = profile.alamatLengkapCV || profile.fullAddress || profile.addressDetail?.fullAddress || prev?.alamatLengkapCV || '';
+  const alamatLengkapCV = profile.alamatLengkapCV || profile.alamatLengkapPT || profile.fullAddress || profile.addressDetail?.fullAddress || prev?.alamatLengkapCV || '';
   // Pakai ?? (bukan ||) supaya modal 0 yang sengaja diisi tetap 0 dan tidak
   // diubah jadi default 100jt; default hanya bila tidak diisi sama sekali.
   const rawModalTotal =
@@ -14,7 +19,8 @@ export function mapCompanyProfileToCV(profile: any, prev?: Partial<CVProfile>): 
 
   const rawPeseros = (profile.peseros !== undefined ? profile.peseros : (profile.peseroList !== undefined ? profile.peseroList : (profile.shareholders !== undefined ? profile.shareholders : prev?.peseros))) || [];
   const peseros: Pesero[] = rawPeseros.map((s: any) => {
-    const isKomanditer = (s.role === 'KOMANDITER') || (s.managementPosition && String(s.managementPosition).toUpperCase().includes('KOMANDITER')) || (!s.isManagement && !s.role);
+    const pos = String(s.managementPosition || '').toUpperCase();
+    const isKomanditer = (s.role === 'KOMANDITER') || pos.includes('KOMANDITER') || pos.includes('KOMISARIS') || (!s.isManagement && !s.role);
     const role: 'PENGURUS' | 'KOMANDITER' = isKomanditer ? 'KOMANDITER' : 'PENGURUS';
     
     let addr = s.address || '';

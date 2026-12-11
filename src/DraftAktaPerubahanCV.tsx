@@ -91,6 +91,9 @@ export function validatePerubahanCV(data: PerubahanCVData): { isValid: boolean; 
     errors.push('Tanggal akta perubahan belum diisi.');
   }
 
+  if (!data.namaCV || !data.namaCV.trim()) {
+    errors.push('Nama CV belum terisi.');
+  }
   if (agenda.nama && (!data.namaCV || !data.namaCV.trim())) {
     errors.push('Nama CV baru belum diisi.');
   }
@@ -147,25 +150,38 @@ export default function DraftAktaPerubahanCV({
   autoSaveIndicator
 }: DraftAktaPerubahanCVProps) {
   const [data, setData] = useState<PerubahanCVData>(() => {
+    // Nama CV dari judul proyek sebagai cadangan terakhir (draft lama yang
+    // tersimpan dengan nama kosong karena preset proyek bentuknya PT).
+    const namaDariProyek = (projectName || '')
+      .split(/\s[—-]\s/)
+      .pop()
+      ?.replace(/^(CV\.?|PT\.?)\s*/i, '')
+      .trim()
+      .toUpperCase() || '';
     if (initialData && (initialData as any).jobType === 'perubahan_cv' && (initialData as any).oldData) {
       const d = initialData as PerubahanCVData;
+      const namaCV = d.namaCV || d.oldData?.namaCV || namaDariProyek;
       return {
         ...d,
+        namaCV,
         agenda: { ...emptyPerubahanCVAgenda(), ...(d.agenda || {}) },
-        oldData: d.oldData,
+        oldData: { ...d.oldData, namaCV: d.oldData?.namaCV || namaCV },
         peseros: d.peseros || [],
         kbliItems: d.kbliItems || [],
       };
     }
     const oldData = mapCompanyProfileToCV(initialData || {});
+    if (!oldData.namaCV && namaDariProyek) oldData.namaCV = namaDariProyek;
     return {
       ...oldData,
       jobType: 'perubahan_cv',
       agenda: emptyPerubahanCVAgenda(),
       oldData,
-      aktaPendirianNomor: (initialData as any)?.nomorAkta || (initialData as any)?.establishmentDeedNumber || '',
-      aktaPendirianTanggal: (initialData as any)?.tanggal || (initialData as any)?.establishmentDeedDate || '',
-      aktaPendirianNotaris: (initialData as any)?.notaryName || (initialData as any)?.establishmentNotary || '',
+      // Rujukan akta pendirian asal hanya dari field riwayat pendirian,
+      // BUKAN nomorAkta/tanggal preset (itu nomor/tanggal akta perubahan).
+      aktaPendirianNomor: (initialData as any)?.establishmentDeedNumber || '',
+      aktaPendirianTanggal: (initialData as any)?.establishmentDeedDate || '',
+      aktaPendirianNotaris: (initialData as any)?.establishmentNotary || '',
       nomorAkta: '',
       tanggal: new Date().toISOString().split('T')[0],
       waktu: '10:30 WIB',
@@ -560,6 +576,14 @@ export default function DraftAktaPerubahanCV({
                 value={data.waktu || ''}
                 onChange={(e) => updateNew({ waktu: e.target.value })}
                 placeholder="10:30 WIB"
+              />
+            </div>
+            <div>
+              <AhuLabel label="Nama CV (tanpa awalan CV)" required />
+              <AhuInput
+                value={data.namaCV || ''}
+                onChange={(e) => updateNew({ namaCV: e.target.value.toUpperCase() })}
+                placeholder="Contoh: AGUNG JAYA SEJAHTERA"
               />
             </div>
           </div>
