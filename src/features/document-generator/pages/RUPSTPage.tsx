@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { 
   Plus, ChevronDown, ChevronRight, Loader2, Save, Download, Trash2, Edit, Eye, 
   FileText, FileCode, ArrowRight, Info, AlertCircle, Trash, Check, X,
-  SlidersHorizontal, ChevronLeft, HelpCircle, RefreshCw, Send, CheckCircle2, AlertTriangle, Briefcase, FileBadge,
+  SlidersHorizontal, ChevronLeft, HelpCircle, RefreshCw, Send, CheckCircle2, AlertTriangle, Briefcase,
   UserPlus, ShieldAlert, KeyRound, Building, Building2, RotateCcw, PlusCircle, ExternalLink, ArrowLeft,
   History, Archive, Coins, Users, FileSignature, CheckSquare, XCircle, Search, Calendar, Play, ArrowRightLeft, TrendingUp, MapPin, UserCheck, ShieldCheck,
   BookOpen
@@ -29,7 +29,6 @@ import CompositionEditor from '@/components/CompositionEditor';
 import ManagementEditor from '@/components/ManagementEditor';
 import { generateRUPSTDocx } from '../../../lib/generateRUPSTDocx';
 import { generateRUPSTAktaDocx } from '../../../lib/generateRUPSTAktaDocx';
-import DraftAktaRUPST from '../../../DraftAktaRUPST';
 import { generateSirkulerLaporanDocx } from '../../../lib/generateSirkulerLaporanDocx';
 import { generateRUPSTPernyataanDocx } from '../../../lib/generateRUPSTPernyataanDocx';
 import { generateWordDoc } from '../../../../utils/docxGenerator';
@@ -469,44 +468,6 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
     }
   };
 
-  // ZIP Download handler
-  const handleDownloadAllZip = async () => {
-    try {
-      const zip = new JSZip();
-      const { generateRUPSTPernyataanDocx } = await import('../../../lib/generateRUPSTPernyataanDocx');
-      
-      let docxResult;
-      if (mergedData.rupstType === 'sirkuler') {
-        const { generateSirkulerLaporanDocx } = await import('../../../lib/generateSirkulerLaporanDocx');
-        docxResult = await generateSirkulerLaporanDocx(mergedData, true);
-      } else {
-        const { generateRUPSTDocx } = await import('../../../lib/generateRUPSTDocx');
-        docxResult = await generateRUPSTDocx(mergedData, true);
-      }
-      if (docxResult) {
-        zip.file(docxResult.filename, docxResult.blob);
-      }
-      
-      const pernyataanResult = await generateRUPSTPernyataanDocx(mergedData, true);
-      if (pernyataanResult) {
-        zip.file(pernyataanResult.filename, pernyataanResult.blob);
-      }
-      
-      const { generateRUPSTAktaDocx } = await import('../../../lib/generateRUPSTAktaDocx');
-      const aktaResult = await generateRUPSTAktaDocx(mergedData, true);
-      if (aktaResult) {
-        zip.file(aktaResult.filename, aktaResult.blob);
-      }
-      
-      const content = await zip.generateAsync({ type: 'blob' });
-      const { saveAs } = (await import('file-saver'));
-      saveAs(content, `Dokumen RUPST ${mergedData.companyName || 'PT Baru'}.zip`);
-    } catch (err) {
-      console.error('Failed to generate ZIP:', err);
-      alert('Gagal menghasilkan file ZIP.');
-    }
-  };
-
   // List view search & filter calculations
   const baseResultsForCount = currentRupstProjects.filter(p => {
     if (rupstSearchQuery) {
@@ -876,8 +837,6 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                 ...(!isSirkuler ? [{ id: 'section-pimpinan', title: 'Pimpinan Rapat' }] : []),
                 { id: 'section-pihak', title: isSirkuler ? 'Pemegang Saham' : 'Para Pihak' },
                 { id: 'section-kuasa', title: 'Kuasa' },
-                { id: 'section-draft-akta', title: 'Draft Akta' },
-                { id: 'section-dokumen', title: 'Dokumen' },
               ].map((step, idx, arr) => (
                 <React.Fragment key={step.id}>
                   <button
@@ -2416,154 +2375,6 @@ export const RUPSTPage: React.FC<RUPSTPageProps> = ({
                     />
                   </div>
                 )}
-              </div>
-            </div>
-
-            {/* SECTION: DRAFT AKTA RUPST */}
-            <div id="section-draft-akta" className="bg-white rounded-xl border border-slate-200/80 shadow-xs p-6 space-y-4">
-              <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center font-bold text-sm">
-                  {isSirkuler ? 7 : 8}
-                </div>
-                <h3 className="text-base font-bold text-slate-800 tracking-tight">
-                  Draft Akta RUPST Notariil
-                </h3>
-              </div>
-              <DraftAktaRUPST companyData={mergedData} />
-            </div>
-
-            {/* SECTION: DOKUMEN KELUARAN */}
-            <div id="section-dokumen" className="bg-white rounded-xl border border-slate-200/80 shadow-xs p-6 space-y-4">
-              <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center font-bold text-sm">
-                  {isSirkuler ? 8 : 9}
-                </div>
-                <h3 className="text-base font-bold text-slate-800 tracking-tight">
-                  Dokumen Keluaran
-                </h3>
-              </div>
-
-              <p className="text-xs text-slate-500">
-                Unduh dokumen hasil penyusunan RUPST dalam format Word (.docx) atau arsip (.zip).
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
-                {/* Akta RUPST */}
-                <div 
-                  onClick={async () => {
-                    try {
-                      const { generateRUPSTAktaDocx } = await import('../../../lib/generateRUPSTAktaDocx');
-                      await generateRUPSTAktaDocx(mergedData);
-                    } catch (err) {
-                      console.error('Failed to generate Draft Akta RUPST DOCX:', err);
-                      alert('Gagal menghasilkan Draft Akta RUPST DOCX.');
-                    }
-                  }}
-                  className="p-4 rounded-xl border border-slate-200 hover:border-blue-500 bg-white hover:bg-blue-50/30 transition-all shadow-2xs hover:shadow-xs cursor-pointer group flex flex-col justify-between"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="p-2.5 rounded-lg bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                      <FileSignature className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-800 group-hover:text-blue-700 transition-colors">
-                        {mergedData.rupstType === 'sirkuler' ? 'Akta Sirkuler RUPST' : 'Akta RUPST'}
-                      </h4>
-                      <span className="text-[11px] text-slate-500 mt-0.5 block">Format resmi notaris (.docx)</span>
-                    </div>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-blue-600">
-                    <span>Download Dokumen</span>
-                    <Download className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-
-                {/* Notulen RUPST */}
-                <div 
-                  onClick={async () => {
-                    try {
-                      if (mergedData.rupstType === 'sirkuler') {
-                        const { generateSirkulerLaporanDocx } = await import('../../../lib/generateSirkulerLaporanDocx');
-                        await generateSirkulerLaporanDocx(mergedData);
-                      } else {
-                        const { generateRUPSTDocx } = await import('../../../lib/generateRUPSTDocx');
-                        await generateRUPSTDocx(mergedData);
-                      }
-                    } catch (err) {
-                      console.error('Failed to generate RUPST DOCX:', err);
-                      alert('Gagal menghasilkan RUPST DOCX.');
-                    }
-                  }}
-                  className="p-4 rounded-xl border border-slate-200 hover:border-indigo-500 bg-white hover:bg-indigo-50/30 transition-all shadow-2xs hover:shadow-xs cursor-pointer group flex flex-col justify-between"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="p-2.5 rounded-lg bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                      <FileText className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-800 group-hover:text-indigo-700 transition-colors">
-                        {mergedData.rupstType === 'sirkuler' ? 'Sirkuler RUPST' : 'Notulen RUPST'}
-                      </h4>
-                      <span className="text-[11px] text-slate-500 mt-0.5 block">Notulen rapat (.docx)</span>
-                    </div>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-indigo-600">
-                    <span>Download Dokumen</span>
-                    <Download className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-
-                {/* Surat Pernyataan */}
-                <div 
-                  onClick={async () => {
-                    try {
-                      const { generateRUPSTPernyataanDocx } = await import('../../../lib/generateRUPSTPernyataanDocx');
-                      await generateRUPSTPernyataanDocx(mergedData);
-                    } catch (err) {
-                      console.error('Failed to generate Statement RUPST DOCX:', err);
-                      alert('Gagal menghasilkan Surat Pernyataan RUPST DOCX.');
-                    }
-                  }}
-                  className="p-4 rounded-xl border border-slate-200 hover:border-amber-500 bg-white hover:bg-amber-50/30 transition-all shadow-2xs hover:shadow-xs cursor-pointer group flex flex-col justify-between"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="p-2.5 rounded-lg bg-amber-50 text-amber-600 group-hover:bg-amber-600 group-hover:text-white transition-colors">
-                      <FileBadge className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-800 group-hover:text-amber-700 transition-colors">
-                        Surat Pernyataan
-                      </h4>
-                      <span className="text-[11px] text-slate-500 mt-0.5 block">Surat keabsahan (.docx)</span>
-                    </div>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-amber-600">
-                    <span>Download Dokumen</span>
-                    <Download className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-
-                {/* Download Semua ZIP */}
-                <div 
-                  onClick={handleDownloadAllZip}
-                  className="p-4 rounded-xl border border-slate-200 hover:border-emerald-500 bg-white hover:bg-emerald-50/30 transition-all shadow-2xs hover:shadow-xs cursor-pointer group flex flex-col justify-between"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                      <Archive className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-800 group-hover:text-emerald-700 transition-colors">
-                        Download Semua
-                      </h4>
-                      <span className="text-[11px] text-slate-500 mt-0.5 block">Bundel lengkap (.zip)</span>
-                    </div>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-emerald-600">
-                    <span>Download ZIP</span>
-                    <Download className="w-3.5 h-3.5" />
-                  </div>
-                </div>
               </div>
             </div>
           </fieldset>
