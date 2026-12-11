@@ -7,6 +7,7 @@ export type Block =
       align?: "left" | "center" | "right" | "right-center" | "both";
       indent?: boolean;
       indentTabs?: number;
+      indentLeft?: number;
       spaceAfter?: boolean;
       number?: number;
       subNumber?: number | string;

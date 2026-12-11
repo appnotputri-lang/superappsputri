@@ -1524,7 +1524,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
           // Jalan merah dari Overpass/OSM (bila gagal, PDF tetap jadi tanpa jalan).
           const { roads: fetchedRoads, source: roadSource } = await fetchRoads(bounds).catch(() => ({
             roads: [] as RoadLine[],
-            source: null as const,
+            source: null as 'overpass' | 'osm' | null,
           }));
           roads = fetchedRoads;
           setRoadStatus(

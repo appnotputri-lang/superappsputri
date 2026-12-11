@@ -207,7 +207,7 @@ export interface Shareholder {
       postalCode?: string;
     };
     proxyDeedDate: string;  // Tanggal Akta/Surat Kuasa
-    representationType?: 'KUASA' | 'DIREKTUR_PT_LAIN';
+    representationType?: 'KUASA' | 'KUASA_DIREKSI' | 'DIREKTUR_PT_LAIN';
     nationalityType?: 'WNI' | 'WNA';
     isForeign?: boolean;
     nationality?: string;
@@ -488,6 +488,7 @@ export interface CompanyData {
   rupstNetProfit?: number;
   rupstDividendAmount?: number;
   rupstRetainedProfit?: number;
+  rupstKapOpinion?: string;
   rupstShowRetainedProfit?: boolean;
   rupstFinancialReportNumber?: string;
   rupstFinancialReportDate?: string;
