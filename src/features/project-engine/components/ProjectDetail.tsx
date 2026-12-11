@@ -313,7 +313,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
 
   // Modern UI Tab & Quick Action States
   const [activeDetailTab, setActiveDetailTab] = useState<
-    'ringkasan' | 'tugas' | 'dokumen' | 'klien' | 'timeline' | 'catatan' | 'keuangan' | 'pengaturan'
+    'ringkasan' | 'tugas' | 'dokumen' | 'klien' | 'timeline' | 'catatan' | 'pengaturan'
   >('ringkasan');
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
   const [isInfoStatusDropdownOpen, setIsInfoStatusDropdownOpen] = useState(false);
@@ -3861,37 +3861,6 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
 
           {/* Quick link buttons to existing forms */}
           <div className="flex items-center gap-2 flex-wrap shrink-0">
-            {/* Quick Actions: Buat Invoice & Buat Penawaran dari Proyek */}
-            <button
-              type="button"
-              onClick={() => {
-                const clientName = (project.clientSnapshot as any)?.name || project.clientSnapshot?.companyName || (project as any).clientName || '';
-                const title = project.title || '';
-                const targetHash = `#/invoice?new=true&projectId=${encodeURIComponent(project.projectId)}&clientId=${encodeURIComponent(project.clientId || '')}&clientName=${encodeURIComponent(clientName)}&title=${encodeURIComponent(title)}`;
-                window.location.hash = targetHash;
-              }}
-              className="px-3.5 py-2 bg-white hover:bg-blue-50 text-blue-700 font-bold rounded-xl text-xs flex items-center gap-1.5 border border-blue-200 transition-all cursor-pointer shadow-2xs"
-              title="Buat Tagihan / Invoice untuk Proyek ini"
-            >
-              <FileText size={13} className="text-blue-600" />
-              <span>Buat Invoice</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const clientName = (project.clientSnapshot as any)?.name || project.clientSnapshot?.companyName || (project as any).clientName || '';
-                const title = project.title || '';
-                const targetHash = `#/quotations/new?projectId=${encodeURIComponent(project.projectId)}&clientId=${encodeURIComponent(project.clientId || '')}&clientName=${encodeURIComponent(clientName)}&title=${encodeURIComponent(title)}`;
-                window.location.hash = targetHash;
-              }}
-              className="px-3.5 py-2 bg-white hover:bg-purple-50 text-purple-700 font-bold rounded-xl text-xs flex items-center gap-1.5 border border-purple-200 transition-all cursor-pointer shadow-2xs"
-              title="Buat Surat Penawaran untuk Proyek ini"
-            >
-              <File size={13} className="text-purple-600" />
-              <span>Buat Penawaran</span>
-            </button>
-
             {project.jobType === 'sewa_menyewa' && (
               <button
                 onClick={() => setWorkMode('sewa_menyewa')}
@@ -3973,7 +3942,6 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
             { id: 'klien', label: 'Data Klien', icon: Building2 },
             { id: 'timeline', label: 'Timeline', icon: Calendar },
             { id: 'catatan', label: 'Catatan', icon: Edit3 },
-            { id: 'keuangan', label: 'Invoice & Keuangan', icon: Landmark },
             { id: 'pengaturan', label: 'Pengaturan', icon: Settings },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -5806,87 +5774,6 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
                   </div>
                 </div>
               )}
-            </div>
-          )}
-
-          {/* ======================================================== */}
-          {/* TAB 7: INVOICE & KEUANGAN */}
-          {/* ======================================================== */}
-          {activeDetailTab === 'keuangan' && (
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-6">
-              <div className="border-b border-slate-100 pb-4 flex items-center justify-between flex-wrap gap-3">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2">
-                    <Landmark className="w-4 h-4 text-emerald-600" />
-                    <span>Keuangan & Penagihan Proyek</span>
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">Kelola penawaran biaya jasa notaris, tagihan klien (invoice), dan status pembayaran.</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const clientName = (project.clientSnapshot as any)?.name || project.clientSnapshot?.companyName || (project as any).clientName || '';
-                      const title = project.title || '';
-                      window.location.hash = `#/invoice?new=true&projectId=${encodeURIComponent(project.projectId)}&clientId=${encodeURIComponent(project.clientId || '')}&clientName=${encodeURIComponent(clientName)}&title=${encodeURIComponent(title)}`;
-                    }}
-                    className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
-                  >
-                    <FileText size={13} />
-                    <span>+ Buat Invoice Baru</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const clientName = (project.clientSnapshot as any)?.name || project.clientSnapshot?.companyName || (project as any).clientName || '';
-                      const title = project.title || '';
-                      window.location.hash = `#/quotations/new?projectId=${encodeURIComponent(project.projectId)}&clientId=${encodeURIComponent(project.clientId || '')}&clientName=${encodeURIComponent(clientName)}&title=${encodeURIComponent(title)}`;
-                    }}
-                    className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
-                  >
-                    <File size={13} />
-                    <span>+ Buat Penawaran</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-5 bg-blue-50/40 rounded-xl border border-blue-100 space-y-2">
-                  <span className="text-[11px] font-bold text-blue-600 uppercase tracking-wider block">Tagihan (Invoice)</span>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Terbitkan invoice resmi lengkap dengan rincian biaya PNBP, honorarium notaris, dan nomor rekening transfer kantor.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const clientName = (project.clientSnapshot as any)?.name || project.clientSnapshot?.companyName || (project as any).clientName || '';
-                      const title = project.title || '';
-                      window.location.hash = `#/invoice?new=true&projectId=${encodeURIComponent(project.projectId)}&clientId=${encodeURIComponent(project.clientId || '')}&clientName=${encodeURIComponent(clientName)}&title=${encodeURIComponent(title)}`;
-                    }}
-                    className="mt-2 text-xs font-bold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1"
-                  >
-                    Buka Formulir Invoice &rarr;
-                  </button>
-                </div>
-
-                <div className="p-5 bg-purple-50/40 rounded-xl border border-purple-100 space-y-2">
-                  <span className="text-[11px] font-bold text-purple-600 uppercase tracking-wider block">Surat Penawaran</span>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Kirim estimasi penawaran harga pengerjaan akta kepada klien sebelum proyek resmi dimulai atau sebelum proses penandatanganan.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const clientName = (project.clientSnapshot as any)?.name || project.clientSnapshot?.companyName || (project as any).clientName || '';
-                      const title = project.title || '';
-                      window.location.hash = `#/quotations/new?projectId=${encodeURIComponent(project.projectId)}&clientId=${encodeURIComponent(project.clientId || '')}&clientName=${encodeURIComponent(clientName)}&title=${encodeURIComponent(title)}`;
-                    }}
-                    className="mt-2 text-xs font-bold text-purple-600 hover:text-purple-700 hover:underline flex items-center gap-1"
-                  >
-                    Buka Formulir Penawaran &rarr;
-                  </button>
-                </div>
-              </div>
             </div>
           )}
 
