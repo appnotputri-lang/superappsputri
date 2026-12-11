@@ -1,6 +1,5 @@
 import React from 'react';
 import { AhuSection, AhuLabel, AhuInput } from '../components/CompanyForm';
-import { extractStreetAddress } from '../../../lib/formatter';
 
 interface AddressSectionProps {
   data: any;
@@ -8,8 +7,11 @@ interface AddressSectionProps {
 }
 
 export const AddressSection: React.FC<AddressSectionProps> = ({ data, updateData }) => {
+  // Value input HARUS nilai mentah yang tersimpan. Dulu memakai
+  // extractStreetAddress() yang melakukan trim: spasi yang baru diketik
+  // hilang dari tampilan, sehingga kata berikutnya menempel
+  // ("Komplek SSP Margahayu" tersimpan "KomplekSSPMargahayu").
   const rawAddress = data.newAddress?.fullAddress || data.fullAddress || '';
-  const currentFullAddress = extractStreetAddress(rawAddress);
   const newAddr = data.newAddress || {};
 
   const handleFullAddressChange = (val: string) => {
@@ -55,7 +57,7 @@ export const AddressSection: React.FC<AddressSectionProps> = ({ data, updateData
           <div className="md:col-span-3">
             <AhuInput 
               placeholder="Contoh: Jl. Asia Afrika No. 123"
-              value={currentFullAddress}
+              value={rawAddress}
               onChange={e => handleFullAddressChange(e.target.value)}
             />
           </div>

@@ -46,6 +46,42 @@ const AhuSelect = ({ children, className = "", ...props }: React.SelectHTMLAttri
   </select>
 );
 
+// Rincian alamat (RT/RW/Kelurahan/Kecamatan/Kode Pos). Dulu tidak
+// ditampilkan di halaman detail padahal terisi di form edit. Form edit
+// menulis ke newAddress; tulis-balik Pendirian CV juga menulis addressDetail.
+const AddressDetailRows = ({ data }: { data: any }) => {
+  const pick = (key: string) => data.newAddress?.[key] || data.addressDetail?.[key] || '';
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-start">
+      <AhuLabel label="Rincian Alamat (RT/RW/Kel/Kec/Pos)" />
+      <div className="md:col-span-3 space-y-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div>
+            <AhuLabel label="RT" />
+            <AhuInput value={pick('rt')} readOnly placeholder="Belum diisi" />
+          </div>
+          <div>
+            <AhuLabel label="RW" />
+            <AhuInput value={pick('rw')} readOnly placeholder="Belum diisi" />
+          </div>
+          <div>
+            <AhuLabel label="Kelurahan" />
+            <AhuInput value={pick('kelurahan')} readOnly placeholder="Belum diisi" />
+          </div>
+          <div>
+            <AhuLabel label="Kecamatan" />
+            <AhuInput value={pick('kecamatan')} readOnly placeholder="Belum diisi" />
+          </div>
+        </div>
+        <div className="w-full sm:w-1/2 pr-0 sm:pr-1">
+          <AhuLabel label="Kode Pos" />
+          <AhuInput value={pick('postalCode')} readOnly placeholder="Belum diisi" />
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const CompanyDetail: React.FC<CompanyDetailProps> = ({
   data,
   isProfilePreview,
@@ -148,6 +184,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                 />
               </div>
             </div>
+            <AddressDetailRows data={data} />
             <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
               <AhuLabel label="Harga per Lembar" />
               <div className="md:col-span-3">
@@ -361,6 +398,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                 />
               </div>
             </div>
+            <AddressDetailRows data={data} />
           </div>
         </AhuSection>
 
