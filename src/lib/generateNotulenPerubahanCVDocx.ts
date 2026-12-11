@@ -246,12 +246,12 @@ export async function generateNotulenPerubahanCVDocx(
     { text: `${ketuaSal} ` },
     { text: ketuaNama, bold: true },
     { text: " tersebut diatas, bertindak sebagai ketua rapat." },
-  ], { left: 567, hanging: 567 }));
+  ], {}));
   children.push(blank());
 
   // ── IV. AGENDA RAPAT ──
   children.push(heading("IV", "AGENDA RAPAT"));
-  children.push(para([{ text: "Rapat ini diadakan dengan agenda rapat sebagai berikut :" }], { left: 567, hanging: 567 }));
+  children.push(para([{ text: "Rapat ini diadakan dengan agenda rapat sebagai berikut :" }], {}));
   for (const key of PERUBAHAN_CV_AGENDA_KEYS) {
     if (data.agenda?.[key]) {
       children.push(para([{ text: AGENDA_NOTULEN[key] }], { numbering: "agenda" }));
@@ -381,7 +381,7 @@ export async function generateNotulenPerubahanCVDocx(
   children.push(heading("VII", "PENUTUP"));
   children.push(para([{
     text: `Akhirnya, oleh karena sudah tidak ada hal-hal lain yang perlu dibicarakan lagi, maka Ketua Rapat menutup Rapat ini pada jam ${jamTambahSatu(data.waktu)} WIB.`,
-  }], { left: 567, hanging: 567 }));
+  }], {}));
   children.push(blank());
   children.push(para([{ text: "KETUA RAPAT,", bold: true }]));
   children.push(blank());
