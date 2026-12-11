@@ -1038,10 +1038,10 @@ export const generatePendirianCVDocx = async (
         i > idxPasal1 && i < idxPasal1 + 8 && getTextContent(p).includes("berkedudukan di")
     );
     if (idxKedudukan !== -1) {
-      const kotaKedudukan = data.kotaKedudukan || "Kota Bandung";
-      const alamatCV =
-        data.alamatLengkapCV ||
-        "Mekarwangi Nomor 28, Kelurahan Kebon Lega, Kecamatan Bojong Loa Kidul";
+      // Kosong = titik-titik terlihat, BUKAN alamat/kota contoh: akta tidak
+      // boleh diam-diam berisi alamat yang salah.
+      const kotaKedudukan = data.kotaKedudukan || "................";
+      const alamatCV = data.alamatLengkapCV || "................";
       // Satu paragraf per baris (seperti template: alamat contoh dipecah
       // jadi 2 baris), supaya tiap baris berakhir garis pemimpin tab sampai
       // tepi kanan. Tanpa spasi di dalam tanda kutip "Perseroan".

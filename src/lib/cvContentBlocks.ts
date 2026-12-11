@@ -160,8 +160,10 @@ export function createCvPenghadap(data: CVProfile): Block[] {
 export function createCvPasal1(data: CVProfile): Block[] {
   const cleanName = cleanCompanyName(data.namaCV || '').toUpperCase();
   const cvName = `" CV. ${cleanName}”`;
-  const domicile = data.kotaKedudukan || 'Kota Bandung';
-  const fullAddress = data.alamatLengkapCV || 'Mekarwangi Nomor 28, Kelurahan Kebon Lega, Kecamatan Bojong Loa Kidul';
+  // Kosong = titik-titik terlihat, BUKAN alamat/kota contoh: akta tidak boleh
+  // diam-diam berisi alamat yang salah.
+  const domicile = data.kotaKedudukan || '................';
+  const fullAddress = data.alamatLengkapCV || '................';
 
   return [
     { type: 'divider', text: 'NAMA DAN TEMPAT KEDUDUKAN' },
@@ -786,7 +788,7 @@ export function createCvPasal13(): Block[] {
 
 // ── 16. PASAL 14: DOMISILI HUKUM ───────────────────────────────────────
 export function createCvPasal14(data: CVProfile): Block[] {
-  const domicile = data.kotaKedudukan || 'Kota Bandung';
+  const domicile = data.kotaKedudukan || '................';
 
   return [
     { type: 'divider', text: 'DOMISILI HUKUM' },
