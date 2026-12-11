@@ -178,6 +178,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       uploadedAt?: string;
       isDrive?: boolean;
       driveFileId?: string;
+      source: 'uploaded' | 'subcollection' | 'ppat';
     }[] = [];
 
     const seenKeys = new Set<string>();
@@ -195,7 +196,8 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
           type: uf.mimeType || 'file',
           uploadedAt: uf.uploadedAt,
           isDrive: !!uf.driveFileId,
-          driveFileId: uf.driveFileId
+          driveFileId: uf.driveFileId,
+          source: 'uploaded'
         });
       }
     });
@@ -203,10 +205,11 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
     // 2. Documents recorded on project (subcollection documents)
     documents.forEach(d => {
       const key = d.id || d.name;
-      if (!seenKeys.has(key)) {
+      const match = d.url?.match(/\/d\/([a-zA-Z0-9_-]+)/);
+      const driveFileId = match ? match[1] : undefined;
+      if (!seenKeys.has(key) && !(driveFileId && seenKeys.has(driveFileId))) {
         seenKeys.add(key);
-        const match = d.url?.match(/\/d\/([a-zA-Z0-9_-]+)/);
-        const driveFileId = match ? match[1] : undefined;
+        if (driveFileId) seenKeys.add(driveFileId);
         list.push({
           id: d.id || key,
           title: d.name,
@@ -215,7 +218,8 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
           type: d.type,
           uploadedAt: d.uploadedAt ? (typeof d.uploadedAt === 'string' ? d.uploadedAt : (d.uploadedAt as any).toDate?.()?.toISOString?.()) : undefined,
           isDrive: !!driveFileId,
-          driveFileId: driveFileId
+          driveFileId: driveFileId,
+          source: 'subcollection'
         });
       }
     });
@@ -230,7 +234,8 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
             title: pDoc.title,
             subtitle: `Dokumen PPAT • ${pDoc.category || 'Akta'}`,
             type: 'docx',
-            uploadedAt: pDoc.updatedAt || pDoc.createdAt
+            uploadedAt: pDoc.updatedAt || pDoc.createdAt,
+            source: 'ppat'
           });
         }
       });
@@ -5333,6 +5338,76 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
 
               {/* General Project Document Upload Component */}
               <ProjectDocumentUpload project={project} currentUser={currentUser} key={documentUploadKey} />
+
+              {/* Dokumen dari subkoleksi proyek (sumber yang sama dengan kartu Ringkasan) */}
+              {allProjectFiles.filter(f => f.source === 'subcollection').length > 0 && (
+                <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-4">
+                  <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+                    <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+                      <FileText className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">
+                        Dokumen Lainnya ({allProjectFiles.filter(f => f.source === 'subcollection').length})
+                      </h2>
+                      <p className="text-[11px] text-slate-400">
+                        Referensi dokumen tercatat di proyek, sama seperti yang tampil di Ringkasan
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {allProjectFiles.filter(f => f.source === 'subcollection').map((fileItem, idx) => {
+                      const driveId = fileItem.driveFileId || (fileItem.url?.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1]);
+                      const viewUrl = driveId ? `https://drive.google.com/file/d/${driveId}/view` : fileItem.url;
+                      const downloadUrl = driveId ? `https://drive.google.com/uc?export=download&id=${driveId}` : fileItem.url;
+                      return (
+                        <div
+                          key={fileItem.id || idx}
+                          className="flex items-center justify-between p-3 bg-slate-50/80 hover:bg-slate-100/80 rounded-xl border border-slate-150 transition-all group"
+                        >
+                          <div className="flex items-center gap-3 min-w-0 mr-2 flex-1">
+                            <div className="w-9 h-9 rounded-lg bg-blue-100/70 text-blue-600 flex items-center justify-center shrink-0 border border-blue-200/60">
+                              <File className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className="font-semibold text-slate-800 text-xs truncate group-hover:text-blue-600 transition-colors cursor-pointer"
+                                title={fileItem.title}
+                                onClick={() => { if (viewUrl) window.open(viewUrl, '_blank'); }}
+                              >
+                                {fileItem.title}
+                              </p>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                {fileItem.subtitle && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-white text-slate-500 border border-slate-200 font-medium truncate max-w-[140px]">
+                                    {fileItem.subtitle}
+                                  </span>
+                                )}
+                                {fileItem.uploadedAt && (
+                                  <span className="text-[10px] text-slate-400 shrink-0">
+                                    {new Date(fileItem.uploadedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                          {downloadUrl && (
+                            <a
+                              href={downloadUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50/80 rounded-lg transition-all duration-150 shrink-0"
+                              title="Unduh Berkas"
+                            >
+                              <Download className="w-4 h-4" />
+                            </a>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
