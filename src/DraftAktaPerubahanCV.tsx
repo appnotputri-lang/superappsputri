@@ -533,6 +533,22 @@ export default function DraftAktaPerubahanCV({
                 onChange={(e) => updateNew({ sabhPerubahanTanggal: e.target.value })}
               />
             </div>
+            <div>
+              <AhuLabel label="Tanggal Rapat" />
+              <AhuInput
+                type="date"
+                value={data.rapatTanggal || ''}
+                onChange={(e) => updateNew({ rapatTanggal: e.target.value })}
+              />
+            </div>
+            <div>
+              <AhuLabel label="Jam Rapat" />
+              <AhuInput
+                type="time"
+                value={(data.rapatWaktu || '').replace(' WIB', '')}
+                onChange={(e) => updateNew({ rapatWaktu: e.target.value ? `${e.target.value} WIB` : '' })}
+              />
+            </div>
           </div>
           <p className="mt-2 text-[11px] text-slate-500">
             Riwayat ini disebut di bagian I. Rapat pada Notulen Rapat CV yang dibuat otomatis saat simpan. Kolom yang dikosongkan tidak akan disebut di notulen.

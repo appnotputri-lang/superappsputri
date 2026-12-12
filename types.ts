@@ -1033,6 +1033,8 @@ export interface PerubahanCVData {
   aktaPerubahanTerakhirNotaris?: string;
   sabhPerubahanNomor?: string;
   sabhPerubahanTanggal?: string;
+  rapatTanggal?: string;
+  rapatWaktu?: string;
   // Agenda yang diubah.
   agenda: PerubahanCVAgenda;
   // Keadaan CV sebelum perubahan.

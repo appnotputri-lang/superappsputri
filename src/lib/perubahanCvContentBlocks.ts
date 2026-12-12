@@ -98,143 +98,162 @@ export function diffKblis(oldList: KbliItem[], newList: KbliItem[]): KbliDiff {
   };
 }
 
-// ── 1. PEMBUKAAN (varian perubahan) ──────────────────────────────────────
+
+// ── Format mengikuti contoh Akta Perubahan CV (kuasa berdasarkan risalah
+// rapat): penghadap = pesero pengurus pertama selaku kuasa, pesero lain
+// diwakili, lalu riwayat perseroan, kesepakatan, dan keputusan per agenda.
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+function hariTanggal(tanggal?: string): string {
+  const d = new Date(tanggal || '');
+  if (isNaN(d.getTime())) return '............................';
+  return `${HARI[d.getDay()]}, tanggal ${formatAktaDate(tanggal || '')}`;
+}
+
+export function jabatanPeseroAkta(p: Pesero, pengurusIndex: number): string {
+  if (p.jabatan) return p.jabatan;
+  if (p.role === 'KOMANDITER') return 'Persero Komanditer';
+  return pengurusIndex === 0 ? 'Direktur Utama' : 'Direktur';
+}
+
+function identitasRuns(p: Pesero): { text: string; bold?: boolean }[] {
+  const sal = (p.salutation || 'Tuan').trim();
+  const nameText = (p.name || '').toUpperCase().trim();
+  const addrUnion = typeof p.address === 'object' ? p.address : null;
+  const addressObj: Address = typeof p.address === 'string'
+    ? { fullAddress: p.address, province: '', city: '', rt: '', rw: '', kelurahan: '', kecamatan: '' }
+    : {
+        fullAddress: addrUnion?.fullAddress || '',
+        province: addrUnion?.province || '',
+        city: addrUnion?.city || '',
+        rt: addrUnion?.rt || '',
+        rw: addrUnion?.rw || '',
+        kelurahan: addrUnion?.kelurahan || '',
+        kecamatan: addrUnion?.kecamatan || '',
+      };
+  const details = formatPersonDetails(
+    {
+      birthCity: p.birthCity,
+      birthDate: p.birthDate,
+      nationalityType: p.nationalityType || 'WNI',
+      nationality: p.nationality || 'Indonesia',
+      occupation: p.occupation,
+      address: addressObj,
+      nik: p.nik,
+    },
+    formatDateStr(p.birthDate || ''),
+    dateToWords(p.birthDate || ''),
+    true
+  );
+  return [
+    { text: `${sal} ${nameText}`, bold: true },
+    { text: `${details};` },
+  ];
+}
+
+const AGENDA_AKTA: Record<string, string> = {
+  nama: 'merubah nama perseroan',
+  kedudukan: 'merubah alamat perseroan',
+  kbli: 'perubahan maksud dan tujuan serta kegiatan usaha',
+  pesero: 'perubahan susunan pesero perseroan',
+  pengurus: 'perubahan susunan pengurus perseroan',
+  modal: 'perubahan modal perseroan',
+  jangkaWaktu: 'perubahan jangka waktu berdirinya perseroan',
+};
+
 export function createPerubahanCvOpening(data: PerubahanCVData): Block[] {
   const newProfile = perubahanToCvProfile(data);
   const cleanName = cleanCompanyName(newProfile.namaCV || '').toUpperCase();
-  const titleName = `"CV. ${cleanName}”`;
-
-  const hDate = new Date(data.tanggal || new Date());
-  const isDateValid = !isNaN(hDate.getTime());
-  const hari = isDateValid
-    ? ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][hDate.getDay()]
-    : '............................';
-  const tglHuruf = data.tanggal ? formatAktaDate(data.tanggal) : '............................';
-
   const notarisTempat = data.notarisTempat || data.notaryDomicile || 'Kabupaten Bandung Barat';
-  const notarisNama = data.notaryName || 'R.A. NUKANTINI PUTRI PARINCHA, SH., M.Kn.';
-
-  const waktuStr = data.waktu || '10:30 WIB';
-  const waktuWords = timeToWords(waktuStr.replace(' WIB', ''));
-
+  const waktuStr = (data.waktu || '10:30 WIB').replace(':', '.');
+  const waktuWords = timeToWords((data.waktu || '10:30 WIB').replace(' WIB', ''));
   return [
-    { type: 'p', runs: [{ text: 'PERUBAHAN ANGGARAN DASAR PERSEROAN KOMANDITER', bold: true }], align: 'center' },
-    { type: 'cv-name', text: titleName },
+    { type: 'p', runs: [{ text: 'PERUBAHAN PERSEROAN KOMANDITER', bold: true }], align: 'center' },
+    { type: 'p', runs: [{ text: `CV. ${cleanName}`, bold: true }], align: 'center' },
     { type: 'p', runs: [{ text: `Nomor : ${data.nomorAkta || '............................'}`, bold: true }], align: 'center' },
-    { type: 'br' },
+    { type: 'p', runs: [{ text: '' }], align: 'center' },
+    { type: 'p', runs: [{ text: `Pada hari ini, ${hariTanggal(data.tanggal)}.` }] },
+    { type: 'p', runs: [{ text: `Pukul ${waktuStr} (${waktuWords} Waktu Indonesia Barat).` }] },
     {
       type: 'p',
       runs: [
-        {
-          text: `Pada hari ini, ${hari}, tanggal ${tglHuruf}. Pukul ${waktuStr} (${waktuWords} Waktu Indonesia Bagian Barat). Berhadapan dengan saya, ${notarisNama}, Notaris di ${notarisTempat}, dengan dihadiri oleh saksi-saksi yang saya, Notaris kenal dan akan disebut pada bagian akhir akta ini :`,
-        },
+        { text: 'Berhadapan dengan saya, ' },
+        { text: 'NUKANTINI PUTRI PARINCHA, Sarjana Hukum, Magister Kenotariatan', bold: true },
+        { text: `, Notaris di ${notarisTempat}, dengan dihadiri oleh saksi-saksi yang saya, Notaris, kenal dan nama-namanya akan disebutkan pada bagian akhir akta ini :` },
       ],
     },
   ];
 }
 
-// ── 2. PENGHADAP + PENDAHULUAN (rujukan akta pendirian asal) ─────────────
 export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
   const blocks: Block[] = [];
   const newProfile = perubahanToCvProfile(data);
   const peseros = newProfile.peseros || [];
   const notarisTempat = data.notarisTempat || data.notaryDomicile || 'Kabupaten Bandung Barat';
+  const cleanName = cleanCompanyName(newProfile.namaCV || '').toUpperCase();
+  let pengurusCounter = 0;
+  const jabatanList = peseros.map((p) => jabatanPeseroAkta(p, p.role === 'PENGURUS' ? pengurusCounter++ : -1));
+  const ketuaIdx = Math.max(0, peseros.findIndex((p) => p.role === 'PENGURUS'));
+  const ketua = peseros[ketuaIdx];
+  const ketuaNama = (ketua?.name || '').toUpperCase();
+  const ketuaSal = (ketua?.salutation || 'Tuan').trim();
 
-  peseros.forEach((p, idx) => {
-    const tglLahirHuruf = dateToWords(p.birthDate || '');
-    const tglLahirAngka = formatDateStr(p.birthDate || '');
-    const sal = (p.salutation || 'Tuan').trim();
-    const nameText = (p.name || '').toUpperCase().trim();
-
-    const addrUnion = typeof p.address === 'object' ? p.address : null;
-    const addressObj: Address = typeof p.address === 'string'
-      ? {
-          fullAddress: p.address,
-          province: '',
-          city: '',
-          rt: '',
-          rw: '',
-          kelurahan: '',
-          kecamatan: '',
-        }
-      : {
-          fullAddress: addrUnion?.fullAddress || '',
-          province: addrUnion?.province || '',
-          city: addrUnion?.city || '',
-          rt: addrUnion?.rt || '',
-          rw: addrUnion?.rw || '',
-          kelurahan: addrUnion?.kelurahan || '',
-          kecamatan: addrUnion?.kecamatan || '',
-        };
-
-    const details = formatPersonDetails(
-      {
-        birthCity: p.birthCity,
-        birthDate: p.birthDate,
-        nationalityType: p.nationalityType || 'WNI',
-        nationality: p.nationality || 'Indonesia',
-        occupation: p.occupation,
-        address: addressObj,
-        nik: p.nik,
-      },
-      tglLahirAngka,
-      tglLahirHuruf,
-      true
-    );
-
+  if (ketua) {
+    blocks.push({ type: 'p', runs: identitasRuns(ketua) });
+    blocks.push({ type: 'list', runs: [{ text: `Untuk sementara berada di ${notarisTempat};` }] });
     blocks.push({
-      type: 'numbered',
-      num: idx + 1,
-      runs: [
-        { text: `${sal} ${nameText}`, bold: true },
-        { text: `${details};` },
-      ],
+      type: 'list',
+      runs: [{
+        text: `Dalam hal ini bertidak selaku Kuasa, demikian berdasarkan Risalah rapat yang ditandatangani dibawah tangan bermaterai cukup tertanggal ${formatAktaDate(data.rapatTanggal || data.tanggal || '')}, demikian sah mewakili untuk atas nama serta kepentingan dari :`,
+      }],
     });
+  }
+  let num = 0;
+  peseros.forEach((p, idx) => {
+    if (idx === ketuaIdx) return;
+    num += 1;
+    blocks.push({ type: 'numbered', num, runs: identitasRuns(p) });
+    blocks.push({ type: 'list', runs: [{ text: `Dalam hal ini hadir selaku ${jabatanList[idx]}${p.role === 'PENGURUS' ? ' Perseroan' : ''}.` }] });
   });
 
   blocks.push(
-    {
-      type: 'p',
-      runs: [{ text: `Keduanya berada di ${notarisTempat};` }],
-    },
-    {
-      type: 'p',
-      runs: [{ text: 'Para penghadap telah memperkenalkan diri kepada saya, Notaris.' }],
-    },
-    {
-      type: 'p',
-      runs: [
-        {
-          text: 'Para penghadap menerangkan terlebih dahulu :',
-        },
-      ],
-    },
-    {
-      type: 'list',
-      runs: [
-        {
-          text: `bahwa Perseroan Komanditer "CV. ${cleanCompanyName(data.oldData?.namaCV || newProfile.namaCV || '').toUpperCase()}” didirikan berdasarkan akta nomor ${data.aktaPendirianNomor || '............................'} tanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'} dibuat di hadapan ${data.aktaPendirianNotaris || 'Notaris'};`,
-        },
-      ],
-    },
-    {
-      type: 'list',
-      runs: [
-        {
-          text: 'bahwa para penghadap bermaksud mengubah anggaran dasar perseroan tersebut;',
-        },
-      ],
-    },
-    {
-      type: 'p',
-      runs: [
-        {
-          text: 'Selanjutnya para penghadap sepakat dan setuju untuk mengubah anggaran dasar perseroan sebagaimana diuraikan di bawah ini :',
-        },
-      ],
-    }
+    { type: 'p', runs: [{ text: 'Penghadap telah memperkenalkan dirinya kepada saya, Notaris.' }] },
+    { type: 'p', runs: [{ text: 'Penghadap dalam kedudukannya tersebut di atas menerangkan terlebih dahulu kepada saya, Notaris :' }] }
   );
 
+  // Riwayat perseroan (sama seperti notulen)
+  const riwayat: string[] = [
+    `Bahwa pada hari ${hariTanggal(data.rapatTanggal || data.tanggal)}, bertempat di Kantor Perseroan, pukul ${(data.rapatWaktu || data.waktu || '10:30 WIB').replace(':', '.')} (${timeToWords((data.rapatWaktu || data.waktu || '10:30 WIB').replace(' WIB', ''))} Waktu Indonesia Barat) telah diadakan Rapat Perseroan Komanditer CV. ${cleanName}, berkedudukan di ${data.oldData?.kotaKedudukan || newProfile.kotaKedudukan || '............................'}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'}, Nomor ${data.aktaPendirianNomor || '............................'} dibuat dihadapan ${data.aktaPendirianNotaris || '............................'}`,
+  ];
+  if (data.pendaftaranPnNomor || data.pendaftaranPnTanggal) {
+    riwayat.push(`telah didaftarkan dan dicatat dalam Register di Kepaniteraan Pengadilan Negeri ${data.pendaftaranPnKota || data.oldData?.kotaKedudukan || ''} tertanggal ${data.pendaftaranPnTanggal ? formatAktaDate(data.pendaftaranPnTanggal) : '............................'}, Nomor ${data.pendaftaranPnNomor || '............................'}`);
+  }
+  if (data.sabhPencatatanNomor) {
+    riwayat.push(`dan telah didaftarkan dan dicatat dalam Sistem Administrasi Badan Usaha berdasarkan Surat Keterangan Pencatatan Pendaftaran Nomor ${data.sabhPencatatanNomor}`);
+  }
+  if (data.aktaPerubahanTerakhirNomor || data.aktaPerubahanTerakhirTanggal) {
+    let seg = `telah mengalami perubahan berdasarkan Akta perubahan tanggal ${data.aktaPerubahanTerakhirTanggal ? formatAktaDate(data.aktaPerubahanTerakhirTanggal) : '............................'}, Nomor ${data.aktaPerubahanTerakhirNomor || '............................'} dibuat dihadapan ${data.aktaPerubahanTerakhirNotaris || '............................'}`;
+    if (data.sabhPerubahanNomor) {
+      seg += ` telah diterima dan terdaftar di Sistem Administrasi Badan Usaha berdasarkan Surat Keterangan Pendaftaran Perubahan Nomor ${data.sabhPerubahanNomor}${data.sabhPerubahanTanggal ? ` tanggal ${formatAktaDate(data.sabhPerubahanTanggal)}` : ''}`;
+    }
+    riwayat.push(seg);
+  }
+  blocks.push({ type: 'p', runs: [{ text: `${riwayat.join(' ')} (selanjutnya disebut sebagai “Perseroan”).` }] });
+  blocks.push({ type: 'p', runs: [{ text: `Bahwa ${ketuaSal} ${ketuaNama} tersebut di atas selaku ${jabatanList[ketuaIdx] || 'Direktur Utama'} Perseroan, sebagai ketua rapat;` }] });
+  const agendaTexts = PERUBAHAN_CV_AGENDA_KEYS.filter((k) => data.agenda?.[k]).map((k) => AGENDA_AKTA[k]);
+  blocks.push({ type: 'p', runs: [{ text: `Bahwa penghadap telah saling setuju dan sepakat untuk ${agendaTexts.join(' dan ')};` }] });
+  blocks.push({
+    type: 'p',
+    runs: [{
+      text: `Bahwa ${ketuaSal} ${ketuaNama} telah diberikan kuasa subtitusi untuk melakukan tindakan-tindakan yang diperlukan sehubungan dengan keputusan Rapat di atas, termasuk memberi keterangan-keterangan, membuat, minta dibuatkan dan menandatangani segala surat dan akta di hadapan Notaris dan umumnya menjalankan segala tindakan yang dianggap perlu dan berguna, tidak ada tindakan yang dikecualikan.`,
+    }],
+  });
+  blocks.push({
+    type: 'p',
+    runs: [{
+      text: 'Sehubungan dengan apa yang telah diterangkan terlebih dahulu itu, maka penghadap selanjutnya menerangkan bahwa berdasarkan kesepakatan bersama antara para pesero telah disetujui dan diputuskan sebagai berikut :',
+    }],
+  });
   return blocks;
 }
 
@@ -371,60 +390,103 @@ export function perubahanToCvProfile(data: PerubahanCVData): CVProfile {
   } as CVProfile;
 }
 
-// ── ASSEMBLER ────────────────────────────────────────────────────────────
-export function buildPerubahanCVBlocks(data: PerubahanCVData): Block[] {
+// ── Keputusan per agenda (narasi contoh akta) ─────────────────────────────
+function keputusanBlocks(data: PerubahanCVData): Block[] {
   const blocks: Block[] = [];
   const oldP = (data.oldData || {}) as CVProfile;
   const newP = perubahanToCvProfile(data);
+  const cleanName = cleanCompanyName(newP.namaCV || '').toUpperCase();
+  const p = (text: string, bold = false): Block => ({ type: 'p', runs: [{ text, bold }] });
+
+  if (data.agenda?.nama) {
+    blocks.push(p(`Menyetujui dan memutuskan untuk merubah nama perseroan yang semula CV. ${cleanCompanyName(oldP.namaCV || '').toUpperCase()} menjadi CV. ${cleanName}.`));
+  }
+  if (data.agenda?.kedudukan) {
+    blocks.push(p('Menyetujui dan memutuskan untuk merubah alamat perseroan yang semula :'));
+    blocks.push(p(`${oldP.alamatLengkapCV || '............................'}${oldP.kotaKedudukan ? `, ${oldP.kotaKedudukan}` : ''}.`));
+    blocks.push(p('Menjadi :', true));
+    blocks.push(p(`${newP.alamatLengkapCV || '............................'}${newP.kotaKedudukan ? `, ${newP.kotaKedudukan}` : ''}.`));
+  }
+  if (data.agenda?.kbli) {
+    blocks.push(p('Menyetujui dan memutuskan untuk merubah maksud dan tujuan serta kegiatan usaha, menjadi sebagai berikut :'));
+    blocks.push(p('Maksud dan tujuan Perseroan ialah berusaha dalam bidang :'));
+    const bidang: string[] = [];
+    for (const item of newP.kbliItems || []) {
+      const cat = (item.categoryName || '').trim();
+      if (cat && !bidang.some((b) => b.toLowerCase() === cat.toLowerCase())) bidang.push(toTitleCase(cat));
+    }
+    bidang.forEach((b, i) => blocks.push(p(`${b}${i === bidang.length - 1 ? '.' : ';'}`)));
+    blocks.push(p('Untuk mencapai maksud dan tujuan tersebut di atas Perseroan dapat melaksanakan kegiatan usaha sebagai berikut :'));
+    for (const item of newP.kbliItems || []) {
+      const code = item.code || item.id || '';
+      const title = (item.name || item.description || '').toUpperCase();
+      blocks.push(p(`${code} - ${title};`, true));
+      const uraian = (item.uraian || item.description || '').trim();
+      if (uraian && uraian.toUpperCase() !== title) {
+        const norm = uraian.replace(/\s+-(?=[a-z])/g, '\n- ');
+        for (const line of norm.split(/\n+/)) {
+          const t = line.trim().replace(/^-+\s*/, '');
+          if (t) blocks.push(p(t));
+        }
+      }
+    }
+  }
+  if (data.agenda?.pesero || data.agenda?.pengurus) {
+    const d = diffPeseros(oldP.peseros || [], newP.peseros || []);
+    const segs: string[] = [];
+    if (d.added.length) segs.push(`pesero yang masuk : ${d.added.map((x) => `${x.salutation || 'Tuan'} ${(x.name || '').toUpperCase()}`).join('; ')}`);
+    if (d.removed.length) segs.push(`pesero yang keluar : ${d.removed.map((x) => `${x.salutation || 'Tuan'} ${(x.name || '').toUpperCase()}`).join('; ')}`);
+    blocks.push(p(`Menyetujui dan memutuskan perubahan susunan pesero dan pengurus perseroan${segs.length ? `, yaitu ${segs.join(', dan ')}` : ''}, sehingga susunan pesero perseroan menjadi sebagai berikut :`));
+    let counter = 0;
+    for (const pesero of newP.peseros || []) {
+      const jabatan = jabatanPeseroAkta(pesero, pesero.role === 'PENGURUS' ? counter++ : -1);
+      blocks.push({ type: 'list', runs: [{ text: `${pesero.salutation || 'Tuan'} ${(pesero.name || '').toUpperCase()} selaku ${jabatan}${pesero.role === 'PENGURUS' ? ' Perseroan' : ''};` }] });
+    }
+  }
+  if (data.agenda?.modal) {
+    blocks.push(p(`Menyetujui dan memutuskan untuk merubah modal perseroan yang semula sebesar Rp. ${formatNumber(oldP.modalTotal || 0)},- (${terbilang(oldP.modalTotal || 0)} rupiah) menjadi sebesar Rp. ${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah).`));
+  }
+  if (data.agenda?.jangkaWaktu) {
+    blocks.push(p(`Menyetujui dan memutuskan untuk merubah jangka waktu berdirinya perseroan yang semula ${oldP.duration || 'tidak terbatas'} menjadi ${newP.duration || 'tidak terbatas'}.`));
+  }
+  return blocks;
+}
+
+// ── ASSEMBLER ────────────────────────────────────────────────────────────
+export function buildPerubahanCVBlocks(data: PerubahanCVData): Block[] {
+  const blocks: Block[] = [];
+  const newP = perubahanToCvProfile(data);
+  const cleanName = cleanCompanyName(newP.namaCV || '').toUpperCase();
 
   blocks.push(...createPerubahanCvOpening(data));
   blocks.push(...createPerubahanCvPenghadap(data));
+  blocks.push(...keputusanBlocks(data));
 
-  // Agenda yang diubah, diurutkan mengikuti nomor pasal.
-  const agendaByPasal: { pasal: number; agendas: PerubahanCVAgendaKey[] }[] = [];
-  const seenPasal = new Set<number>();
-  for (const key of PERUBAHAN_CV_AGENDA_KEYS) {
-    if (!data.agenda?.[key]) continue;
-    for (const p of PERUBAHAN_CV_AGENDA_PASAL[key]) {
-      if (!seenPasal.has(p)) {
-        seenPasal.add(p);
-        agendaByPasal.push({ pasal: p, agendas: [key] });
-      } else {
-        agendaByPasal.find((a) => a.pasal === p)?.agendas.push(key);
-      }
-    }
+  blocks.push({
+    type: 'p',
+    runs: [{
+      text: `Anggaran Dasar Perseroan Komanditer CV. ${cleanName} tersebut tetap berlaku sebagaimana terurai dalam Akta Pendirian tertanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'}, Nomor ${data.aktaPendirianNomor || '............................'} dibuat dihadapan ${data.aktaPendirianNotaris || '............................'}, sepanjang tidak diubah dengan akta ini.`,
+    }],
+  });
+  blocks.push({
+    type: 'p',
+    runs: [{
+      text: `Dari segala sesuatu yang berkaitan dengan Akta Perubahan ini dan segala akibatnya, penghadap bertanggung jawab atas kebenaran dan keaslian data, dokumen dan keterangan yang disampaikan kepada saya, Notaris sehingga apabila di kemudian hari dibuktikan adalah tidak benar atau palsu, Notaris dibebaskan dari segala tuntutan maupun gugat dalam bentuk apapun, dan penghadap dalam tindakannya tersebut di atas memilih domisili yang tetap dan umum di Pengadilan Negeri ${data.oldData?.kotaKedudukan || newP.kotaKedudukan || '............................'}.`,
+    }],
+  });
+  const penutup = createCvPenutup(newP);
+  // Blok tanda tangan notaris: Minuta menjorok, Diberikan lebih menjorok,
+  // Notaris di ... dan nama di kanan dengan ruang tanda tangan.
+  for (const b of penutup) {
+    const text = (b as any).runs?.map((r: any) => r.text).join('') || '';
+    if (text.startsWith('Minuta Akta')) (b as any).indentLeft = 567;
+    if (text.startsWith('Diberikan sebagai salinan')) (b as any).indentLeft = 1134;
+    if (text.startsWith('Notaris di ')) { (b as any).align = 'right-center'; (b as any).indentLeft = 2835; }
+    if (text.includes('NUKANTINI PUTRI PARINCHA')) { (b as any).align = 'right-center'; (b as any).indentLeft = 2835; }
   }
-  agendaByPasal.sort((a, b) => a.pasal - b.pasal);
-  const summarizedAgendas = new Set<string>();
-
-  for (const { pasal, agendas } of agendaByPasal) {
-    // Ringkasan perubahan tiap agenda hanya muncul sekali, di pasal
-    // pertamanya. Agenda pesero & pengurus berbagi satu ringkasan yang sama
-    // (diff pesero), jadi keduanya dihitung sebagai satu kunci 'pesero'.
-    for (const agenda of agendas) {
-      const summaryKey = agenda === 'pengurus' ? 'pesero' : agenda;
-      if (!summarizedAgendas.has(summaryKey)) {
-        summarizedAgendas.add(summaryKey);
-        blocks.push(...agendaSummaryBlocks(data, agenda));
-      }
-    }
-    blocks.push(...pasalOldNewBlocks(pasal, oldP, newP));
-  }
-
-  // Penutup: pasal lain tetap berlaku + penutup baku (saksi, tanda tangan).
-  blocks.push(
-    {
-      type: 'p',
-      runs: [
-        {
-          text: 'Pasal-pasal lain dalam anggaran dasar perseroan yang tidak diubah dengan akta ini tetap berlaku dan mempunyai kekuatan hukum yang sama seperti semula.',
-        },
-      ],
-    },
-    { type: 'br' }
-  );
-  blocks.push(...createCvPenutup(newP));
-
+  const nameIdx = penutup.findIndex((b) => ((b as any).runs?.map((r: any) => r.text).join('') || '').includes('NUKANTINI PUTRI PARINCHA'));
+  if (nameIdx > 0) penutup.splice(nameIdx, 0, { type: 'p', runs: [{ text: '' }], align: 'center' }, { type: 'p', runs: [{ text: '' }], align: 'center' }, { type: 'p', runs: [{ text: '' }], align: 'center' });
+  blocks.push(...penutup);
   return blocks;
 }
 

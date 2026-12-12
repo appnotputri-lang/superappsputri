@@ -9,6 +9,8 @@ import {
   AlignmentType,
   LeaderType,
   TabStopType,
+  Footer,
+  PageNumber,
 } from "docx";
 import { saveAs } from "file-saver";
 import {
@@ -82,9 +84,9 @@ function blockTokens(block: Block): FormatToken[] {
 }
 
 function blockIndent(block: Block): { left: number; hanging: number } | undefined {
-  if (block.type === "numbered" || block.type === "saksi") return { left: 720, hanging: 360 };
-  if (block.type === "sub-numbered") return { left: 1080, hanging: 360 };
-  if (block.type === "list" || block.type === "pesero-modal") return { left: 720, hanging: 360 };
+  if (block.type === "numbered" || block.type === "saksi") return { left: 425, hanging: 425 };
+  if (block.type === "sub-numbered") return { left: 709, hanging: 283 };
+  if (block.type === "list" || block.type === "pesero-modal") return { left: 425, hanging: 283 };
   return undefined;
 }
 
@@ -167,7 +169,11 @@ export async function generatePerubahanCVDocx(
         tabStops: isCentered ? [] : [HYPHEN_TAB],
         alignment: isCentered ? AlignmentType.CENTER : AlignmentType.LEFT,
         spacing: { before: 0, after: 0, line: 480 },
-        indent: indent ? { left: indent.left, hanging: indent.hanging } : undefined,
+        indent: indent
+          ? { left: indent.left, hanging: indent.hanging }
+          : (block as any).indentLeft
+            ? { left: (block as any).indentLeft }
+            : undefined,
       })
     );
   }
@@ -177,13 +183,30 @@ export async function generatePerubahanCVDocx(
       {
         properties: {
           page: {
+            // Margin sama seperti contoh Akta RUPS LB
             margin: {
               top: 1418,
-              right: 1134,
+              right: 618,
               bottom: 1418,
               left: 2268,
+              header: 708,
+              footer: 708,
             },
           },
+        },
+        footers: {
+          default: new Footer({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new TextRun({ text: "- ", font: FONT, size: FONT_SIZE }),
+                  new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: FONT_SIZE }),
+                  new TextRun({ text: " -", font: FONT, size: FONT_SIZE }),
+                ],
+              }),
+            ],
+          }),
         },
         children: docChildren,
       },

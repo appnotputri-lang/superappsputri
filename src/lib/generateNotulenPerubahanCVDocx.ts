@@ -212,7 +212,7 @@ export async function generateNotulenPerubahanCVDocx(
     riwayat.push(seg);
   }
   riwayat.push(
-    `diadakan pada hari ${hariNama(data.tanggal)}, tanggal ${tglPanjang(data.tanggal)}, bertempat di Kantor Perseroan, pukul ${jamTitik(data.waktu)} WIB.`
+    `diadakan pada hari ${hariNama(data.rapatTanggal || data.tanggal)}, tanggal ${tglPanjang(data.rapatTanggal || data.tanggal)}, bertempat di Kantor Perseroan, pukul ${jamTitik(data.rapatWaktu || data.waktu)} WIB.`
   );
   const riwayatText = riwayat.join(", ");
   const rapatMark = "“Rapat”";
@@ -381,7 +381,7 @@ export async function generateNotulenPerubahanCVDocx(
   // ── VII. PENUTUP ──
   children.push(heading("VII", "PENUTUP"));
   children.push(para([{
-    text: `Akhirnya, oleh karena sudah tidak ada hal-hal lain yang perlu dibicarakan lagi, maka Ketua Rapat menutup Rapat ini pada jam ${jamTambahSatu(data.waktu)} WIB.`,
+    text: `Akhirnya, oleh karena sudah tidak ada hal-hal lain yang perlu dibicarakan lagi, maka Ketua Rapat menutup Rapat ini pada jam ${jamTambahSatu(data.rapatWaktu || data.waktu)} WIB.`,
   }], {}));
   children.push(blank());
   children.push(para([{ text: "KETUA RAPAT,", bold: true }]));
@@ -410,7 +410,7 @@ export async function generateNotulenPerubahanCVDocx(
   children.push(para([{ text: "DAFTAR HADIR", bold: true }], { align: AlignmentType.CENTER, after: 120 }));
   children.push(para([{ text: "RAPAT PERSERO", bold: true }], { align: AlignmentType.CENTER, after: 120 }));
   children.push(para([{ text: `CV. ${namaBaru}`, bold: true }], { align: AlignmentType.CENTER, after: 120 }));
-  children.push(para([{ text: `TANGGAL ${tglPanjang(data.tanggal)}`, bold: true }], { align: AlignmentType.CENTER, after: 480 }));
+  children.push(para([{ text: `TANGGAL ${tglPanjang(data.rapatTanggal || data.tanggal)}`, bold: true }], { align: AlignmentType.CENTER, after: 480 }));
 
   const colWidths = [600, 2500, 2500, 2904];
   const cell = (text: string, bold = false, center = false, col = 0) =>
