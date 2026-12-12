@@ -907,6 +907,7 @@ export interface Pesero {
   } | string;
   nik: string;
   role: 'PENGURUS' | 'KOMANDITER';   // Pengurus = Komplementer/Direktur, Komanditer = Pesero Pasif
+  jabatan?: 'Direktur Utama' | 'Direktur' | 'Wakil Direktur' | 'Persero Komanditer';
   modalContribution: number;         // Nilai modal yang disetorkan pesero
 }
 

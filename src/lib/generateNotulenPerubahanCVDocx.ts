@@ -108,6 +108,7 @@ function blank(): Paragraph {
 }
 
 function jabatanPesero(p: Pesero, pengurusIndex: number): string {
+  if (p.jabatan) return p.jabatan;
   if (p.role === "KOMANDITER") return "Persero Komanditer";
   return pengurusIndex === 0 ? "Direktur Utama" : "Direktur";
 }

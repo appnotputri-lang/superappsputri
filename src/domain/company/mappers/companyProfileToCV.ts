@@ -19,9 +19,18 @@ export function mapCompanyProfileToCV(profile: any, prev?: Partial<CVProfile>): 
 
   const rawPeseros = (profile.peseros !== undefined ? profile.peseros : (profile.peseroList !== undefined ? profile.peseroList : (profile.shareholders !== undefined ? profile.shareholders : prev?.peseros))) || [];
   const peseros: Pesero[] = rawPeseros.map((s: any) => {
-    const pos = String(s.managementPosition || '').toUpperCase();
+    const pos = String(s.managementPosition || s.jabatan || '').toUpperCase();
     const isKomanditer = (s.role === 'KOMANDITER') || pos.includes('KOMANDITER') || pos.includes('KOMISARIS') || (!s.isManagement && !s.role);
     const role: 'PENGURUS' | 'KOMANDITER' = isKomanditer ? 'KOMANDITER' : 'PENGURUS';
+    const jabatan: Pesero['jabatan'] = isKomanditer
+      ? 'Persero Komanditer'
+      : pos.includes('UTAMA')
+        ? 'Direktur Utama'
+        : pos.includes('WAKIL')
+          ? 'Wakil Direktur'
+          : pos.includes('DIREKTUR')
+            ? 'Direktur'
+            : undefined;
     
     let addr = s.address || '';
     if (typeof s.address === 'object' && s.address !== null) {
@@ -48,6 +57,7 @@ export function mapCompanyProfileToCV(profile: any, prev?: Partial<CVProfile>): 
       address: addr,
       nik: s.nik || '',
       role,
+      jabatan,
       modalContribution: Number(s.modalContribution || s.capitalAmount || s.sharesOwned || 0),
     };
   });

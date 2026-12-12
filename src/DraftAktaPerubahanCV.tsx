@@ -844,13 +844,21 @@ export default function DraftAktaPerubahanCV({
                           />
                         </div>
                         <div>
-                          <AhuLabel label="Peran" required />
+                          <AhuLabel label="Jabatan" required />
                           <AhuSelect
-                            value={pesero.role || 'PENGURUS'}
-                            onChange={(e) => handleUpdatePesero(pesero.id || '', { role: e.target.value as any }, 'pengurus')}
+                            value={pesero.jabatan || (pesero.role === 'KOMANDITER' ? 'Persero Komanditer' : 'Direktur')}
+                            onChange={(e) => {
+                              const jabatan = e.target.value as any;
+                              handleUpdatePesero(pesero.id || '', {
+                                jabatan,
+                                role: jabatan === 'Persero Komanditer' ? 'KOMANDITER' : 'PENGURUS',
+                              }, 'pengurus');
+                            }}
                           >
-                            <option value="PENGURUS">PENGURUS (Komplementer / Direktur)</option>
-                            <option value="KOMANDITER">KOMANDITER (Pesero Pasif)</option>
+                            <option value="Direktur Utama">Direktur Utama</option>
+                            <option value="Direktur">Direktur</option>
+                            <option value="Wakil Direktur">Wakil Direktur</option>
+                            <option value="Persero Komanditer">Persero Komanditer</option>
                           </AhuSelect>
                         </div>
                         <div>
