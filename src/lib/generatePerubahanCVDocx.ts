@@ -208,8 +208,8 @@ export async function generatePerubahanCVDocx(
               right: 618,
               bottom: 1418,
               left: 2268,
-              header: 708,
-              footer: 708,
+              // jarak header/footer tidak diatur, ikut default yang sama
+              // seperti renderer akta RUPS LB
             },
           },
         },
@@ -218,10 +218,10 @@ export async function generatePerubahanCVDocx(
             children: [
               new Paragraph({
                 alignment: AlignmentType.CENTER,
+                // spasi footer sama seperti akta RUPS LB (default style line 480)
+                spacing: { before: 0, after: 0, line: 480 },
                 children: [
-                  new TextRun({ text: "- ", font: FONT, size: FONT_SIZE }),
-                  new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: FONT_SIZE }),
-                  new TextRun({ text: " -", font: FONT, size: FONT_SIZE }),
+                  new TextRun({ children: ["- ", PageNumber.CURRENT, " -"], font: FONT, size: FONT_SIZE }),
                 ],
               }),
             ],
