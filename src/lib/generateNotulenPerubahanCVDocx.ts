@@ -22,7 +22,7 @@ import {
 import { saveAs } from "file-saver";
 import { PerubahanCVData, Pesero, PERUBAHAN_CV_AGENDA_KEYS } from "../../types";
 import { perubahanToCvProfile, diffPeseros, hasAnyAgenda } from "./perubahanCvContentBlocks";
-import { cleanCompanyName, formatNumber, terbilang, toTitleCase } from "./formatter";
+import { cleanCompanyName, formatNumber, terbilang } from "./formatter";
 import { parseKbliDescription } from "./kbliConstants";
 
 const FONT = "Arial";
@@ -292,14 +292,14 @@ export async function generateNotulenPerubahanCVDocx(
   }
 
   if (data.agenda?.kbli) {
-    keputusan([{ text: "Menyetujui dan memutuskan untuk merubah maksud dan tujuan serta kegiatan usaha, menjadi sebagai berikut :" }]);
+    keputusan([{ text: "Menyetujui dan memutuskan untuk mengubah ketentuan Pasal 3 Anggaran Dasar Perseroan mengenai Maksud dan Tujuan serta Kegiatan Usaha, sehingga selanjutnya menjadi berbunyi sebagai berikut :" }]);
     children.push(para([{ text: "Maksud dan Tujuan Perseroan adalah berusaha dalam bidang :" }], { numbering: "kbli-sub" }));
     const bidang: string[] = [];
     for (const item of newP.kbliItems || []) {
       const cat = (item.categoryName || "").trim();
-      if (cat && !bidang.some((b) => b.toLowerCase() === cat.toLowerCase())) bidang.push(toTitleCase(cat));
+      if (cat && !bidang.some((b) => b.toLowerCase() === cat.toLowerCase())) bidang.push(cat.toUpperCase());
     }
-    if (bidang.length === 0 && newP.mainActivityDescription) bidang.push(newP.mainActivityDescription);
+    if (bidang.length === 0 && newP.mainActivityDescription) bidang.push(newP.mainActivityDescription.toUpperCase());
     for (const b of bidang) {
       children.push(para([{ text: b }], { numbering: "bidang" }));
     }

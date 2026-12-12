@@ -32,7 +32,6 @@ import {
   timeToWords,
   cleanCompanyName,
   formatPersonDetails,
-  toTitleCase,
 } from './formatter';
 
 // ── Agenda → pasal yang diubah (urut, tanpa duplikat) ─────────────────────
@@ -408,25 +407,29 @@ function keputusanBlocks(data: PerubahanCVData): Block[] {
     blocks.push(p(`${newP.alamatLengkapCV || '............................'}${newP.kotaKedudukan ? `, ${newP.kotaKedudukan}` : ''}.`));
   }
   if (data.agenda?.kbli) {
-    blocks.push(p('Menyetujui dan memutuskan untuk merubah maksud dan tujuan serta kegiatan usaha, menjadi sebagai berikut :'));
-    blocks.push(p('Maksud dan tujuan Perseroan ialah berusaha dalam bidang :'));
+    // Pola KBLI sama persis akta RUPS LB: keputusan bernomor, sub 1)
+    // bidang bullet huruf besar, sub 2) KBLI bullet tebal + uraian.
+    blocks.push(p('Menyetujui dan memutuskan untuk mengubah ketentuan Pasal 3 Anggaran Dasar Perseroan mengenai Maksud dan Tujuan serta Kegiatan Usaha, sehingga selanjutnya menjadi berbunyi sebagai berikut :'));
+    blocks.push({ type: 'sub-numbered', num: '1)', indentLeft: 426, runs: [{ text: 'Maksud dan Tujuan Perseroan adalah berusaha dalam bidang :' }] } as Block);
     const bidang: string[] = [];
     for (const item of newP.kbliItems || []) {
       const cat = (item.categoryName || '').trim();
-      if (cat && !bidang.some((b) => b.toLowerCase() === cat.toLowerCase())) bidang.push(toTitleCase(cat));
+      if (cat && !bidang.some((b) => b.toLowerCase() === cat.toLowerCase())) bidang.push(cat.toUpperCase());
     }
-    bidang.forEach((b, i) => blocks.push(p(`${b}${i === bidang.length - 1 ? '.' : ';'}`)));
-    blocks.push(p('Untuk mencapai maksud dan tujuan tersebut di atas Perseroan dapat melaksanakan kegiatan usaha sebagai berikut :'));
+    bidang.forEach((b) => blocks.push({ type: 'list', indentLeft: 709, runs: [{ text: b }] } as Block));
+    blocks.push({ type: 'sub-numbered', num: '2)', indentLeft: 426, runs: [{ text: 'Untuk mencapai maksud dan tujuan tersebut diatas, perseroan dapat melaksanakan kegiatan usaha sebagai berikut :' }] } as Block);
     for (const item of newP.kbliItems || []) {
       const code = item.code || item.id || '';
-      const title = (item.name || item.description || '').toUpperCase();
-      blocks.push(p(`${code} - ${title};`, true));
+      const title = (item.name || '').toUpperCase();
+      blocks.push({ type: 'list', indentLeft: 709, runs: [{ text: `${code} - ${title};`, bold: true }] } as Block);
       const uraian = (item.uraian || item.description || '').trim();
       if (uraian && uraian.toUpperCase() !== title) {
         const norm = uraian.replace(/\s+-(?=[a-z])/g, '\n- ');
         for (const line of norm.split(/\n+/)) {
-          const t = line.trim().replace(/^-+\s*/, '');
-          if (t) blocks.push(p(t));
+          const t = line.trim();
+          if (!t) continue;
+          if (t.startsWith('-')) blocks.push({ type: 'list', indentLeft: 709, runs: [{ text: t.replace(/^-+\s*/, '') }] } as Block);
+          else blocks.push({ type: 'p', indentLeft: 709, runs: [{ text: t }] } as Block);
         }
       }
     }

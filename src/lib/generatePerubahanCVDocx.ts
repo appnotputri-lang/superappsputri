@@ -85,7 +85,7 @@ function blockTokens(block: Block): FormatToken[] {
 }
 
 function blockIndent(block: Block): { left: number; hanging: number } | undefined {
-  if ((block as any).indentLeft) return { left: (block as any).indentLeft, hanging: 426 };
+  if ((block as any).indentLeft) return { left: (block as any).indentLeft, hanging: block.type === "list" ? 283 : 426 };
   if (block.type === "numbered" || block.type === "saksi") return { left: 709, hanging: 426 };
   if (block.type === "sub-numbered") return { left: 709, hanging: 283 };
   if (block.type === "list" || block.type === "pesero-modal") return { left: 426, hanging: 426 };
