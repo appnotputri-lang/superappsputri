@@ -25,7 +25,7 @@ import { FormatToken, parseTextRuns } from "./notaryWrapper";
 
 const FONT = "Century Gothic";
 const FONT_SIZE = 20; // 10pt
-const TAB_LINE_END = 8364;
+const TAB_LINE_END = 9020; // lebar isi A4 (11906 - margin kiri 2268 - kanan 618), sama TAB_KANAN akta RUPS LB
 const HYPHEN_TAB = {
   type: TabStopType.RIGHT,
   position: TAB_LINE_END,
@@ -201,7 +201,8 @@ export async function generatePerubahanCVDocx(
       {
         properties: {
           page: {
-            // Margin sama seperti contoh Akta RUPS LB
+            // Ukuran halaman A4 + margin sama seperti Akta RUPS LB
+            size: { width: 11906, height: 16838 },
             margin: {
               top: 1418,
               right: 618,
