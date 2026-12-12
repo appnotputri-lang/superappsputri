@@ -213,7 +213,7 @@ export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
     if (idx === ketuaIdx) return;
     num += 1;
     blocks.push({ type: 'numbered', num, runs: identitasRuns(p) });
-    blocks.push({ type: 'list', runs: [{ text: `Dalam hal ini hadir selaku ${jabatanList[idx]}${p.role === 'PENGURUS' ? ' Perseroan' : ''}.` }] });
+    blocks.push({ type: 'list', indentLeft: 1134, runs: [{ text: `Dalam hal ini hadir selaku ${jabatanList[idx]}${p.role === 'PENGURUS' ? ' Perseroan' : ''}.` }] } as Block);
   });
 
   blocks.push(

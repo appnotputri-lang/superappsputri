@@ -541,6 +541,17 @@ export default function DraftAktaPerubahanCV({
                 onChange={(e) => updateNew({ rapatTanggal: e.target.value })}
               />
             </div>
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 text-[13px] font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(data.garisDraft)}
+                  onChange={(e) => updateNew({ garisDraft: e.target.checked })}
+                  className="h-4 w-4 accent-blue-600"
+                />
+                Garis draft akta (pinggir, atas, bawah)
+              </label>
+            </div>
             <div>
               <AhuLabel label="Jam Rapat" />
               <AhuInput

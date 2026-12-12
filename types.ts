@@ -1035,6 +1035,7 @@ export interface PerubahanCVData {
   sabhPerubahanTanggal?: string;
   rapatTanggal?: string;
   rapatWaktu?: string;
+  garisDraft?: boolean;
   // Agenda yang diubah.
   agenda: PerubahanCVAgenda;
   // Keadaan CV sebelum perubahan.

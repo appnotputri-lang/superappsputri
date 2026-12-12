@@ -13,6 +13,7 @@ import {
   PageNumber,
 } from "docx";
 import { saveAs } from "file-saver";
+import JSZip from "jszip";
 import {
   buildPerubahanCVBlocks,
   hasAnyAgenda,
@@ -84,9 +85,10 @@ function blockTokens(block: Block): FormatToken[] {
 }
 
 function blockIndent(block: Block): { left: number; hanging: number } | undefined {
-  if (block.type === "numbered" || block.type === "saksi") return { left: 425, hanging: 425 };
+  if ((block as any).indentLeft) return { left: (block as any).indentLeft, hanging: 426 };
+  if (block.type === "numbered" || block.type === "saksi") return { left: 709, hanging: 426 };
   if (block.type === "sub-numbered") return { left: 709, hanging: 283 };
-  if (block.type === "list" || block.type === "pesero-modal") return { left: 425, hanging: 283 };
+  if (block.type === "list" || block.type === "pesero-modal") return { left: 426, hanging: 426 };
   return undefined;
 }
 
@@ -160,20 +162,36 @@ export async function generatePerubahanCVDocx(
 
     const tokens = blockTokens(block);
     const isCentered = block.type === "p" && ((block as any).align === "center" || (block as any).align === "right-center");
-    const textRuns = makeWrappedRuns(tokens, getBlockLineWidth(block), !isCentered);
     const indent = blockIndent(block);
 
+    // Blok bernomor/strip dipecah per baris: baris pertama hanging,
+    // baris lanjutan indent penuh — garis pinggir mengikuti pola itu.
+    if (indent && !isCentered) {
+      const lines = parseTextRuns(tokens, getBlockLineWidth(block));
+      lines.forEach((line, li) => {
+        const children: TextRun[] = line.map((token) => makeTextRun(token));
+        children.push(new TextRun({ text: "\t", font: FONT, size: FONT_SIZE }));
+        docChildren.push(
+          new Paragraph({
+            children,
+            tabStops: [HYPHEN_TAB],
+            alignment: AlignmentType.LEFT,
+            spacing: { before: 0, after: 0, line: 480 },
+            indent: li === 0 ? { left: indent.left, hanging: indent.hanging } : { left: indent.left },
+          })
+        );
+      });
+      continue;
+    }
+
+    const textRuns = makeWrappedRuns(tokens, getBlockLineWidth(block), !isCentered);
     docChildren.push(
       new Paragraph({
         children: textRuns,
         tabStops: isCentered ? [] : [HYPHEN_TAB],
         alignment: isCentered ? AlignmentType.CENTER : AlignmentType.LEFT,
         spacing: { before: 0, after: 0, line: 480 },
-        indent: indent
-          ? { left: indent.left, hanging: indent.hanging }
-          : (block as any).indentLeft
-            ? { left: (block as any).indentLeft }
-            : undefined,
+        indent: (block as any).indentLeft ? { left: (block as any).indentLeft } : undefined,
       })
     );
   }
@@ -213,7 +231,70 @@ export async function generatePerubahanCVDocx(
     ],
   });
 
-  const blob = await Packer.toBlob(doc);
+  let blob = await Packer.toBlob(doc);
+
+  // Opsi garis draft: garis pinggir kiri di semua paragraf, garis atas di
+  // paragraf pertama, garis bawah penutup di paragraf terakhir (biru).
+  if (data.garisDraft) {
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+    const docFile = zip.file("word/document.xml");
+    if (docFile) {
+      let xml = await docFile.async("string");
+      const line = (edge: string) =>
+        `<w:${edge} w:val="single" w:sz="12" w:space="4" w:color="00B0F0"/>`;
+      const paras = xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || [];
+      const topIdx = Math.max(0, paras.findIndex((para) => para.replace(/<[^>]+>/g, "").includes("Pada hari ini")));
+      // Garis atas/bawah contoh adalah coretan pendek manual di ujung garis
+      // pinggir; dibuat otomatis sebagai shape garis melayang (anchor).
+      // Coretan atas/bawah persis contoh Akta RUPS LB: v:line #00b0f0
+      // 1.5pt, panjang ~28.8pt, miring 8.35pt; atas flip:y.
+      const tick = (id: number, flip: boolean, from: string, to: string) =>
+        `<w:r><w:pict><v:line xmlns:v="urn:schemas-microsoft-com:vml" id="Straight Connector ${id}" ` +
+        `style="position:absolute;${flip ? "flip:y;" : ""}z-index:${251659264 + id * 2048};visibility:visible;` +
+        `mso-wrap-style:square;mso-width-percent:0;mso-height-percent:0;mso-wrap-distance-left:9pt;` +
+        `mso-wrap-distance-top:0;mso-wrap-distance-right:9pt;mso-wrap-distance-bottom:0;` +
+        `mso-position-horizontal:absolute;mso-position-horizontal-relative:text;` +
+        `mso-position-vertical:absolute;mso-position-vertical-relative:text;` +
+        `mso-width-relative:margin;mso-height-relative:margin" ` +
+        `from="${from}" to="${to}" strokecolor="#00b0f0" strokeweight="1.5pt"/></w:pict></w:r>`;
+      const endIdx = paras.findIndex((para) => para.replace(/<[^>]+>/g, "").includes("Diberikan sebagai salinan"));
+      const LINES_PER_PAGE = 29;
+      let pageCapacity = LINES_PER_PAGE - Math.max(0, topIdx - 1);
+      const pageBottom = new Set<number>();
+      const pageTop = new Set<number>();
+      let lineCount = 0;
+      paras.forEach((para, i) => {
+        if (i < topIdx - 1) return;
+        const lines = (para.match(/<w:br\/>/g) || []).length + 1;
+        if (lineCount > 0 && lineCount + lines > pageCapacity) {
+          pageBottom.add(i - 1);
+          pageTop.add(i);
+          lineCount = lines;
+          pageCapacity = LINES_PER_PAGE;
+        } else {
+          lineCount += lines;
+        }
+      });
+      paras.forEach((para, i) => {
+        const edges = i >= topIdx - 1 && (endIdx < 0 || i <= endIdx) ? line("left") : "";
+        const pBdr = edges ? `<w:pBdr>${edges}</w:pBdr>` : "";
+        // pBdr harus sebelum tabs/spacing/ind/jc agar dibaca Word
+        const next = para.includes("<w:pPr>")
+          ? para.replace(/<w:(tabs|spacing|ind|jc|textAlignment|rPr)[ >]/, (m) => `${pBdr}${m}`)
+          : para.replace(/<w:p(\s[^>]*)?>/, (m) => `${m}<w:pPr>${pBdr}</w:pPr>`);
+        let withTick = next;
+        const addTick = (t: string) =>
+          withTick.replace(/(<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:pPr>)/, `$1${t}`);
+        if (i === topIdx - 1) withTick = addTick(tick(8, true, "-10.9pt,17.6pt", "15pt,25.95pt"));
+        if (pageBottom.has(i)) withTick = addTick(tick(20 + i, false, "-10.9pt,41.5pt", "17.9pt,49.85pt"));
+        if (pageTop.has(i)) withTick = addTick(tick(40 + i, true, "-10.9pt,2pt", "17.9pt,10.35pt"));
+        if (i === endIdx) withTick = addTick(tick(1, false, "-10.9pt,17.55pt", "17.9pt,25.9pt"));
+        xml = xml.replace(para, withTick);
+      });
+      zip.file("word/document.xml", xml);
+      blob = await zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    }
+  }
   const filename = perubahanCvTitle(data);
 
   if (returnBlob) {
