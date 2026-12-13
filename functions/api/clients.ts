@@ -4,6 +4,23 @@ import { requireAuth } from '../_lib/authGuard';
 // Tabel client_directory dibuat lewat functions/schema.sql; tidak dicek
 // ulang per request supaya hemat query D1.
 
+// Cache edge Cloudflare untuk tarikan direktori lengkap (login/context).
+// Daftar per halaman dan pencarian tidak di-cache supaya selalu segar.
+// Cache dibuang setiap ada simpan/hapus/migrasi klien.
+const DIRECTORY_CACHE_PATH = '/api/clients?limit=10000';
+
+function directoryCacheKey(request: Request): Request {
+  return new Request(new URL(DIRECTORY_CACHE_PATH, request.url).toString());
+}
+
+async function purgeDirectoryCache(request: Request): Promise<void> {
+  try {
+    await (globalThis as any).caches.default.delete(directoryCacheKey(request));
+  } catch (e) {
+    console.warn('[Clients API] Gagal membuang cache direktori:', e);
+  }
+}
+
 export const onRequestGet = async (context: any) => {
   const { request, env } = context;
   const db = env.DB;
@@ -18,6 +35,27 @@ export const onRequestGet = async (context: any) => {
     const clientType = url.searchParams.get('clientType');
     const archived = url.searchParams.get('archived');
     const searchVal = url.searchParams.get('search') || url.searchParams.get('q');
+
+    // Hanya tarikan direktori lengkap yang boleh di-cache di edge.
+    const cacheable =
+      limitVal >= 10000 &&
+      offsetVal === 0 &&
+      !clientType &&
+      !archived &&
+      !searchVal &&
+      url.searchParams.get('includeCount') !== 'true';
+    if (cacheable) {
+      try {
+        const cached = await (globalThis as any).caches.default.match(directoryCacheKey(request));
+        if (cached) {
+          const headers = new Headers(cached.headers);
+          headers.set('X-Directory-Cache', 'HIT');
+          return new Response(cached.body, { status: cached.status, headers });
+        }
+      } catch (e) {
+        console.warn('[Clients API] Gagal membaca cache direktori:', e);
+      }
+    }
 
     let sql = `SELECT id, client_id, company_name, search_name, client_type, company_type, domicile, establishment_deed_date, establishment_year, updated_at, is_archived, npwp, kbli_items FROM client_directory`;
     const conditions: string[] = [];
@@ -102,7 +140,7 @@ export const onRequestGet = async (context: any) => {
       };
     });
 
-    return createJsonResponse({
+    const response = createJsonResponse({
       success: true,
       count: formattedRows.length,
       total: totalCount,
@@ -110,6 +148,17 @@ export const onRequestGet = async (context: any) => {
       offset: offsetVal,
       clients: formattedRows
     });
+    if (cacheable) {
+      // TTL 1 jam sebagai pengaman bila ada jalur tulis yang terlewat purge.
+      response.headers.set('Cache-Control', 'public, max-age=3600');
+      response.headers.set('X-Directory-Cache', 'MISS');
+      const put = (globalThis as any).caches.default
+        .put(directoryCacheKey(request), response.clone())
+        .catch((e: any) => console.warn('[Clients API] Gagal menyimpan cache direktori:', e));
+      if (context.waitUntil) context.waitUntil(put);
+      else await put;
+    }
+    return response;
   } catch (error: any) {
     console.error("[Clients API] Error querying D1 client_directory:", error);
     return createErrorResponse(error?.message || "Database query failed", 500);
@@ -183,6 +232,7 @@ export const onRequestPost = async (context: any) => {
       kbliItems
     ).run();
 
+    await purgeDirectoryCache(request);
     return createJsonResponse({ success: true, message: "Client synced to D1 successfully" });
   } catch (error: any) {
     console.error("[Clients API POST] Sync error:", error);
@@ -212,6 +262,7 @@ export const onRequestDelete = async (context: any) => {
 
     await db.prepare(`DELETE FROM client_directory WHERE id = ?`).bind(id).run();
 
+    await purgeDirectoryCache(request);
     return createJsonResponse({ success: true, message: "Client deleted from D1 successfully" });
   } catch (error: any) {
     console.error("[Clients API DELETE] error:", error);

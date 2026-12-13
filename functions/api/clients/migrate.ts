@@ -256,6 +256,14 @@ export const onRequestPost = async (context: any) => {
     const status = isFullyInSync ? 'IN_SYNC' : 'NOT_IN_SYNC';
     const message = isFullyInSync ? '✓ CLIENT DIRECTORY FULLY IN SYNC' : '✗ CLIENT DIRECTORY MISMATCH DETECTED';
 
+    // Direktori berubah: buang cache edge tarikan direktori lengkap.
+    try {
+      const cacheKey = new Request(new URL('/api/clients?limit=10000', context.request.url).toString());
+      await (globalThis as any).caches.default.delete(cacheKey);
+    } catch (e) {
+      console.warn('[Migration API] Gagal membuang cache direktori:', e);
+    }
+
     return createJsonResponse({
       success: isFullyInSync,
       status,
