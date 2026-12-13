@@ -612,6 +612,42 @@ async function loadDpbScopesLocal(kode: string): Promise<DpbScopeData[] | null> 
   return out.length > 0 ? out : null;
 }
 
+// Isi ruang lingkup yang kosong/tersimpan sebagai teks cadangan dari
+// data DPB lokal, sesuai skala usaha record.
+async function fillScopesFromDpb(
+  scopesMap: Map<string, any[]>,
+  skala: string,
+): Promise<void> {
+  for (const [kode, list] of scopesMap.entries()) {
+    const real = list.filter(
+      (s) => s?.ruangLingkup && s.ruangLingkup !== "Belum tersedia data baru dari OSS",
+    );
+    if (real.length > 0) {
+      scopesMap.set(kode, real);
+      continue;
+    }
+    const dpb = await loadDpbScopesLocal(kode).catch(() => null);
+    if (!dpb || dpb.length === 0) continue;
+    const names = Array.from(new Set(dpb.map((d) => d.ruangLingkup)));
+    scopesMap.set(
+      kode,
+      names.map((nama) => {
+        const m =
+          dpb.find(
+            (d) =>
+              d.ruangLingkup === nama &&
+              d.skalaUsaha.toLowerCase() === skala.toLowerCase(),
+          ) || dpb.find((d) => d.ruangLingkup === nama);
+        return {
+          ruangLingkup: nama,
+          tingkatResiko: m?.tingkatRisiko || "Rendah",
+          izin: m?.izin && m.izin !== "-" ? m.izin : "NIB",
+        };
+      }),
+    );
+  }
+}
+
 // Daftar KBLI 2025 lama (fallback bila data baru gagal dimuat).
 const kbli2025Lama: KBLIEntry[] = (((kbli2025Data as any).data || []) as KBLIEntry[]);
 
@@ -1679,6 +1715,7 @@ const KBLIMapping: React.FC = () => {
         }
       });
 
+      await fillScopesFromDpb(kbli2025ScopesMap, activeKelompokUsaha);
       elements.push(new Paragraph({ children: [new PageBreak()] }));
       elements.push(letterheadTable);
       elements.push(para([], { spaceBefore: 200 }));
@@ -1859,7 +1896,7 @@ const KBLIMapping: React.FC = () => {
     saveAs(blob, `KBLI Migration ${cleanPT}.docx`);
   };
 
-  const handlePrint = (lang: "id" | "en" = "id", customRecord?: any) => {
+  const handlePrint = async (lang: "id" | "en" = "id", customRecord?: any) => {
     const isEn = lang === "en";
     if (isEn) {
       handlePrintDocx(customRecord);
@@ -2326,6 +2363,8 @@ const KBLIMapping: React.FC = () => {
           }
         }
       });
+
+      await fillScopesFromDpb(kbli2025ScopesMap, activeKelompokUsaha);
 
       // --- HALAMAN RUANG LINGKUP KBLI 2025 ---
       doc.addPage();
