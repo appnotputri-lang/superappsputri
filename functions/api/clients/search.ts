@@ -1,25 +1,7 @@
 import { createJsonResponse, createErrorResponse, handleOptions } from '../../../src/runtime';
 
-async function ensureTableExists(db: any) {
-  await db.prepare(`
-    CREATE TABLE IF NOT EXISTS client_directory (
-      id TEXT PRIMARY KEY,
-      client_id TEXT NOT NULL,
-      company_name TEXT NOT NULL,
-      search_name TEXT,
-      search_tokens TEXT,
-      client_type TEXT,
-      company_type TEXT,
-      domicile TEXT,
-      establishment_deed_date TEXT,
-      establishment_year TEXT,
-      updated_at TEXT,
-      is_archived INTEGER NOT NULL DEFAULT 0,
-      npwp TEXT,
-      kbli_items TEXT
-    );
-  `).run();
-}
+// Tabel client_directory dibuat lewat functions/schema.sql; tidak dicek
+// ulang per request supaya hemat query D1.
 
 export const onRequestGet = async (context: any) => {
   const { request, env } = context;
@@ -29,8 +11,6 @@ export const onRequestGet = async (context: any) => {
   }
 
   try {
-    await ensureTableExists(db);
-
     const url = new URL(request.url);
     const searchVal = url.searchParams.get('q') || url.searchParams.get('search') || '';
     const limitVal = Math.min(Math.max(1, parseInt(url.searchParams.get('limit') || '15')), 10000);
@@ -38,7 +18,7 @@ export const onRequestGet = async (context: any) => {
     const clientType = url.searchParams.get('clientType');
     const archived = url.searchParams.get('archived');
 
-    let sql = `SELECT * FROM client_directory`;
+    let sql = `SELECT id, client_id, company_name, search_name, client_type, company_type, domicile, establishment_deed_date, establishment_year, updated_at, is_archived, npwp, kbli_items FROM client_directory`;
     const conditions: string[] = [];
     const params: any[] = [];
 

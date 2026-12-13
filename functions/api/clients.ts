@@ -1,26 +1,8 @@
 import { createJsonResponse, createErrorResponse, handleOptions } from '../../src/runtime';
 import { requireAuth } from '../_lib/authGuard';
 
-async function ensureTableExists(db: any) {
-  await db.prepare(`
-    CREATE TABLE IF NOT EXISTS client_directory (
-      id TEXT PRIMARY KEY,
-      client_id TEXT NOT NULL,
-      company_name TEXT NOT NULL,
-      search_name TEXT,
-      search_tokens TEXT,
-      client_type TEXT,
-      company_type TEXT,
-      domicile TEXT,
-      establishment_deed_date TEXT,
-      establishment_year TEXT,
-      updated_at TEXT,
-      is_archived INTEGER NOT NULL DEFAULT 0,
-      npwp TEXT,
-      kbli_items TEXT
-    );
-  `).run();
-}
+// Tabel client_directory dibuat lewat functions/schema.sql; tidak dicek
+// ulang per request supaya hemat query D1.
 
 export const onRequestGet = async (context: any) => {
   const { request, env } = context;
@@ -30,8 +12,6 @@ export const onRequestGet = async (context: any) => {
   }
 
   try {
-    await ensureTableExists(db);
-
     const url = new URL(request.url);
     const limitVal = Math.min(Math.max(1, parseInt(url.searchParams.get('limit') || '15')), 10000);
     const offsetVal = Math.max(0, parseInt(url.searchParams.get('offset') || '0'));
@@ -39,7 +19,7 @@ export const onRequestGet = async (context: any) => {
     const archived = url.searchParams.get('archived');
     const searchVal = url.searchParams.get('search') || url.searchParams.get('q');
 
-    let sql = `SELECT * FROM client_directory`;
+    let sql = `SELECT id, client_id, company_name, search_name, client_type, company_type, domicile, establishment_deed_date, establishment_year, updated_at, is_archived, npwp, kbli_items FROM client_directory`;
     const conditions: string[] = [];
     const params: any[] = [];
 
@@ -149,7 +129,6 @@ export const onRequestPost = async (context: any) => {
   }
 
   try {
-    await ensureTableExists(db);
     const entry = await request.json();
 
     const docId = entry.id;
@@ -224,7 +203,6 @@ export const onRequestDelete = async (context: any) => {
   }
 
   try {
-    await ensureTableExists(db);
     const url = new URL(request.url);
     const id = url.searchParams.get("id");
 

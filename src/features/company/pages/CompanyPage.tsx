@@ -76,31 +76,9 @@ export const CompanyPage: React.FC<CompanyPageProps> = ({ setIsSidebarOpen, ...p
   const [isMergeProfilesLoading, setIsMergeProfilesLoading] = useState<boolean>(false);
   const [corporateProfiles, setCorporateProfiles] = useState<CompanyProfile[]>([]);
 
-  // Load corporate profiles from directory for corporate shareholder selection
-  useEffect(() => {
-    let isSubscribed = true;
-    CompanyService.getClientDirectory({ clientType: 'PT', limit: 'all' })
-      .then(items => {
-        if (isSubscribed && items && items.length > 0) {
-          const mapped: CompanyProfile[] = items.map(d => ({
-            id: d.clientId || d.id,
-            companyName: d.companyName,
-            clientType: d.clientType || 'PT',
-            companyType: d.companyType || 'PT_LOKAL',
-            domicile: d.domicile || '',
-            establishmentDeedNumber: d.establishmentDeedNumber || '',
-            establishmentDeedDate: d.establishmentDeedDate || '',
-            establishmentNotary: d.establishmentNotary || '',
-            establishmentSkNumber: d.establishmentSkNumber || '',
-            establishmentSkDate: d.establishmentSkDate || '',
-            npwp: d.npwp || ''
-          } as CompanyProfile));
-          setCorporateProfiles(mapped);
-        }
-      })
-      .catch(err => console.warn('Error loading corporate profiles in CompanyPage:', err));
-    return () => { isSubscribed = false; };
-  }, []);
+  // Corporate profiles dimuat malas (lazy) saat modal pemegang saham dibuka,
+  // supaya membuka menu klien tidak menarik seluruh direktori PT dari D1.
+  const corporateLoadStartedRef = useRef(false);
 
   // 5. State for Merge Clients Modal
   const [isMergeModalOpen, setIsMergeModalOpen] = useState<boolean>(false);
@@ -229,6 +207,35 @@ export const CompanyPage: React.FC<CompanyPageProps> = ({ setIsSidebarOpen, ...p
   // 4. Local State Management for Shareholder Modal
   const [editMode, setEditMode] = useState<'lama' | 'baru' | 'pengganti' | 'pengganti_saham' | null>(null);
   const [editingShareholder, setEditingShareholder] = useState<any>(null);
+
+  // Muat corporate profiles sekali, saat modal pemegang saham pertama dibuka
+  useEffect(() => {
+    if (!editMode && !editingShareholder) return;
+    if (corporateLoadStartedRef.current) return;
+    corporateLoadStartedRef.current = true;
+    let isSubscribed = true;
+    CompanyService.getClientDirectory({ clientType: 'PT', limit: 'all' })
+      .then(items => {
+        if (isSubscribed && items && items.length > 0) {
+          const mapped: CompanyProfile[] = items.map(d => ({
+            id: d.clientId || d.id,
+            companyName: d.companyName,
+            clientType: d.clientType || 'PT',
+            companyType: d.companyType || 'PT_LOKAL',
+            domicile: d.domicile || '',
+            establishmentDeedNumber: d.establishmentDeedNumber || '',
+            establishmentDeedDate: d.establishmentDeedDate || '',
+            establishmentNotary: d.establishmentNotary || '',
+            establishmentSkNumber: d.establishmentSkNumber || '',
+            establishmentSkDate: d.establishmentSkDate || '',
+            npwp: d.npwp || ''
+          } as CompanyProfile));
+          setCorporateProfiles(mapped);
+        }
+      })
+      .catch(err => console.warn('Error loading corporate profiles in CompanyPage:', err));
+    return () => { isSubscribed = false; };
+  }, [editMode, editingShareholder]);
   const [editingDismissalId, setEditingDismissalId] = useState<string | null>(null);
 
   const handleMergeCompanies = async (targetId: string, sourceIds: string[]) => {

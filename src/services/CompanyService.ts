@@ -150,6 +150,30 @@ export class CompanyService {
   }
 
   /**
+   * Seperti clearCache, tapi directoryCache dipertahankan. Entri yang baru
+   * disinkronkan diperbarui di tempat (upsertDirectoryCacheEntry) supaya
+   * tidak perlu menarik ulang seluruh direktori klien dari D1 tiap simpan.
+   */
+  private static clearCacheKeepDirectory(): void {
+    CompanyService.profilesCache = null;
+    CompanyService.pageCache.clear();
+    CompanyService.profileDocsCache.clear();
+    CompanyService.activeClientsCountCache = null;
+  }
+
+  private static upsertDirectoryCacheEntry(entry: ClientDirectoryEntry): void {
+    CompanyService.pageCache.clear();
+    CompanyService.activeClientsCountCache = null;
+    if (!CompanyService.directoryCache) return;
+    const idx = CompanyService.directoryCache.findIndex(e => e.id === entry.id);
+    if (idx >= 0) {
+      CompanyService.directoryCache[idx] = entry;
+    } else {
+      CompanyService.directoryCache.push(entry);
+    }
+  }
+
+  /**
    * Generates search tokens for word-level substring matching in Firestore.
    */
   static generateSearchTokens(name: string): string[] {
@@ -281,7 +305,7 @@ export class CompanyService {
         // 3. Update Firestore client_directory to SYNCED
         entry.syncStatus = 'SYNCED';
         await setDoc(doc(db, 'client_directory', clientId), sanitizeForFirestore(entry), { merge: true });
-        CompanyService.clearCache();
+        CompanyService.upsertDirectoryCacheEntry(entry);
       } catch (d1Err: any) {
         console.error('[CompanyService] D1 Client Directory sync failed:', d1Err);
         // Ensure Firestore remains marked as SYNC_FAILED
@@ -937,8 +961,8 @@ export class CompanyService {
       console.log('[Client Save] Firestore transaction success');
       console.log('[Client Save] Firestore profile saved');
 
-      // 2. Clear cache
-      CompanyService.clearCache();
+      // 2. Clear cache (direktori dipertahankan, entri diperbarui saat sync)
+      CompanyService.clearCacheKeepDirectory();
 
       // 3. Sync directory secara terpisah
       let d1Synced = true;
