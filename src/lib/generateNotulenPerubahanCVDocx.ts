@@ -286,9 +286,11 @@ export async function generateNotulenPerubahanCVDocx(
   }
 
   if (data.agenda?.kedudukan) {
-    keputusan([{
-      text: `Menyetujui dan memutuskan untuk merubah alamat perseroan, yang semula beralamat di ${oldP.alamatLengkapCV || "............................"}${oldP.kotaKedudukan ? `, ${oldP.kotaKedudukan}` : ""} menjadi beralamat di ${newP.alamatLengkapCV || "............................"}${newP.kotaKedudukan ? `, ${newP.kotaKedudukan}` : ""}.`,
-    }]);
+    // Narasi sama persis akta: semula : / alamat lama / Menjadi : / alamat baru.
+    keputusan([{ text: "Menyetujui dan memutuskan untuk merubah alamat perseroan yang semula :" }]);
+    children.push(para([{ text: `${oldP.alamatLengkapCV || "............................"}${oldP.kotaKedudukan ? `, ${oldP.kotaKedudukan}` : ""}.` }], { left: 426 }));
+    children.push(para([{ text: "Menjadi :", bold: true }], { left: 426 }));
+    children.push(para([{ text: `${newP.alamatLengkapCV || "............................"}${newP.kotaKedudukan ? `, ${newP.kotaKedudukan}` : ""}.` }], { left: 426 }));
   }
 
   if (data.agenda?.kbli) {
@@ -335,27 +337,26 @@ export async function generateNotulenPerubahanCVDocx(
     }
   }
 
-  if (data.agenda?.pesero) {
+  if (data.agenda?.pesero || data.agenda?.pengurus) {
+    // Narasi sama persis akta: satu keputusan gabungan pesero + pengurus,
+    // ditutup daftar susunan lengkap selaku jabatan.
     const d = diffPeseros(oldP.peseros || [], peseros);
     const segs: string[] = [];
     if (d.added.length > 0) {
-      segs.push(`pesero yang masuk : ${d.added.map((p) => `${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()} (${p.role === "PENGURUS" ? "Pesero Pengurus" : "Persero Komanditer"})`).join("; ")}`);
+      segs.push(`pesero yang masuk : ${d.added.map((p) => `${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()}`).join("; ")}`);
     }
     if (d.removed.length > 0) {
-      segs.push(`pesero yang keluar : ${d.removed.map((p) => `${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()} (${p.role === "PENGURUS" ? "Pesero Pengurus" : "Persero Komanditer"})`).join("; ")}`);
+      segs.push(`pesero yang keluar : ${d.removed.map((p) => `${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()}`).join("; ")}`);
     }
     keputusan([{
-      text: `Menyetujui dan memutuskan perubahan susunan pesero perseroan${segs.length ? `, yaitu ${segs.join(", dan ")}` : ""}, sehingga susunan pesero perseroan menjadi sebagaimana tercantum dalam daftar peserta rapat di atas.`,
+      text: `Menyetujui dan memutuskan perubahan susunan pesero dan pengurus perseroan${segs.length ? `, yaitu ${segs.join(", dan ")}` : ""}, sehingga susunan pesero perseroan menjadi sebagai berikut :`,
     }]);
-  }
-
-  if (data.agenda?.pengurus) {
-    const pengurus = peseros
-      .map((p, i) => ({ p, jabatan: jabatanList[i] }))
-      .filter((x) => x.p.role === "PENGURUS");
-    keputusan([{
-      text: `Menyetujui dan memutuskan perubahan susunan pengurus perseroan, sehingga susunan pengurus perseroan menjadi : ${pengurus.map((x) => `${x.p.salutation || "Tuan"} ${(x.p.name || "").toUpperCase()} selaku ${x.jabatan}`).join("; ")}.`,
-    }]);
+    peseros.forEach((p, idx) => {
+      children.push(para(
+        [{ text: `${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()} selaku ${jabatanList[idx]}${p.role === "PENGURUS" ? " Perseroan" : ""};` }],
+        { numbering: "susunan" }
+      ));
+    });
   }
 
   if (data.agenda?.modal) {
@@ -457,6 +458,7 @@ export async function generateNotulenPerubahanCVDocx(
         { reference: "peserta-sub", levels: [numLevel(LevelFormat.BULLET, "-", 709, 283)] },
         { reference: "agenda", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
         { reference: "keputusan", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
+        { reference: "susunan", levels: [numLevel(LevelFormat.BULLET, "-", 709, 283)] },
         { reference: "bidang", levels: [numLevel(LevelFormat.BULLET, "-", 1134, 283)] },
         { reference: "kbli-sub", levels: [numLevel(LevelFormat.DECIMAL, "%1)", 851, 426)] },
         { reference: "kbli", levels: [numLevel(LevelFormat.BULLET, "-", 1134, 283)] },
