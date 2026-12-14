@@ -404,6 +404,7 @@ export interface CompanyData {
     selected: boolean;
     newName?: string;
     newPosition?: string;
+    newBiodata?: string;
   }[];
   
   originalTotalShares: number; // Paid-up share count

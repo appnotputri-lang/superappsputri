@@ -57,6 +57,7 @@ function ReappointmentPicker({ data, updateData }: any) {
               <option value="KOMISARIS UTAMA">KOMISARIS UTAMA</option>
               <option value="KOMISARIS">KOMISARIS</option>
             </select>
+            <input className="border border-slate-300 rounded p-1.5 text-[12px] md:col-span-4" placeholder="Biodata pengganti: lahir di ..., pada tanggal ..., Warga Negara Indonesia, pekerjaan, bertempat tinggal di ..., pemegang KTP Nomor ..." value={r.newBiodata || ''} disabled={!r.selected || !r.newName} onChange={(e: any) => patch(m, { newBiodata: e.target.value })} />
           </div>
         );
       })}

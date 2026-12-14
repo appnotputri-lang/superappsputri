@@ -8,6 +8,7 @@ export interface ReappointmentRow {
   selected: boolean;
   newName?: string;
   newPosition?: string;
+  newBiodata?: string;
 }
 
 const up = (s?: string) => (s || "").trim().toUpperCase();
@@ -41,7 +42,7 @@ export function reappointmentIntro(
   );
   replaced.forEach((r) =>
     parts.push(
-      `memberhentikan ${up(r.name)} selaku ${title(r.position)} dan mengangkat ${up(r.newName)} sebagai ${title(r.newPosition || r.position)} menggantikannya`,
+      `memberhentikan ${up(r.name)} selaku ${title(r.position)} dan mengangkat Tuan ${up(r.newName)}${r.newBiodata ? `, ${r.newBiodata.trim()}` : ""} sebagai ${title(r.newPosition || r.position)} menggantikannya`,
     ),
   );
   dismissed.forEach((r) =>
