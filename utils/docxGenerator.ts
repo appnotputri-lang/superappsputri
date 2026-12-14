@@ -2103,7 +2103,11 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
           if (p.includes("KOMISARIS")) return 4;
           return 5;
         };
-        const sortedManagersR = deduplicateManagers([...newManagers]).sort((a, b) => getPriorityR(a.position) - getPriorityR(b.position));
+        const reappSel = (data as any).reappointmentSelection as any[] | undefined;
+        const reappBase = reappSel && reappSel.length > 0
+          ? reappSel.filter((x) => x.selected).map((x) => ({ name: (x.newName || x.name || "").trim(), position: (x.newPosition || x.position || "Pengurus").trim() })).filter((x) => x.name)
+          : [...newManagers];
+        const sortedManagersR = deduplicateManagers(reappBase).sort((a, b) => getPriorityR(a.position) - getPriorityR(b.position));
 
         sortedManagersR.forEach((m) => {
           mgmtBody.push(
@@ -3097,7 +3101,11 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
           if (p.includes("KOMISARIS")) return 4;
           return 5;
         };
-        const sortedManagersR = deduplicateManagers([...newManagers]).sort((a, b) => getPriorityR(a.position) - getPriorityR(b.position));
+        const reappSel = (data as any).reappointmentSelection as any[] | undefined;
+        const reappBase = reappSel && reappSel.length > 0
+          ? reappSel.filter((x) => x.selected).map((x) => ({ name: (x.newName || x.name || "").trim(), position: (x.newPosition || x.position || "Pengurus").trim() })).filter((x) => x.name)
+          : [...newManagers];
+        const sortedManagersR = deduplicateManagers(reappBase).sort((a, b) => getPriorityR(a.position) - getPriorityR(b.position));
 
         sortedManagersR.forEach((m) => {
           mgmtBody.push(

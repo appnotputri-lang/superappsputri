@@ -1316,7 +1316,18 @@ export const generateRupsBlocks = (data: CompanyData): Block[] => {
         ],
       });
 
-      const finalReappointed = deduplicateManagers(newManagers);
+      const reappSel = (data as any).reappointmentSelection as any[] | undefined;
+      const finalReappointed = deduplicateManagers(
+        reappSel && reappSel.length > 0
+          ? reappSel
+              .filter((x) => x.selected)
+              .map((x) => ({
+                name: (x.newName || x.name || "").trim(),
+                position: (x.newPosition || x.position || "Pengurus").trim(),
+              }))
+              .filter((x) => x.name)
+          : newManagers,
+      );
       finalReappointed.sort(
         (a, b) => getPosRank(a.position) - getPosRank(b.position),
       );

@@ -396,6 +396,15 @@ export interface CompanyData {
   reappointmentOldExpiredDate?: string;
   reappointmentStartDate?: string;
   reappointmentEndDate?: string;
+  // Pilihan pengurus yang diangkat kembali (kosong = semua pengurus).
+  // newName/newPosition terisi = sekalian diganti orang/jabatannya.
+  reappointmentSelection?: {
+    name: string;
+    position: string;
+    selected: boolean;
+    newName?: string;
+    newPosition?: string;
+  }[];
   
   originalTotalShares: number; // Paid-up share count
   originalAuthorizedShares: number; // New: Total base share count
