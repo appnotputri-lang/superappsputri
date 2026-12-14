@@ -1236,12 +1236,22 @@ export function PetaShp({ companyData }: { companyData?: any }) {
         attribution: 'Esri, HERE, Garmin, FAO, NOAA, USGS',
       },
     );
+    // Citra satelit Google — lebih baru dari Esri di banyak lokasi.
+    const googleSat = L.tileLayer(
+      'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+      {
+        maxZoom: 20,
+        maxNativeZoom: 20,
+        crossOrigin: true,
+        attribution: 'Google',
+      },
+    );
     osm.addTo(map);
     basemapsRef.current = { osm, esri, light, active: 'Peta (OSM)' };
     map.on('baselayerchange', (e: any) => {
       basemapsRef.current.active = e.name;
     });
-    L.control.layers({ 'Peta (OSM)': osm, 'Satelit (Esri)': esri, 'Peta Terang (Esri)': light }).addTo(map);
+    L.control.layers({ 'Peta (OSM)': osm, 'Satelit (Google)': googleSat, 'Satelit (Esri)': esri, 'Peta Terang (Esri)': light }).addTo(map);
 
     const drawnItems = new L.FeatureGroup();
     map.addLayer(drawnItems);
