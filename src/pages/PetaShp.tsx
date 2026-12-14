@@ -1317,6 +1317,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
     const t = window.setTimeout(() => {
       // Koordinat "lat, lon" langsung reverse-geocode (lebih akurat + dapat alamat).
       const koord = parseKoordinat(q);
+      if (koord) flyToLatLng(koord.lat, koord.lon, 19);
       const url = koord
         ? `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${koord.lat}&lon=${koord.lon}&addressdetails=1&accept-language=id`
         : `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=id&addressdetails=1&accept-language=id&q=${encodeURIComponent(q)}`;
