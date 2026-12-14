@@ -1,5 +1,6 @@
 import { CompanyData, Shareholder, AmendmentDeed } from "../../types";
 import { formatKbliCategory, parseKbliDescription } from "./kbliConstants";
+import { reappointmentIntro } from "./reappointmentNarrative";
 import { FormatToken } from "./notaryWrapper";
 import { getPhysicallyPresentShareholders } from "./meetingAttendanceHelper";
 import { createRupsOpening, createRupsClosing } from "./deed/layouts/rups";
@@ -1311,7 +1312,7 @@ export const generateRupsBlocks = (data: CompanyData): Block[] => {
         number: resIdx++,
         runs: [
           {
-            text: `Menyetujui dan memutuskan untuk menerima kinerja pengurus perseroan yang telah habis masa jabatannya pada tanggal ${oldExpiredDateStr} serta membebaskan semua tanggung jawab selama kinerja dalam perseroan (acquit et de change), dan mengangkat kembali pengurus yaitu:`,
+            text: reappointmentIntro((data as any).reappointmentSelection, oldExpiredDateStr),
           },
         ],
       });

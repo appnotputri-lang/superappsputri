@@ -2,6 +2,7 @@ import { Document, Packer, Paragraph, TextRun, TabStopType, AlignmentType, Leade
 import { CompanyData, Shareholder, Address, ManagementItem } from "../types";
 import { formatFullAddressData, checkIsBadanHukum, formatPersonDetails, dateToWords, formatDateStr, formatDateRupst, formatCompanyName, formatCompanyEstablishment, formatCompanyEstablishmentOnly, formatAmendmentDeedSingle } from "../src/lib/formatter";
 import { parseKbliDescription } from "../src/lib/kbliConstants";
+import { reappointmentIntro } from "../src/lib/reappointmentNarrative";
 import { getPhysicallyPresentShareholders } from "../src/lib/meetingAttendanceHelper";
 import { CorporateShareholderService } from "../src/services/CorporateShareholderService";
 import { CompanyService } from "../src/services/CompanyService";
@@ -2091,7 +2092,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
         mgmtBody.push(
           bodyP({
             numbering: { reference: "keputusan-num", level: 0 },
-            text: `Menyetujui dan memutuskan untuk menerima kinerja pengurus perseroan yang telah habis masa jabatannya pada tanggal ${oldExpiredDateStr} serta membebaskan semua tanggung jawab selama kinerja dalam perseroan (acquit et de change), dan mengangkat kembali pengurus yaitu:`
+            text: reappointmentIntro((data as any).reappointmentSelection, oldExpiredDateStr)
           })
         );
 
@@ -3089,7 +3090,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
 
         children.push(bodyP({ 
           numbering: { reference: "keputusan-num", level: 0 }, 
-          text: `Menyetujui dan memutuskan untuk menerima kinerja pengurus perseroan yang telah habis masa jabatannya pada tanggal ${oldExpiredDateStr} serta membebaskan semua tanggung jawab selama kinerja dalam perseroan (acquit et de change), dan mengangkat kembali pengurus yaitu:` 
+          text: reappointmentIntro((data as any).reappointmentSelection, oldExpiredDateStr) 
         }));
         resolutionIdx++;
 
