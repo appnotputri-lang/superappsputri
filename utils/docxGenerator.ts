@@ -179,6 +179,8 @@ const mkP = (opts: {
 // ─── MAIN EXPORT ────────────────────────────────────────────────────────────
 
 export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) => {
+  // Identitas dijabarkan sekali, di kemunculan pertama orangnya.
+  const describedInDoc = new Set<string>();
   const isCircular = data.documentType === "CIRCULAR";
   const w = (num: number, tipe: "shares" | "rupiah") => {
     return "";
@@ -1853,6 +1855,15 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
       };
 
       const getRecipientSuffix = (t: any) => {
+        const toKey = cleanNameOfSalutation(t.toName || '').toUpperCase();
+        const wasShareholder = (data.shareholders || []).some((sh: any) => (Number(sh.sharesOwned) || 0) > 0 && cleanNameOfSalutation(sh.name || '').toUpperCase() === toKey);
+        if (!wasShareholder && toKey && !describedInDoc.has(toKey)) {
+          const person = findPersonDetailsByName(t.toName) || t.toDetail;
+          if (person && (person.birthDate || person.nik)) {
+            describedInDoc.add(toKey);
+            return formatPersonDetails(person, '', '', false, true);
+          }
+        }
         if (t.toType === 'NEW' && t.toDetail) {
           const isCapitalPaidActive = data.resolutions.capitalPaid;
           const inNewDeposits = isCapitalPaidActive && (
@@ -2193,9 +2204,10 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
             
             // Yang diberhentikan sudah dijabarkan di atas; yang diangkat
             // identitasnya selalu dijabarkan lengkap.
-            if (!forceFullIdentity && (isAttending || isSh || isPenghadap)) {
+            if ((!forceFullIdentity || describedInDoc.has(cleanNameOfSalutation(nameUpper))) && (isAttending || isSh || isPenghadap || describedInDoc.has(cleanNameOfSalutation(nameUpper)))) {
               return isPenghadap ? ", penghadap tersebut di atas" : ", tersebut di atas";
             }
+            describedInDoc.add(cleanNameOfSalutation(nameUpper));
             const details = getPersonDetailCircular_text(person).replace(/^,\s*/, "");
             return details ? `, ${details}` : "";
           };
@@ -2364,9 +2376,10 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
             
             // Yang diberhentikan sudah dijabarkan di atas; yang diangkat
             // identitasnya selalu dijabarkan lengkap.
-            if (!forceFullIdentity && (isAttending || isSh || isPenghadap)) {
+            if ((!forceFullIdentity || describedInDoc.has(cleanNameOfSalutation(nameUpper))) && (isAttending || isSh || isPenghadap || describedInDoc.has(cleanNameOfSalutation(nameUpper)))) {
               return isPenghadap ? ", penghadap tersebut di atas" : ", tersebut di atas";
             }
+            describedInDoc.add(cleanNameOfSalutation(nameUpper));
             const details = getPersonDetailCircular_text(person).replace(/^,\s*/, "");
             return details ? `, ${details}` : "";
           };
@@ -2867,6 +2880,15 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
       };
 
       const getRecipientSuffix = (t: any) => {
+        const toKey = cleanNameOfSalutation(t.toName || '').toUpperCase();
+        const wasShareholder = (data.shareholders || []).some((sh: any) => (Number(sh.sharesOwned) || 0) > 0 && cleanNameOfSalutation(sh.name || '').toUpperCase() === toKey);
+        if (!wasShareholder && toKey && !describedInDoc.has(toKey)) {
+          const person = findPersonDetailsByName(t.toName) || t.toDetail;
+          if (person && (person.birthDate || person.nik)) {
+            describedInDoc.add(toKey);
+            return formatPersonDetails(person, '', '', false, true);
+          }
+        }
         if (t.toType === 'NEW' && t.toDetail) {
           const isCapitalPaidActive = data.resolutions.capitalPaid;
           const inNewDeposits = isCapitalPaidActive && (
