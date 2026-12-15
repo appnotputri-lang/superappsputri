@@ -2167,7 +2167,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
           const hasDir = dismissedDirs.length > 0;
           const hasKom = dismissedKoms.length > 0;
 
-          const getPersonDetailText = (person: any): string => {
+          const getPersonDetailText = (person: any, forceFullIdentity = false): string => {
             if (!person) return "";
             const nameUpper = (person.name || "").trim().toUpperCase();
             
@@ -2191,10 +2191,12 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
               s => normPerson(s.name || "") === normPerson(nameUpper)
             );
             
-            // Identitas pengurus yang diangkat selalu dijabarkan.
-            
-            // Fallback to full biodata
-            const details = getPersonDetailCircular_text(person);
+            // Yang diberhentikan sudah dijabarkan di atas; yang diangkat
+            // identitasnya selalu dijabarkan lengkap.
+            if (!forceFullIdentity && (isAttending || isSh || isPenghadap)) {
+              return isPenghadap ? ", penghadap tersebut di atas" : ", tersebut di atas";
+            }
+            const details = getPersonDetailCircular_text(person).replace(/^,\s*/, "");
             return details ? `, ${details}` : "";
           };
 
@@ -2336,7 +2338,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
           const appointedDirs = managersToAppoint.filter(m => /direktur/i.test(m.position));
           const appointedKoms = managersToAppoint.filter(m => /komisaris/i.test(m.position));
 
-          const getPersonDetailText = (person: any): string => {
+          const getPersonDetailText = (person: any, forceFullIdentity = false): string => {
             if (!person) return "";
             const nameUpper = (person.name || "").trim().toUpperCase();
             
@@ -2360,10 +2362,12 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
               s => normPerson(s.name || "") === normPerson(nameUpper)
             );
             
-            // Identitas pengurus yang diangkat selalu dijabarkan.
-            
-            // Fallback to full biodata
-            const details = getPersonDetailCircular_text(person);
+            // Yang diberhentikan sudah dijabarkan di atas; yang diangkat
+            // identitasnya selalu dijabarkan lengkap.
+            if (!forceFullIdentity && (isAttending || isSh || isPenghadap)) {
+              return isPenghadap ? ", penghadap tersebut di atas" : ", tersebut di atas";
+            }
+            const details = getPersonDetailCircular_text(person).replace(/^,\s*/, "");
             return details ? `, ${details}` : "";
           };
 
@@ -2378,7 +2382,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
                   mkRun(`Mengangkat `),
                   mkRun(`${resolveSalutationForPerson(m.name, m.salutation, data)} `),
                   mkRun(cleanNameOfSalutation((m.name || ".....").toUpperCase()), true),
-                  mkRun(getPersonDetailText(m)),
+                  mkRun(getPersonDetailText(m, true)),
                   mkRun(`, sebagai ${m.position.toUpperCase()} Perseroan.`),
                 ],
                 spacing: { before: 120 }
@@ -2411,7 +2415,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
                       mkRun(`${idx + 1}. `),
                       mkRun(`${resolveSalutationForPerson(m.name, m.salutation, data)} `),
                       mkRun(cleanNameOfSalutation((m.name || ".....").toUpperCase()), true),
-                      mkRun(getPersonDetailText(m)),
+                      mkRun(getPersonDetailText(m, true)),
                       mkRun(` selaku ${m.position.toUpperCase()};`),
                     ]
                   })
@@ -2429,7 +2433,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
                   mkRun(`Mengangkat `),
                   mkRun(`${resolveSalutationForPerson(m.name, m.salutation, data)} `),
                   mkRun(cleanNameOfSalutation((m.name || ".....").toUpperCase()), true),
-                  mkRun(getPersonDetailText(m)),
+                  mkRun(getPersonDetailText(m, true)),
                   mkRun(`, sebagai ${appointedKoms[0].position.toUpperCase()} Perseroan.`),
                 ],
                 spacing: { before: 120 }
@@ -2462,7 +2466,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
                       mkRun(`${idx + 1}. `),
                       mkRun(`${resolveSalutationForPerson(m.name, m.salutation, data)} `),
                       mkRun(cleanNameOfSalutation((m.name || ".....").toUpperCase()), true),
-                      mkRun(getPersonDetailText(m)),
+                      mkRun(getPersonDetailText(m, true)),
                       mkRun(` selaku ${m.position.toUpperCase()};`),
                     ]
                   })
@@ -3154,7 +3158,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
           })
         );
       } else {
-        const getPersonDetailText = (person: any): string => {
+        const getPersonDetailText = (person: any, forceFullIdentity = false): string => {
           if (!person) return "";
           const nameUpper = (person.name || "").trim().toUpperCase();
           
@@ -3245,7 +3249,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
                     mkRun(`Memberhentikan dengan hormat `),
                     mkRun(`${resolveSalutationForPerson(m.name, m.salutation, data)} `),
                     mkRun(cleanNameOfSalutation((m.name || ".....").toUpperCase()), true),
-                    mkRun(getPersonDetailText(m)),
+                    mkRun(getPersonDetailText(m, true)),
                     mkRun(`, dari jabatannya selaku Direktur Perseroan.`),
                   ]
                 })
@@ -3278,7 +3282,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
                     mkRun(`Memberhentikan dengan hormat `),
                     mkRun(`${resolveSalutationForPerson(m.name, m.salutation, data)} `),
                     mkRun(cleanNameOfSalutation((m.name || ".....").toUpperCase()), true),
-                    mkRun(getPersonDetailText(m)),
+                    mkRun(getPersonDetailText(m, true)),
                     mkRun(`, dari jabatannya selaku Komisaris Perseroan.`),
                   ]
                 })
@@ -3324,7 +3328,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
                   mkRun(`Mengangkat `),
                   mkRun(`${resolveSalutationForPerson(m.name, m.salutation, data)} `),
                   mkRun(cleanNameOfSalutation((m.name || ".....").toUpperCase()), true),
-                  mkRun(getPersonDetailText(m)),
+                  mkRun(getPersonDetailText(m, true)),
                   mkRun(`, sebagai ${m.position.toUpperCase()} Perseroan.`),
                 ],
                 spacing: { before: 120 }
@@ -3357,7 +3361,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
                       mkRun(`${idx + 1}. `),
                       mkRun(`${resolveSalutationForPerson(m.name, m.salutation, data)} `),
                       mkRun(cleanNameOfSalutation((m.name || ".....").toUpperCase()), true),
-                      mkRun(getPersonDetailText(m)),
+                      mkRun(getPersonDetailText(m, true)),
                       mkRun(` selaku ${m.position.toUpperCase()};`),
                     ]
                   })
@@ -3375,7 +3379,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
                   mkRun(`Mengangkat `),
                   mkRun(`${resolveSalutationForPerson(m.name, m.salutation, data)} `),
                   mkRun(cleanNameOfSalutation((m.name || ".....").toUpperCase()), true),
-                  mkRun(getPersonDetailText(m)),
+                  mkRun(getPersonDetailText(m, true)),
                   mkRun(`, sebagai ${m.position.toUpperCase()} Perseroan.`),
                 ],
                 spacing: { before: 120 }
@@ -3408,7 +3412,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
                       mkRun(`${idx + 1}. `),
                       mkRun(`${resolveSalutationForPerson(m.name, m.salutation, data)} `),
                       mkRun(cleanNameOfSalutation((m.name || ".....").toUpperCase()), true),
-                      mkRun(getPersonDetailText(m)),
+                      mkRun(getPersonDetailText(m, true)),
                       mkRun(` selaku ${m.position.toUpperCase()};`),
                     ]
                   })
