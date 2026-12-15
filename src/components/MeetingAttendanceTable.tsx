@@ -310,7 +310,7 @@ export const MeetingAttendanceTable: React.FC<MeetingAttendanceTableProps> = ({
                       <span className="font-bold text-slate-800">
                         {isCorp
                           ? (s.name || '').replace(/^(TUAN|NYONYA|NONA|BAPAK|IBU|BPK)\s+/i, '').trim()
-                          : `${s.salutation ? `${s.salutation} ` : ''}${s.name}`}
+                          : `${s.salutation || (/^(TUAN|NYONYA|NONA)\s/i.test(s.name || '') ? '' : 'Tuan')} ${s.name}`.trim()}
                       </span>
                       <div className="flex flex-wrap gap-1 mt-0.5">
                         {isCorp && (
