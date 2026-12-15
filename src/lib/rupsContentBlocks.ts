@@ -1635,7 +1635,7 @@ export const generateRupsBlocks = (data: CompanyData): Block[] => {
                 indentLeft: managersToDismiss.length > 0 ? 720 : undefined,
                 runs: [
                   { text: `Mengangkat ` },
-                  ...getPersonDetailRuns({ person: appointedDirectors[0], fullyDescribedNames, isSirkuler: isCircular, useAktaFormat: true }),
+                  ...getPersonDetailRuns({ person: appointedDirectors[0], fullyDescribedNames: new Set<string>(), isSirkuler: isCircular, useAktaFormat: true }),
                   {
                     text: `, sebagai ${appointedDirectors[0].position.toUpperCase()} Perseroan.`,
                   },
@@ -1659,7 +1659,7 @@ export const generateRupsBlocks = (data: CompanyData): Block[] => {
                   bullet: `${idx + 1}.`,
                   indentTabs: 0.8,
                   runs: [
-                    ...getPersonDetailRuns({ person: m, fullyDescribedNames, isSirkuler: isCircular, useAktaFormat: true }),
+                    ...getPersonDetailRuns({ person: m, fullyDescribedNames: new Set<string>(), isSirkuler: isCircular, useAktaFormat: true }),
                     { text: ` selaku ${m.position.toUpperCase()};` },
                   ],
                 });
@@ -1677,7 +1677,7 @@ export const generateRupsBlocks = (data: CompanyData): Block[] => {
                 indentLeft: managersToDismiss.length > 0 ? 720 : undefined,
                 runs: [
                   { text: `Mengangkat ` },
-                  ...getPersonDetailRuns({ person: appointedCommissioners[0], fullyDescribedNames, isSirkuler: isCircular, useAktaFormat: true }),
+                  ...getPersonDetailRuns({ person: appointedCommissioners[0], fullyDescribedNames: new Set<string>(), isSirkuler: isCircular, useAktaFormat: true }),
                   {
                     text: `, sebagai ${appointedCommissioners[0].position.toUpperCase()} Perseroan.`,
                   },
@@ -1701,7 +1701,7 @@ export const generateRupsBlocks = (data: CompanyData): Block[] => {
                   bullet: `${idx + 1}.`,
                   indentTabs: 0.8,
                   runs: [
-                    ...getPersonDetailRuns({ person: m, fullyDescribedNames, isSirkuler: isCircular, useAktaFormat: true }),
+                    ...getPersonDetailRuns({ person: m, fullyDescribedNames: new Set<string>(), isSirkuler: isCircular, useAktaFormat: true }),
                     { text: ` selaku ${m.position.toUpperCase()};` },
                   ],
                 });
@@ -1726,7 +1726,7 @@ export const generateRupsBlocks = (data: CompanyData): Block[] => {
                 bullet: `${idx + 1}.`,
                 indentTabs: 0.8,
                 runs: [
-                  ...getPersonDetailRuns({ person: m, fullyDescribedNames, isSirkuler: isCircular, useAktaFormat: true }),
+                  ...getPersonDetailRuns({ person: m, fullyDescribedNames: new Set<string>(), isSirkuler: isCircular, useAktaFormat: true }),
                   { text: ` selaku ${m.position.toUpperCase()};` },
                 ],
               });

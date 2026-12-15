@@ -2191,9 +2191,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
               s => normPerson(s.name || "") === normPerson(nameUpper)
             );
             
-            if (isAttending || isSh || isPenghadap) {
-              return isPenghadap ? ", penghadap tersebut di atas" : ", tersebut di atas";
-            }
+            // Identitas pengurus yang diangkat selalu dijabarkan.
             
             // Fallback to full biodata
             const details = getPersonDetailCircular_text(person);
@@ -2362,9 +2360,7 @@ export const generateWordDoc = async (data: CompanyData, returnBlob?: boolean) =
               s => normPerson(s.name || "") === normPerson(nameUpper)
             );
             
-            if (isAttending || isSh || isPenghadap) {
-              return isPenghadap ? ", penghadap tersebut di atas" : ", tersebut di atas";
-            }
+            // Identitas pengurus yang diangkat selalu dijabarkan.
             
             // Fallback to full biodata
             const details = getPersonDetailCircular_text(person);
