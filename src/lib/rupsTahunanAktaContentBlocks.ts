@@ -1841,27 +1841,7 @@ export const generateRupstAktaBlocks = (data: CompanyData): Block[] => {
             data.rupstShowRetainedProfit ?? previousRetained !== 0;
 
           if (netProfit === 0 && divAmt === 0 && !showRetainedInfo) {
-            blocks.push({
-              type: "p",
-              number: decisionIndex,
-              runs: [
-                {
-                  text: `Menetapkan penggunaan laba bersih Perseroan Tahun Buku ${fiscalYear} sebesar Rp. 0,- (nol rupiah), dengan penggunaan sebagai berikut:`,
-                },
-              ],
-            });
-            blocks.push({
-              type: "list",
-              bullet: "-",
-              indentTabs: 1.0,
-              runs: [
-                {
-                  text: "Perseroan tidak membagikan dividen kepada para pemegang saham;",
-                },
-              ],
-            });
-            decisionIndex++;
-            netProfitText = "";
+            netProfitText = `Menerima dan menyetujui laporan Direksi yang menyatakan bahwa selama Tahun Buku ${fiscalYear} Perseroan tidak melakukan kegiatan operasional, sehingga Perseroan tidak memperoleh pendapatan maupun mencatat laba atau rugi usaha sehingga tidak dilakukan pembagian dividen kepada para pemegang saham maupun penyisihan laba bersih untuk dana cadangan Perseroan, mengingat Perseroan tidak memperoleh laba bersih.`;
           } else {
             const totalLabaDitahan = netProfit + previousRetained - divAmt;
             const isRetainedNeg = previousRetained < 0;

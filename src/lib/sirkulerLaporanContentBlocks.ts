@@ -991,6 +991,16 @@ export function generateSirkulerLaporanBlocks(data: CompanyData): Block[] {
     });
   } else {
     const showRetained = data.rupstShowRetainedProfit ?? ((data.rupstRetainedProfit !== undefined) && (data.rupstRetainedProfit !== 0));
+    if ((data.rupstNetProfit || 0) === 0 && !(data.rupstDividendAmount && data.rupstDividendAmount > 0) && !showRetained) {
+      blocks.push({
+        type: "numbered",
+        num: `${currentDecisionIdx}.`,
+        ref: "sirkuler-numbered-decision",
+        indentLeft: INDENT.NUMBERED_MAIN,
+        indentHanging: INDENT.NUMBERED_MAIN_HANGING,
+        runs: [{ text: `Menerima dan menyetujui laporan Direksi yang menyatakan bahwa selama Tahun Buku ${fiscalYear} Perseroan tidak melakukan kegiatan operasional, sehingga Perseroan tidak memperoleh pendapatan maupun mencatat laba atau rugi usaha sehingga tidak dilakukan pembagian dividen kepada para pemegang saham maupun penyisihan laba bersih untuk dana cadangan Perseroan, mengingat Perseroan tidak memperoleh laba bersih.` }]
+      });
+    } else {
     let mainLabaText = "";
     if (showRetained) {
       const retainedLabel = (data.rupstRetainedProfit || 0) < 0 ? "rugi" : "laba";
@@ -1110,6 +1120,7 @@ export function generateSirkulerLaporanBlocks(data: CompanyData): Block[] {
           runs: [{ text: retainedText }]
         });
       }
+    }
     }
   }
   currentDecisionIdx++;
