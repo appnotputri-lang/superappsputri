@@ -36,11 +36,33 @@ function ReappointmentPicker({ data, updateData }: any) {
   const save = (rows: any[]) => updateData({ reappointmentSelection: rows });
   const patch = (m: any, changes: any) =>
     save(managers.map((mm: any) => (mm.name === m.name ? { ...rowFor(mm), ...changes } : rowFor(mm))));
+  // Pengganti dipilih dari Daftar Para Pihak (semua orang diinput di sana);
+  // biodatanya diambil otomatis dari data pihak tersebut.
+  const parties: any[] = [];
+  const seenParty = new Set<string>();
+  [...(data.shareholders || []), ...(data.finalShareholders || [])].forEach((sh: any) => {
+    const key = (sh.name || '').trim().toUpperCase();
+    if (!key || seenParty.has(key)) return;
+    seenParty.add(key);
+    parties.push(sh);
+  });
+  const biodataOf = (sh: any) => {
+    const a = sh.address || {};
+    const addr = [a.city, a.street, a.rt ? `Rukun Tetangga ${a.rt}` : '', a.rw ? `Rukun Warga ${a.rw}` : '', a.village ? `Kelurahan ${a.village}` : '', a.district ? `Kecamatan ${a.district}` : ''].filter(Boolean).join(', ');
+    return [
+      sh.birthCity ? `lahir di ${sh.birthCity}` : '',
+      sh.birthDate ? `pada tanggal ${sh.birthDate}` : '',
+      'Warga Negara Indonesia',
+      sh.occupation || '',
+      addr ? `bertempat tinggal di ${addr}` : '',
+      sh.nik ? `pemegang Kartu Tanda Penduduk Nomor ${sh.nik}` : '',
+    ].filter(Boolean).join(', ');
+  };
   if (managers.length === 0) return null;
   return (
     <div className="space-y-2 pb-4 border-b border-slate-100">
       <p className="text-[12px] font-bold text-slate-700 uppercase">Pengurus yang Diangkat Kembali</p>
-      <p className="text-[11px] text-slate-400">Centang siapa saja yang diangkat. Isi nama/jabatan baru bila sekalian diganti; kosongkan bila tetap.</p>
+      <p className="text-[11px] text-slate-400">Centang siapa saja yang diangkat. Pengganti dipilih dari Daftar Para Pihak (input orangnya di sana dulu); kosongkan bila tetap.</p>
       {managers.map((m: any) => {
         const r = rowFor(m);
         return (
@@ -49,7 +71,11 @@ function ReappointmentPicker({ data, updateData }: any) {
               <input type="checkbox" checked={!!r.selected} onChange={(e: any) => patch(m, { selected: e.target.checked })} />
               <span>{m.name} — {m.position}</span>
             </label>
-            <input className="border border-slate-300 rounded p-1.5 text-[12px]" placeholder="Nama pengganti (bila diganti)" value={r.newName || ''} disabled={!r.selected} onChange={(e: any) => patch(m, { newName: e.target.value })} />
+            <select className="border border-slate-300 rounded p-1.5 text-[12px] bg-white" value={r.newName || ''} disabled={!r.selected} onChange={(e: any) => { const sh = parties.find((x: any) => (x.name || '').trim().toUpperCase() === e.target.value.toUpperCase()); patch(m, { newName: e.target.value, newBiodata: sh ? biodataOf(sh) : '' }); }}>
+              <option value="">Tetap (tidak diganti)</option>
+              {r.newName && !parties.some((x: any) => (x.name || '').trim().toUpperCase() === r.newName.toUpperCase()) && <option value={r.newName}>{r.newName}</option>}
+              {parties.filter((x: any) => (x.name || '').trim().toUpperCase() !== m.name.toUpperCase()).map((x: any) => <option key={x.name} value={x.name}>{x.name}</option>)}
+            </select>
             <select className="border border-slate-300 rounded p-1.5 text-[12px] bg-white" value={r.newPosition || ''} disabled={!r.selected} onChange={(e: any) => patch(m, { newPosition: e.target.value })}>
               <option value="">Jabatan tetap ({m.position})</option>
               <option value="DIREKTUR UTAMA">DIREKTUR UTAMA</option>
