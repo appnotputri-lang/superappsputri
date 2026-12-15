@@ -14,6 +14,7 @@ import DraftAktaApp from '../../../DraftAktaApp';
 import { CompanyService } from '../../../services/CompanyService';
 import { formatInputNumber, parseFormattedNumber } from '../../../../utils/formatters';
 import { sanitizeCompanyData } from '../../../domain/company/initialCompanyData';
+import { formatPersonDetails } from '../../../lib/formatter';
 
 
 // Pilihan pengurus yang diangkat kembali: centang siapa saja, dan
@@ -46,18 +47,7 @@ function ReappointmentPicker({ data, updateData }: any) {
     seenParty.add(key);
     parties.push(sh);
   });
-  const biodataOf = (sh: any) => {
-    const a = sh.address || {};
-    const addr = [a.city, a.street, a.rt ? `Rukun Tetangga ${a.rt}` : '', a.rw ? `Rukun Warga ${a.rw}` : '', a.village ? `Kelurahan ${a.village}` : '', a.district ? `Kecamatan ${a.district}` : ''].filter(Boolean).join(', ');
-    return [
-      sh.birthCity ? `lahir di ${sh.birthCity}` : '',
-      sh.birthDate ? `pada tanggal ${sh.birthDate}` : '',
-      'Warga Negara Indonesia',
-      sh.occupation || '',
-      addr ? `bertempat tinggal di ${addr}` : '',
-      sh.nik ? `pemegang Kartu Tanda Penduduk Nomor ${sh.nik}` : '',
-    ].filter(Boolean).join(', ');
-  };
+  const biodataOf = (sh: any) => formatPersonDetails(sh, '', '').replace(/^,\s*/, '').replace(/;\s*$/, '');
   if (managers.length === 0) return null;
   return (
     <div className="space-y-2 pb-4 border-b border-slate-100">
