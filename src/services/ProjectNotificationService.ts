@@ -10,25 +10,27 @@ export class ProjectNotificationService {
   /**
    * Menyusun pesan WhatsApp notifikasi penyelesaian proyek sesuai format resmi SuperApps Putri:
    *
-   * 🤖 Halo Team 👋
+   * Halo tim,
    *
-   * ✅ Proyek *[Nama Proyek]* – *[Nama Klien]* telah selesai.
+   * Proyek *[Nama Proyek]* sudah selesai. Selanjutnya masuk tahap pemberkasan minuta ya.
    *
-   * 📂 Selanjutnya segera masuk ke pemberkasan minuta.
-   *
+   * Terima kasih.
    * — SuperApps Putri
    */
   static buildCompletedProjectMessage(projectName: string, clientName: string): string {
     const cleanProject = (projectName || 'Proyek').trim();
     const cleanClient = (clientName || 'Klien').trim();
+    // Nama klien sering sudah ada di judul proyek; jangan diulang.
+    const label = cleanProject.toUpperCase().includes(cleanClient.toUpperCase())
+      ? cleanProject
+      : `${cleanProject} – ${cleanClient}`;
 
     return [
-      '🤖 Halo Team 👋',
+      'Halo tim,',
       '',
-      `✅ Proyek *${cleanProject}* – *${cleanClient}* telah selesai.`,
+      `Proyek *${label}* sudah selesai. Selanjutnya masuk tahap pemberkasan minuta ya.`,
       '',
-      '📂 Selanjutnya segera masuk ke pemberkasan minuta.',
-      '',
+      'Terima kasih.',
       '— SuperApps Putri'
     ].join('\n');
   }
