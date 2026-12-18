@@ -145,7 +145,7 @@ export function ProjectDocumentUpload({ project, currentUser }: ProjectDocumentU
     setShareSuccess('');
     try {
       const link = `https://drive.google.com/file/d/${shareDoc.driveFileId}/view`;
-      const message = `Berikut adalah link dokumen ${shareDoc.title} — ${project.title}:\n\n${link}`;
+      const message = `Berikut Dokumen ${shareDoc.title}\nLink: ${link}`;
       
       const userToken = await AuthService.getToken();
       const headers: any = { 'Content-Type': 'application/json' };

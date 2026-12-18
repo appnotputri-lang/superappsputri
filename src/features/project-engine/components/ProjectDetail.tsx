@@ -704,7 +704,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
       const driveId = shareDocItem.driveFileId || (shareDocItem.url?.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1]);
       const link = driveId ? `https://drive.google.com/file/d/${driveId}/view` : (shareDocItem.url || '');
       const projectTitle = project?.title || '';
-      const message = `Berikut adalah link dokumen ${shareDocItem.title} — ${projectTitle}:\n\n${link}`;
+      const message = `Berikut Dokumen ${shareDocItem.title}\nLink: ${link}`;
 
       const userToken = await AuthService.getToken();
       const headers: any = { 'Content-Type': 'application/json' };
