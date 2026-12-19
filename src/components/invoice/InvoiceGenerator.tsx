@@ -3054,6 +3054,18 @@ Notaris/PPAT Nukantini Putri Parincha.,SH.,M.Kn`;
                         ))
                       )}
                     </div>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        setNewClientNameInput((clientSearch || clientName || '').trim());
+                        setShowClientDropdown(false);
+                        setIsNewClientModalOpen(true);
+                      }}
+                      className="w-full p-2 text-left font-bold text-blue-700 text-xs hover:bg-blue-50 rounded-lg cursor-pointer border-t border-slate-100"
+                    >
+                      + Tambah Klien Baru
+                    </button>
                   </div>
                 )}
               </div>
@@ -3167,6 +3179,18 @@ Notaris/PPAT Nukantini Putri Parincha.,SH.,M.Kn`;
                       ))
                     )}
                   </div>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      setNewClientNameInput((clientSearch || clientName || '').trim());
+                      setShowClientDropdown(false);
+                      setIsNewClientModalOpen(true);
+                    }}
+                    className="w-full p-2 text-left font-bold text-blue-700 text-xs hover:bg-blue-50 rounded-lg cursor-pointer border-t border-slate-100"
+                  >
+                    + Tambah Klien Baru
+                  </button>
                 </div>
               )}
             </div>
