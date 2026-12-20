@@ -297,7 +297,7 @@ export const QuotationGenerator: React.FC<QuotationGeneratorProps> = (props) => 
   const [newClientEmailInput, setNewClientEmailInput] = useState('');
   const [newClientPhoneInput, setNewClientPhoneInput] = useState('');
   const [newClientAddressInput, setNewClientAddressInput] = useState('');
-  const [newClientTypeInput, setNewClientTypeInput] = useState<'PT' | 'CV'>('PT');
+  const [newClientTypeInput, setNewClientTypeInput] = useState<'PT' | 'CV' | 'YAYASAN' | 'PERKUMPULAN' | 'PERSEKUTUAN_FIRMA' | 'PERSEKUTUAN_PERDATA' | 'KOPERASI' | 'PMA' | 'PERORANGAN' | 'LAINNYA'>('PT');
   const [newClientDomicileInput, setNewClientDomicileInput] = useState('');
   const [newClientPicNameInput, setNewClientPicNameInput] = useState('');
   const [newClientPicPhoneInput, setNewClientPicPhoneInput] = useState('');
@@ -808,7 +808,7 @@ export const QuotationGenerator: React.FC<QuotationGeneratorProps> = (props) => 
         phoneNumber: newClientPhoneInput.trim(),
         fullAddress: newClientAddressInput.trim(),
         clientType: newClientTypeInput,
-        companyType: newClientTypeInput === 'CV' ? 'CV' : 'PT_LOKAL',
+        companyType: newClientTypeInput === 'CV' ? 'CV' : (newClientTypeInput === 'PT' ? 'PT_LOKAL' : newClientTypeInput),
         picName: newClientPicNameInput.trim(),
         picPhone: newClientPicPhoneInput.trim(),
         createdAt: new Date().toISOString(),
@@ -2736,6 +2736,14 @@ Notaris/PPAT Nukantini Putri Parincha, SH., M.Kn`;
                 >
                   <option value="PT">PT</option>
                   <option value="CV">CV</option>
+                  <option value="YAYASAN">Yayasan</option>
+                  <option value="PERKUMPULAN">Perkumpulan</option>
+                  <option value="PERSEKUTUAN_FIRMA">Persekutuan Firma</option>
+                  <option value="PERSEKUTUAN_PERDATA">Persekutuan Perdata</option>
+                  <option value="KOPERASI">Koperasi</option>
+                  <option value="PMA">PMA</option>
+                  <option value="PERORANGAN">Perorangan</option>
+                  <option value="LAINNYA">Lainnya</option>
                 </select>
               </div>
 
