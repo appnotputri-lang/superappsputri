@@ -247,6 +247,13 @@ export const InvoicePrintTemplate: React.FC<InvoicePrintTemplateProps> = ({ invo
               <span>Rp {formatNum(invoice.totalAmount)}</span>
             </div>
 
+            {(invoice.paidAmount ?? 0) > 0 ? (
+              <div className="flex justify-between font-black text-sm text-emerald-600 pt-1.5">
+                <span>{isEn ? 'Amount Paid' : 'Sudah Dibayar'}</span>
+                <span>{formatNum(invoice.paidAmount)}</span>
+              </div>
+            ) : null}
+
             <div className="flex justify-between font-black text-sm text-red-600 pt-1.5">
               <span>{isEn ? 'Balance Due' : 'Sisa Tagihan'}</span>
               <span>{formatNum(invoice.balanceDue ?? invoice.totalAmount)}</span>
