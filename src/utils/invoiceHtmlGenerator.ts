@@ -331,6 +331,12 @@ export function generateInvoiceHTML(invoice: Invoice, qrBase64: string, autoPrin
       font-size: 15px;
       color: #0f172a;
     }
+    .paid-row td {
+      font-weight: 900;
+      font-size: 14px;
+      color: #059669;
+      padding-top: 6px !important;
+    }
     .due-row td {
       font-weight: 900;
       font-size: 14px;
@@ -456,6 +462,12 @@ export function generateInvoiceHTML(invoice: Invoice, qrBase64: string, autoPrin
             <td>Total</td>
             <td>Rp ${formatNum(invoice.totalAmount)}</td>
           </tr>
+          ${(invoice.paidAmount ?? 0) > 0 ? `
+            <tr class="paid-row">
+              <td>${isEn ? 'Amount Paid' : 'Sudah Dibayar'}</td>
+              <td>${formatNum(invoice.paidAmount)}</td>
+            </tr>
+          ` : ''}
           <tr class="due-row">
             <td>${isEn ? 'Balance Due' : 'Sisa Tagihan'}</td>
             <td>${formatNum(invoice.balanceDue ?? invoice.totalAmount)}</td>
@@ -788,6 +800,16 @@ export async function createInvoiceJsPdf(invoice: Invoice, publicUrl?: string, l
   doc.text('Total', 155, rightY, { align: 'right' });
   doc.text(`Rp ${formatNum(invoice.totalAmount)}`, 195, rightY, { align: 'right' });
 
+  // Sudah Dibayar
+  if ((invoice.paidAmount ?? 0) > 0) {
+    rightY += 7;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(5, 150, 105);
+    doc.text(isEn ? 'Amount Paid' : 'Sudah Dibayar', 155, rightY, { align: 'right' });
+    doc.text(formatNum(invoice.paidAmount), 195, rightY, { align: 'right' });
+  }
+
   // Sisa Tagihan
   rightY += 7;
   doc.setFont('helvetica', 'bold');
@@ -1063,6 +1085,7 @@ export function generateKwitansiHTML(invoice: Invoice, payment: PaymentRecord, q
       <div class="notes-side">
         <div style="font-weight: bold; color: #0f172a; margin-bottom: 4px;">Informasi Dokumen:</div>
         <div>Total Invoice: Rp ${formatNum(invoice.totalAmount)}</div>
+        ${(invoice.paidAmount ?? 0) > 0 ? `<div>Sudah Dibayar: Rp ${formatNum(invoice.paidAmount)}</div>` : ''}
         <div>Sisa Tagihan: Rp ${formatNum(invoice.balanceDue ?? 0)}</div>
         <div style="margin-top: 6px; font-size: 10px; color: #94a3b8;">* Kwitansi ini sah sebagai bukti pembayaran resmi kantor Notaris / PPAT.</div>
       </div>
@@ -1229,7 +1252,12 @@ export async function downloadKwitansiPdf(invoice: Invoice, payment: PaymentReco
   doc.setFontSize(8);
   doc.setTextColor(71, 85, 105);
   doc.text(`Total Invoice : Rp ${formatNum(invoice.totalAmount)}`, 15, footerY + 5);
-  doc.text(`Sisa Tagihan : Rp ${formatNum(invoice.balanceDue ?? 0)}`, 15, footerY + 9);
+  let summaryY = footerY + 5;
+  if ((invoice.paidAmount ?? 0) > 0) {
+    summaryY += 4;
+    doc.text(`Sudah Dibayar : Rp ${formatNum(invoice.paidAmount)}`, 15, summaryY);
+  }
+  doc.text(`Sisa Tagihan : Rp ${formatNum(invoice.balanceDue ?? 0)}`, 15, summaryY + 4);
 
   // Right: Signature
   doc.setFont('helvetica', 'normal');
