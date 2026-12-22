@@ -26,11 +26,128 @@ import {
   Search,
   LocateFixed,
   Download,
+  Upload,
   Printer,
   Layers,
   Info,
   X,
 } from 'lucide-react';
+
+// ---- Upload polygon: Shapefile ZIP (.shp) / GeoJSON ----
+// Ring hasil parse = daftar [lat, lng] (ring luar saja; lubang diabaikan
+// karena export SHP app ini juga hanya menulis ring luar).
+type LatLngRing = Array<[number, number]>;
+
+function ringFromLngLat(coords: any[]): LatLngRing | null {
+  if (!Array.isArray(coords) || coords.length < 3) return null;
+  const ring: LatLngRing = [];
+  for (const c of coords) {
+    if (!Array.isArray(c) || c.length < 2) return null;
+    const lng = Number(c[0]);
+    const lat = Number(c[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    ring.push([lat, lng]);
+  }
+  // Buang titik penutup yang sama dengan titik awal.
+  if (ring.length > 1) {
+    const [fLat, fLng] = ring[0];
+    const [lLat, lLng] = ring[ring.length - 1];
+    if (fLat === lLat && fLng === lLng) ring.pop();
+  }
+  return ring.length >= 3 ? ring : null;
+}
+
+function ringsFromGeoJsonGeometry(geom: any, out: LatLngRing[]) {
+  if (!geom || typeof geom !== 'object') return;
+  if (geom.type === 'Polygon' && Array.isArray(geom.coordinates)) {
+    const ring = ringFromLngLat(geom.coordinates[0] || []);
+    if (ring) out.push(ring);
+  } else if (geom.type === 'MultiPolygon' && Array.isArray(geom.coordinates)) {
+    for (const poly of geom.coordinates) {
+      const ring = ringFromLngLat((poly && poly[0]) || []);
+      if (ring) out.push(ring);
+    }
+  } else if (geom.type === 'GeometryCollection' && Array.isArray(geom.geometries)) {
+    for (const g of geom.geometries) ringsFromGeoJsonGeometry(g, out);
+  }
+}
+
+function parseGeoJsonRings(text: string): LatLngRing[] {
+  const data = JSON.parse(text);
+  const out: LatLngRing[] = [];
+  if (data?.type === 'FeatureCollection' && Array.isArray(data.features)) {
+    for (const f of data.features) ringsFromGeoJsonGeometry(f?.geometry, out);
+  } else if (data?.type === 'Feature') {
+    ringsFromGeoJsonGeometry(data.geometry, out);
+  } else {
+    ringsFromGeoJsonGeometry(data, out);
+  }
+  return out;
+}
+
+// Parser .shp minimal untuk shape Polygon (5), PolygonZ (15), PolygonM (25).
+function parseShpRings(buffer: ArrayBuffer): LatLngRing[] {
+  const dv = new DataView(buffer);
+  if (buffer.byteLength < 100 || dv.getInt32(0, false) !== 9994) {
+    throw new Error('File .shp tidak valid.');
+  }
+  const rings: LatLngRing[] = [];
+  let offset = 100;
+  while (offset + 8 <= buffer.byteLength) {
+    const contentWords = dv.getInt32(offset + 4, false);
+    const contentStart = offset + 8;
+    const contentBytes = contentWords * 2;
+    if (contentBytes < 4 || contentStart + contentBytes > buffer.byteLength) break;
+    const shapeType = dv.getInt32(contentStart, true);
+    if (shapeType === 5 || shapeType === 15 || shapeType === 25) {
+      // bbox 4 double, lalu numParts + numPoints (int32 LE).
+      const numParts = dv.getInt32(contentStart + 36, true);
+      const numPoints = dv.getInt32(contentStart + 40, true);
+      const partsStart = contentStart + 44;
+      const pointsStart = partsStart + numParts * 4;
+      const partStarts: number[] = [];
+      for (let i = 0; i < numParts; i++) partStarts.push(dv.getInt32(partsStart + i * 4, true));
+      const points: Array<[number, number]> = [];
+      for (let i = 0; i < numPoints; i++) {
+        const x = dv.getFloat64(pointsStart + i * 16, true);
+        const y = dv.getFloat64(pointsStart + i * 16 + 8, true);
+        points.push([y, x]); // [lat, lng]
+      }
+      // Ring pertama tiap record = ring luar; ring berikutnya lubang/bagian
+      // lain. Bagian terpisah yang tidak di dalam ring pertama ikut diambil.
+      const recordRings: LatLngRing[] = [];
+      for (let i = 0; i < numParts; i++) {
+        const start = partStarts[i];
+        const end = i + 1 < numParts ? partStarts[i + 1] : numPoints;
+        let ring = points.slice(start, end);
+        if (ring.length > 1) {
+          const [fLat, fLng] = ring[0];
+          const [lLat, lLng] = ring[ring.length - 1];
+          if (fLat === lLat && fLng === lLng) ring = ring.slice(0, -1);
+        }
+        if (ring.length >= 3) recordRings.push(ring);
+      }
+      recordRings.forEach((ring, idx) => {
+        if (idx === 0) {
+          rings.push(ring);
+          return;
+        }
+        // Lewati lubang (titik pertamanya di dalam ring luar pertama).
+        const outer = recordRings[0];
+        const [py, px] = ring[0];
+        let inside = false;
+        for (let i = 0, j = outer.length - 1; i < outer.length; j = i++) {
+          const [yi, xi] = outer[i];
+          const [yj, xj] = outer[j];
+          if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+        }
+        if (!inside) rings.push(ring);
+      });
+    }
+    offset = contentStart + contentBytes;
+  }
+  return rings;
+}
 
 const WGS84_PRJ =
   'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["Degree",0.017453292519943295]]';
@@ -1118,6 +1235,8 @@ export function PetaShp({ companyData }: { companyData?: any }) {
     active: string;
   }>({ osm: null, esri: null, light: null, active: 'Peta (OSM)' });
   const prefilledRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const [pemrakarsa, setPemrakarsa] = useState('');
   const [kegiatan, setKegiatan] = useState('');
@@ -1392,6 +1511,52 @@ export function PetaShp({ companyData }: { companyData?: any }) {
     );
   };
 
+  const handleUploadPolygon = async (file: File) => {
+    setUploading(true);
+    setNotice('');
+    try {
+      const name = file.name.toLowerCase();
+      let rings: LatLngRing[] = [];
+      if (name.endsWith('.zip')) {
+        const zip = await JSZip.loadAsync(file);
+        const shpEntry = Object.values(zip.files).find(
+          (f: any) => !f.dir && f.name.toLowerCase().endsWith('.shp'),
+        ) as any;
+        if (!shpEntry) throw new Error('Di dalam ZIP tidak ada file .shp.');
+        rings = parseShpRings(await shpEntry.async('arraybuffer'));
+      } else if (name.endsWith('.geojson') || name.endsWith('.json')) {
+        rings = parseGeoJsonRings(await file.text());
+      } else {
+        throw new Error('Format tidak didukung. Pakai Shapefile ZIP atau GeoJSON.');
+      }
+      if (rings.length === 0) throw new Error('Tidak ada polygon ditemukan di file itu.');
+      const bad = rings.some((ring) =>
+        ring.some(([lat, lng]) => Math.abs(lat) > 90 || Math.abs(lng) > 180),
+      );
+      if (bad) {
+        throw new Error(
+          'Koordinat di luar rentang lat/lng — file kemungkinan proyeksi UTM/meter, bukan WGS 84. Konversi dulu ke WGS 84 (EPSG:4326).',
+        );
+      }
+      const group = drawnRef.current;
+      const map = mapRef.current;
+      if (!group || !map) throw new Error('Peta belum siap, coba lagi.');
+      const bounds = L.latLngBounds([]);
+      for (const ring of rings) {
+        const layer = L.polygon(ring, { color: '#0f766e', weight: 3, fillOpacity: 0.15 });
+        group.addLayer(layer);
+        bounds.extend(layer.getBounds());
+      }
+      if (bounds.isValid()) map.fitBounds(bounds.pad(0.15), { maxZoom: 19 });
+      recomputeStats();
+      setNotice(`Berhasil upload ${rings.length} polygon dari ${file.name}. Polygon ditambahkan ke peta, masih bisa diedit/dihapus.`);
+    } catch (e: any) {
+      setNotice(`Gagal upload polygon: ${e?.message || 'error tidak diketahui'}`);
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleClearAll = () => {
     drawnRef.current?.clearLayers();
     recomputeStats();
@@ -1661,6 +1826,26 @@ export function PetaShp({ companyData }: { companyData?: any }) {
                 <LocateFixed size={16} />
                 Lokasi Saya
               </button>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+                className="flex shrink-0 items-center gap-1.5 rounded-lg border border-teal-600 px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50 disabled:opacity-60"
+              >
+                <Upload size={16} />
+                {uploading ? 'Mengupload…' : 'Upload Polygon'}
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".zip,.geojson,.json"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) void handleUploadPolygon(f);
+                }}
+              />
             </div>
             {showResults && searchResults.length > 0 && (
               <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
@@ -1683,7 +1868,7 @@ export function PetaShp({ companyData }: { companyData?: any }) {
 
           <div ref={mapElRef} className="z-0 h-[520px] w-full overflow-hidden rounded-xl border border-slate-200" />
           <p className="mt-2 text-xs text-slate-500">
-            Langkah 2 — klik ikon polygon di kiri atas peta, tandai sudut-sudut area (min. 3 titik), lalu klik Finish.
+            Langkah 2 — klik ikon polygon di kiri atas peta, tandai sudut-sudut area (min. 3 titik), lalu klik Finish. Atau klik Upload Polygon untuk memasukkan Shapefile ZIP / GeoJSON (WGS 84) yang sudah ada.
             Garis yang berpotongan ditolak. Titik bisa diedit dan polygon bisa dihapus lewat toolbar yang sama.
           </p>
 
