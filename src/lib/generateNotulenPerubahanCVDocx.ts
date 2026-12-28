@@ -109,7 +109,7 @@ function blank(): Paragraph {
 
 function jabatanPesero(p: Pesero, pengurusIndex: number): string {
   if (p.jabatan) return p.jabatan;
-  if (p.role === "KOMANDITER") return "Persero Komanditer";
+  if (p.role === "KOMANDITER") return "Pesero Pasif/Komanditer";
   return pengurusIndex === 0 ? "Direktur Utama" : "Direktur";
 }
 
@@ -207,7 +207,7 @@ export async function generateNotulenPerubahanCVDocx(
     );
   }
   if (data.aktaPerubahanTerakhirNomor || data.aktaPerubahanTerakhirTanggal) {
-    let seg = `telah mengalami perubahan berdasarkan Akta perubahan tanggal ${tglPanjang(data.aktaPerubahanTerakhirTanggal)}, No. ${data.aktaPerubahanTerakhirNomor || "............................"} dibuat dihadapan ${data.aktaPerubahanTerakhirNotaris || "............................"}`;
+    let seg = `telah mengalami perubahan berdasarkan Akta perubahan tanggal ${tglPanjang(data.aktaPerubahanTerakhirTanggal)}, No. ${data.aktaPerubahanTerakhirNomor || "............................"} dibuat di hadapan ${data.aktaPerubahanTerakhirNotaris || "............................"}`;
     if (data.sabhPerubahanNomor) {
       seg += ` telah diterima dan terdaftar di Sistem Administrasi Badan Usaha berdasarkan Surat Keterangan Pendaftaran Perubahan No. ${data.sabhPerubahanNomor}${data.sabhPerubahanTanggal ? ` tanggal ${tglPanjang(data.sabhPerubahanTanggal)}` : ""}`;
     }
@@ -287,7 +287,7 @@ export async function generateNotulenPerubahanCVDocx(
 
   if (data.agenda?.nama) {
     keputusan([{
-      text: `Menyetujui dan memutuskan untuk merubah nama perseroan yang semula CV. ${namaLama} menjadi CV. ${namaBaru}.`,
+      text: `Menyetujui dan memutuskan untuk mengubah nama perseroan yang semula CV. ${namaLama} menjadi CV. ${namaBaru}.`,
     }]);
   }
 
@@ -309,7 +309,7 @@ export async function generateNotulenPerubahanCVDocx(
     for (const b of bidang) {
       children.push(para([{ text: b }], { numbering: "bidang" }));
     }
-    children.push(para([{ text: "Untuk mencapai maksud dan tujuan tersebut diatas, perseroan dapat melaksanakan kegiatan usaha sebagai berikut :" }], { numbering: "kbli-sub" }));
+    children.push(para([{ text: "Untuk mencapai maksud dan tujuan tersebut di atas, Perseroan dapat melaksanakan kegiatan usaha sebagai berikut :" }], { numbering: "kbli-sub" }));
     let kbliFirst = true;
     for (const item of newP.kbliItems || []) {
       const code = item.code || item.id || "";
@@ -383,13 +383,13 @@ export async function generateNotulenPerubahanCVDocx(
     keputusan([{
       text: (oldP.modalTotal || 0) === (newP.modalTotal || 0)
         ? `Menyetujui dan memutuskan modal perseroan tetap sebesar Rp. ${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah), yang diubah adalah komposisi pemasukan masing-masing pesero.`
-        : `Menyetujui dan memutuskan untuk merubah modal perseroan yang semula sebesar Rp. ${formatNumber(oldP.modalTotal || 0)},- (${terbilang(oldP.modalTotal || 0)} rupiah) menjadi sebesar Rp. ${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah).`,
+        : `Menyetujui dan memutuskan untuk mengubah modal perseroan yang semula sebesar Rp. ${formatNumber(oldP.modalTotal || 0)},- (${terbilang(oldP.modalTotal || 0)} rupiah) menjadi sebesar Rp. ${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah).`,
     }]);
   }
 
   if (data.agenda?.jangkaWaktu) {
     keputusan([{
-      text: `Menyetujui dan memutuskan untuk merubah jangka waktu berdirinya perseroan yang semula ${oldP.duration || "tidak terbatas"} menjadi ${newP.duration || "tidak terbatas"}.`,
+      text: `Menyetujui dan memutuskan untuk mengubah jangka waktu berdirinya perseroan yang semula ${oldP.duration || "tidak terbatas"} menjadi ${newP.duration || "tidak terbatas"}.`,
     }]);
   }
 

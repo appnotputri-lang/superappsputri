@@ -151,7 +151,7 @@ function identitasRuns(p: Pesero): { text: string; bold?: boolean }[] {
 }
 
 const AGENDA_AKTA: Record<string, string> = {
-  nama: 'merubah nama perseroan',
+  nama: 'mengubah nama perseroan',
   kedudukan: 'mengubah tempat kedudukan dan alamat Perseroan',
   kbli: 'maksud dan tujuan serta kegiatan usaha (KBLI)',
   pesero: 'susunan modal, serta susunan dan kedudukan pesero Perseroan',
@@ -222,7 +222,7 @@ export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
 
   // Riwayat perseroan (sama seperti notulen)
   const riwayat: string[] = [
-    `Bahwa pada hari ${hariTanggal(data.rapatTanggal || data.tanggal)}, bertempat di Kantor Perseroan, pukul ${(data.rapatWaktu || data.waktu || '10:30 WIB').replace(':', '.')} (${timeToWords((data.rapatWaktu || data.waktu || '10:30 WIB').replace(' WIB', ''))} Waktu Indonesia Barat) telah diadakan Rapat Perseroan Komanditer CV. ${cleanName}, berkedudukan di ${data.oldData?.kotaKedudukan || newProfile.kotaKedudukan || '............................'}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'}, Nomor ${data.aktaPendirianNomor || '............................'} dibuat dihadapan ${data.aktaPendirianNotaris || '............................'}`,
+    `Bahwa pada hari ${hariTanggal(data.rapatTanggal || data.tanggal)}, bertempat di Kantor Perseroan, pukul ${(data.rapatWaktu || data.waktu || '10:30 WIB').replace(':', '.')} (${timeToWords((data.rapatWaktu || data.waktu || '10:30 WIB').replace(' WIB', ''))} Waktu Indonesia Barat) telah diadakan Rapat Perseroan Komanditer CV. ${cleanName}, berkedudukan di ${data.oldData?.kotaKedudukan || newProfile.kotaKedudukan || '............................'}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'}, Nomor ${data.aktaPendirianNomor || '............................'} dibuat di hadapan ${data.aktaPendirianNotaris || '............................'}`,
   ];
   if (data.pendaftaranPnNomor || data.pendaftaranPnTanggal) {
     riwayat.push(`telah didaftarkan dan dicatat dalam Register di Kepaniteraan Pengadilan Negeri ${data.pendaftaranPnKota || data.oldData?.kotaKedudukan || ''} tertanggal ${data.pendaftaranPnTanggal ? formatAktaDate(data.pendaftaranPnTanggal) : '............................'}, Nomor ${data.pendaftaranPnNomor || '............................'}`);
@@ -231,7 +231,7 @@ export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
     riwayat.push(`dan telah didaftarkan dan dicatat dalam Sistem Administrasi Badan Usaha berdasarkan Surat Keterangan Pencatatan Pendaftaran Nomor ${data.sabhPencatatanNomor}`);
   }
   if (data.aktaPerubahanTerakhirNomor || data.aktaPerubahanTerakhirTanggal) {
-    let seg = `telah mengalami perubahan berdasarkan Akta perubahan tanggal ${data.aktaPerubahanTerakhirTanggal ? formatAktaDate(data.aktaPerubahanTerakhirTanggal) : '............................'}, Nomor ${data.aktaPerubahanTerakhirNomor || '............................'} dibuat dihadapan ${data.aktaPerubahanTerakhirNotaris || '............................'}`;
+    let seg = `telah mengalami perubahan berdasarkan Akta perubahan tanggal ${data.aktaPerubahanTerakhirTanggal ? formatAktaDate(data.aktaPerubahanTerakhirTanggal) : '............................'}, Nomor ${data.aktaPerubahanTerakhirNomor || '............................'} dibuat di hadapan ${data.aktaPerubahanTerakhirNotaris || '............................'}`;
     if (data.sabhPerubahanNomor) {
       seg += ` telah diterima dan terdaftar di Sistem Administrasi Badan Usaha berdasarkan Surat Keterangan Pendaftaran Perubahan Nomor ${data.sabhPerubahanNomor}${data.sabhPerubahanTanggal ? ` tanggal ${formatAktaDate(data.sabhPerubahanTanggal)}` : ''}`;
     }
@@ -436,7 +436,7 @@ function keputusanBlocks(data: PerubahanCVData): Block[] {
   const p = (text: string, bold = false): Block => ({ type: 'p', runs: [{ text, bold }] });
 
   if (data.agenda?.nama) {
-    blocks.push(p(`Menyetujui dan memutuskan untuk merubah nama perseroan yang semula CV. ${cleanCompanyName(oldP.namaCV || '').toUpperCase()} menjadi CV. ${cleanName}.`));
+    blocks.push(p(`Menyetujui dan memutuskan untuk mengubah nama perseroan yang semula CV. ${cleanCompanyName(oldP.namaCV || '').toUpperCase()} menjadi CV. ${cleanName}.`));
   }
   if (data.agenda?.kedudukan) {
     blocks.push(p('I. Pasal 1 dari Anggaran Dasar dirubah dan untuk selanjutnya harus dibaca sebagai berikut:'));
@@ -499,12 +499,12 @@ function keputusanBlocks(data: PerubahanCVData): Block[] {
       if (data.agenda?.modal) {
         blocks.push(p((oldP.modalTotal || 0) === (newP.modalTotal || 0)
           ? `Menyetujui dan memutuskan modal perseroan tetap sebesar Rp. ${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah), yang diubah adalah komposisi pemasukan masing-masing pesero.`
-          : `Menyetujui dan memutuskan untuk merubah modal perseroan yang semula sebesar Rp. ${formatNumber(oldP.modalTotal || 0)},- (${terbilang(oldP.modalTotal || 0)} rupiah) menjadi sebesar Rp. ${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah).`));
+          : `Menyetujui dan memutuskan untuk mengubah modal perseroan yang semula sebesar Rp. ${formatNumber(oldP.modalTotal || 0)},- (${terbilang(oldP.modalTotal || 0)} rupiah) menjadi sebesar Rp. ${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah).`));
       }
     }
   }
   if (data.agenda?.jangkaWaktu) {
-    blocks.push(p(`Menyetujui dan memutuskan untuk merubah jangka waktu berdirinya perseroan yang semula ${oldP.duration || 'tidak terbatas'} menjadi ${newP.duration || 'tidak terbatas'}.`));
+    blocks.push(p(`Menyetujui dan memutuskan untuk mengubah jangka waktu berdirinya perseroan yang semula ${oldP.duration || 'tidak terbatas'} menjadi ${newP.duration || 'tidak terbatas'}.`));
   }
   return blocks;
 }
@@ -522,7 +522,7 @@ export function buildPerubahanCVBlocks(data: PerubahanCVData): Block[] {
   blocks.push({
     type: 'p',
     runs: [{
-      text: `Anggaran Dasar Perseroan Komanditer CV. ${cleanName} tersebut tetap berlaku sebagaimana terurai dalam Akta Pendirian tertanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'}, Nomor ${data.aktaPendirianNomor || '............................'} dibuat dihadapan ${data.aktaPendirianNotaris || '............................'}, sepanjang tidak diubah dengan akta ini.`,
+      text: `Anggaran Dasar Perseroan Komanditer CV. ${cleanName} tersebut tetap berlaku sebagaimana terurai dalam Akta Pendirian tertanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'}, Nomor ${data.aktaPendirianNomor || '............................'} dibuat di hadapan ${data.aktaPendirianNotaris || '............................'}, sepanjang tidak diubah dengan akta ini.`,
     }],
   });
   blocks.push({
