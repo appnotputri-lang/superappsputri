@@ -111,7 +111,7 @@ function hariTanggal(tanggal?: string): string {
 
 export function jabatanPeseroAkta(p: Pesero, pengurusIndex: number): string {
   if (p.jabatan) return p.jabatan;
-  if (p.role === 'KOMANDITER') return 'Persero Komanditer';
+  if (p.role === 'KOMANDITER') return 'Pesero Pasif/Komanditer';
   return pengurusIndex === 0 ? 'Direktur Utama' : 'Direktur';
 }
 
@@ -203,7 +203,7 @@ export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
     blocks.push({
       type: 'list',
       runs: [{
-        text: `Dalam hal ini bertidak selaku Kuasa, demikian berdasarkan Risalah rapat yang ditandatangani dibawah tangan bermaterai cukup tertanggal ${formatAktaDate(data.rapatTanggal || data.tanggal || '')}, demikian sah mewakili untuk atas nama serta kepentingan dari :`,
+        text: `Dalam hal ini bertindak selaku Kuasa, demikian berdasarkan Risalah Rapat yang ditandatangani di bawah tangan bermeterai cukup tertanggal ${formatAktaDate(data.rapatTanggal || data.tanggal || '')}, demikian sah mewakili untuk dan atas nama serta kepentingan dari:`,
       }],
     });
   }
@@ -212,7 +212,7 @@ export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
     if (idx === ketuaIdx) return;
     num += 1;
     blocks.push({ type: 'numbered', num, runs: identitasRuns(p) });
-    blocks.push({ type: 'list', indentLeft: 1134, runs: [{ text: `Dalam hal ini hadir selaku ${jabatanList[idx]}${p.role === 'PENGURUS' ? ' Perseroan' : ''}.` }] } as Block);
+    blocks.push({ type: 'list', indentLeft: 1134, runs: [{ text: `Dalam hal ini bertindak selaku ${jabatanList[idx]}.` }] } as Block);
   });
 
   blocks.push(
