@@ -427,15 +427,13 @@ function keputusanBlocks(data: PerubahanCVData): Block[] {
     blocks.push(p(`Menyetujui dan memutuskan untuk merubah nama perseroan yang semula CV. ${cleanCompanyName(oldP.namaCV || '').toUpperCase()} menjadi CV. ${cleanName}.`));
   }
   if (data.agenda?.kedudukan) {
-    blocks.push(p('Menyetujui dan memutuskan untuk merubah alamat perseroan yang semula :'));
-    blocks.push(p(`${oldP.alamatLengkapCV || '............................'}${oldP.kotaKedudukan ? `, ${oldP.kotaKedudukan}` : ''}.`));
-    blocks.push(p('Menjadi :', true));
-    blocks.push(p(`${newP.alamatLengkapCV || '............................'}${newP.kotaKedudukan ? `, ${newP.kotaKedudukan}` : ''}.`));
+    blocks.push(p(`Menyetujui dan memutuskan untuk mengubah tempat kedudukan dan alamat Perseroan (Pasal 1 Anggaran Dasar), yang semula berkedudukan di ${oldP.kotaKedudukan || '............................'} beralamat di ${oldP.alamatLengkapCV || '............................'}, menjadi berkedudukan di ${newP.kotaKedudukan || '............................'} dengan alamat:`));
+    blocks.push(p(`${newP.alamatLengkapCV || '............................'}.`));
   }
   if (data.agenda?.kbli) {
     // Pola KBLI sama persis akta RUPS LB: keputusan bernomor, sub 1)
     // bidang bullet huruf besar, sub 2) KBLI bullet tebal + uraian.
-    blocks.push(p('Menyetujui dan memutuskan untuk mengubah ketentuan Pasal 3 Anggaran Dasar Perseroan mengenai Maksud dan Tujuan serta Kegiatan Usaha, sehingga selanjutnya menjadi berbunyi sebagai berikut :'));
+    blocks.push(p('Menyetujui dan memutuskan untuk mengubah ketentuan Pasal 2 Anggaran Dasar Perseroan mengenai Maksud dan Tujuan serta Kegiatan Usaha, sehingga selanjutnya menjadi berbunyi sebagai berikut :'));
     blocks.push({ type: 'sub-numbered', num: '1)', indentLeft: 426, runs: [{ text: 'Maksud dan Tujuan Perseroan adalah berusaha dalam bidang :' }] } as Block);
     const bidang: string[] = [];
     for (const item of newP.kbliItems || []) {
