@@ -27,6 +27,7 @@ interface Props {
   availableParties?: Shareholder[];
   disabled?: boolean;
   excludeCompanyIdOrName?: string;
+  isCv?: boolean;
 }
 
 const ShareholderEditor: React.FC<Props> = ({ 
@@ -47,7 +48,8 @@ const ShareholderEditor: React.FC<Props> = ({
   profiles = [],
   availableParties,
   disabled = false,
-  excludeCompanyIdOrName
+  excludeCompanyIdOrName,
+  isCv = false
 }) => {
   const runtime = useDocumentRuntime();
   const { data: runtimeData, profiles: contextProfiles } = runtime;
@@ -1491,7 +1493,7 @@ const ShareholderEditor: React.FC<Props> = ({
                       }}
                       className="w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500/20 disabled:opacity-50 cursor-pointer"
                     />
-                    <span className={`text-xs ${disableFinancials ? 'text-slate-400' : 'text-slate-700'}`}>Pemegang Saham</span>
+                    <span className={`text-xs ${disableFinancials ? 'text-slate-400' : 'text-slate-700'}`}>{isCv ? 'Pesero (Modal)' : 'Pemegang Saham'}</span>
                   </label>
                 )}
                 {!hideManagement && (
@@ -1503,7 +1505,7 @@ const ShareholderEditor: React.FC<Props> = ({
                       onChange={e => onChange({ isManagement: e.target.checked, managementPosition: e.target.checked ? (shareholder.managementPosition || 'Direktur') : undefined })}
                       className="w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500/20 disabled:opacity-50 cursor-pointer"
                     />
-                    <span className={`text-xs ${disableManagement ? 'text-slate-400' : 'text-slate-700'}`}>Direksi/Komisaris</span>
+                    <span className={`text-xs ${disableManagement ? 'text-slate-400' : 'text-slate-700'}`}>{isCv ? 'Pesero Pengurus' : 'Direksi/Komisaris'}</span>
                   </label>
                 )}
               </div>
@@ -1512,7 +1514,22 @@ const ShareholderEditor: React.FC<Props> = ({
         )}
 
         <div className="space-y-4">
-          {!hideFinancials && (isBadanHukum || shareholder.sharesOwned > 0 || disableFinancials) && (
+          {!hideFinancials && isCv && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nilai Pemasukan (Modal) <span className="text-red-500 font-bold">*</span></label>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-medium select-none">Rp.</span>
+                <input
+                  type="text"
+                  value={shareholder.sharesOwned === 0 ? '' : formatInputNumber(shareholder.sharesOwned)}
+                  onChange={e => onChange({ sharesOwned: parseFormattedNumber(e.target.value) })}
+                  placeholder="0"
+                  className="w-full px-3.5 py-2.5 pl-10 border border-slate-300 rounded-lg outline-none hover:border-slate-400 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 text-xs font-bold text-slate-800 transition-all"
+                />
+              </div>
+            </div>
+          )}
+          {!hideFinancials && !isCv && (isBadanHukum || shareholder.sharesOwned > 0 || disableFinancials) && (
             <>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">Klasifikasi Saham <span className="text-red-500 font-bold">*</span></label>
@@ -1698,19 +1715,26 @@ const ShareholderEditor: React.FC<Props> = ({
             </>
           )}
 
-          {!isBadanHukum && shareholder.isManagement && !hideManagement && (
+          {!isBadanHukum && (shareholder.isManagement || isCv) && !hideManagement && (
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">Jabatan <span className="text-red-500 font-bold">*</span></label>
               <select 
                 disabled={disableManagement}
                 value={shareholder.managementPosition || 'Direktur'}
-                onChange={e => onChange({ managementPosition: e.target.value })}
+                onChange={e => onChange({ managementPosition: e.target.value, isManagement: isCv ? !e.target.value.toUpperCase().includes('KOMANDITER') : shareholder.isManagement })}
                 className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-800 font-bold uppercase outline-none hover:border-slate-400 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 disabled:bg-slate-100 disabled:opacity-50 cursor-pointer transition-all"
               >
+                {isCv ? (<>
+                <option value="Direktur Utama">DIREKTUR UTAMA</option>
+                <option value="Direktur">DIREKTUR</option>
+                <option value="Wakil Direktur">WAKIL DIREKTUR</option>
+                <option value="Persero Komanditer">PERSERO KOMANDITER</option>
+                </>) : (<>
                 <option value="Direktur Utama">DIREKTUR UTAMA</option>
                 <option value="Direktur">DIREKTUR</option>
                 <option value="Komisaris Utama">KOMISARIS UTAMA</option>
                 <option value="Komisaris">KOMISARIS</option>
+                </>)}
               </select>
             </div>
           )}

@@ -17,7 +17,7 @@ export const ShareholderSection: React.FC<ShareholderSectionProps> = ({
   openShareholderEditor,
   deleteShareholder,
 }) => {
-  const isCv = data.companyType === 'CV';
+  const isCv = data.clientType === 'CV' || data.companyType === 'CV';
   const shareholders = data.shareholders || [];
 
   if (isCv) {

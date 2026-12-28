@@ -100,6 +100,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
   createProfile,
   backToList,
 }) => {
+  const isCv = data.clientType === 'CV' || data.companyType === 'CV';
   return (
     <div className="space-y-4 pb-6">
       <div className="flex flex-wrap items-center gap-2 bg-slate-50/50 p-2 rounded-md border border-slate-200">
@@ -185,6 +186,22 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
               </div>
             </div>
             <AddressDetailRows data={data} />
+            {isCv && (
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
+                <AhuLabel label="Modal CV (Total)" />
+                <div className="md:col-span-3">
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[13px]">Rp.</span>
+                    <AhuInput
+                      className="pl-10"
+                      value={formatInputNumber(data.originalCapitalPaid || data.targetCapitalPaid || 0)}
+                      readOnly
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+            {!isCv && (<>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
               <AhuLabel label="Harga per Lembar" />
               <div className="md:col-span-3">
@@ -234,10 +251,47 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                 </div>
               </div>
             </div>
+            </>)}
           </div>
         </AhuSection>
 
-        {/* PENGURUS DAN PEMEGANG SAHAM */}
+        {/* PENGURUS DAN PEMEGANG SAHAM / PESERO CV */}
+        {isCv ? (
+        <AhuSection title="PESERO PENGURUS & KOMANDITER">
+          <div className="space-y-4">
+              <div className="border border-slate-200 overflow-x-auto rounded-sm">
+                <table className="min-w-[600px] w-full text-left text-[11px]">
+                  <thead className="bg-[#f9f9f9] border-b border-slate-200 font-bold uppercase">
+                    <tr>
+                      <th className="p-2 border-r border-slate-200">Nama</th>
+                      <th className="p-2 border-r border-slate-200">Status Pesero</th>
+                      <th className="p-2 border-r border-slate-200">Jabatan</th>
+                      <th className="p-2 border-r border-slate-200">Nilai Pemasukan (Modal)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.shareholders || []).map((s: any, sIdx: number) => (
+                        <tr key={s.id || `${s.name}-${sIdx}`} className="border-b border-slate-200 last:border-0 hover:bg-slate-50 transition-colors text-[10px]">
+                          <td className="p-2 border-r border-slate-200 font-bold uppercase">{s.name}</td>
+                          <td className="p-2 border-r border-slate-200">{String(s.managementPosition || '').toUpperCase().includes('KOMANDITER') ? 'KOMANDITER' : 'PENGURUS (KOMPLEMENTER)'}</td>
+                          <td className="p-2 border-r border-slate-200 font-bold uppercase">{s.managementPosition || (s.isManagement ? 'DIREKTUR' : 'PESERO')}</td>
+                          <td className="p-2 border-r border-slate-200">Rp. {formatInputNumber(s.sharesOwned || 0)}</td>
+                        </tr>
+                     ))}
+                    {(!data.shareholders || data.shareholders.length === 0) && (
+                      <tr>
+                        <td colSpan={4} className="p-4 text-center text-slate-400 italic">Belum ada data pesero pengurus & komanditer.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="text-[13px] font-bold text-slate-800 space-y-1 uppercase">
+                <div>TOTAL MODAL PENYERTAAN Rp {formatInputNumber((data.shareholders || []).reduce((sum: number, s: any) => sum + (s.sharesOwned || 0), 0))}</div>
+              </div>
+           </div>
+        </AhuSection>
+        ) : (
         <AhuSection title="PENGURUS DAN PEMEGANG SAHAM">
           <div className="space-y-4">
               <div className="border border-slate-200 overflow-x-auto rounded-sm">
@@ -282,6 +336,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
               </div>
            </div>
         </AhuSection>
+        )}
 
         {/* 1. INFORMASI UMUM */}
         <AhuSection title="INFORMASI UMUM">

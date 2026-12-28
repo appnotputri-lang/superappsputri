@@ -678,7 +678,8 @@ export const CompanyPage: React.FC<CompanyPageProps> = ({ setIsSidebarOpen, ...p
       return sum + shares;
     }, 0);
 
-    if (sanitizedShareholder.sharesOwned > limit - otherAllocated) {
+    const isCvClient = data.clientType === 'CV' || data.companyType === 'CV';
+    if (!isCvClient && sanitizedShareholder.sharesOwned > limit - otherAllocated) {
         alert(`Batas terlampaui! Maksimal sisa lembar yang tersedia adalah ${(limit - otherAllocated).toLocaleString('id-ID')} lembar.`);
         return;
     }
@@ -893,7 +894,7 @@ export const CompanyPage: React.FC<CompanyPageProps> = ({ setIsSidebarOpen, ...p
       const merged = { ...prev, ...updates };
 
       // Auto calculation for capital if PT and not CV
-      if (merged.companyType !== 'CV') {
+      if (merged.clientType !== 'CV' && merged.companyType !== 'CV') {
         const price = merged.originalSharePrice || 0;
 
         // Modal Dasar: if Rp updated, calculate Lembar; if Lembar updated, calculate Rp

@@ -8,7 +8,7 @@ interface CapitalSectionProps {
 }
 
 export const CapitalSection: React.FC<CapitalSectionProps> = ({ data, updateData }) => {
-  const isCv = data.companyType === 'CV';
+  const isCv = data.clientType === 'CV' || data.companyType === 'CV';
 
   if (isCv) {
     return (
