@@ -121,8 +121,8 @@ function alamatPesero(p: Pesero): string {
   if (a.rt && a.rw) parts.push(`RT ${a.rt}/RW ${a.rw}`);
   else if (a.rt) parts.push(`RT ${a.rt}`);
   else if (a.rw) parts.push(`RW ${a.rw}`);
-  if (a.kelurahan) parts.push(`Kelurahan ${a.kelurahan}`);
-  if (a.kecamatan) parts.push(`Kecamatan ${a.kecamatan}`);
+  if (a.kelurahan) parts.push(a.kelurahan);
+  if (a.kecamatan) parts.push(a.kecamatan);
   if (a.city) parts.push(a.city);
   if (a.province) parts.push(a.province);
   return parts.join(", ");
