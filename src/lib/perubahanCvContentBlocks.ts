@@ -486,6 +486,9 @@ function keputusanBlocks(data: PerubahanCVData): Block[] {
       const pasif = (newP.peseros || []).filter((x) => x.role !== 'PENGURUS');
       blocks.push(p(`1. Pesero ${aktif.map(nama).join(' dan ')} tersebut adalah pesero pengurus yang bertanggung-jawab dengan segala harta kekayaannya atas segala kewajiban hutang dan beban Perseroan. ---`));
       blocks.push(p(`2. Sedang pesero ${pasif.map(nama).join(' dan ')} tersebut adalah pesero komanditer yang tidak diwajibkan membayar kerugian yang melebihi jumlah pemasukannya.-`));
+      blocks.push(p('Pasal 6', true));
+      blocks.push(p(`1. Perseroan ini dipimpin dan diurus oleh ${aktif.map(nama).join(' dan ')} dengan gelar Direktur.`));
+      blocks.push(p('- Selanjutnya modal perseroan akan disetor oleh para pesero yang meneruskan, sebagaimana dapat dilihat pada pembukuan perseroan sesuai Pasal 5 anggaran dasarnya.'));
     } else {
       const segs: string[] = [];
       if (d.added.length) segs.push(`pesero yang masuk : ${d.added.map(nama).join('; ')}`);
