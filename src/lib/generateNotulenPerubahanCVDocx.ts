@@ -360,24 +360,36 @@ export async function generateNotulenPerubahanCVDocx(
     if (d.removed.length > 0) {
       const keluar = d.removed.map((p) => `${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()}`).join(" dan ");
       const bertahan = peseros.map((p) => `${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()}`).join(" dan ");
+      const peran = (p: any) => p.role === "PENGURUS" ? "Pesero Aktif/Direktur" : "Pesero Pasif/Komanditer";
+      keputusan([{ text: `1. Pengunduran Diri dan Acquit et Décharge` }]);
+      keputusan([{
+        text: `Menyetujui dan memutuskan bahwa sehubungan dengan pengunduran diri ${keluar}, telah dilakukan perhitungan sebagaimana mestinya. ${d.removed.length > 1 ? "Keduanya" : "Yang bersangkutan"} menyatakan telah menerima hak bagian mereka atas modal dan kekayaan perseroan lainnya, sehingga tidak lagi mempunyai sangkut paut dengan perseroan serta dibebaskan dari segala urusan dan tanggung jawab perseroan. Antara ${keluar} di satu pihak dengan ${bertahan} di lain pihak sudah tidak terdapat lagi tagihan dan/atau tuntutan dalam bentuk apa pun, sehingga para pihak saling memberikan pelunasan dan pembebasan sepenuhnya (acquit et décharge). Segala beban serta utang perseroan yang timbul sebelum tanggal pengunduran diri tersebut tetap menjadi tanggung jawab pesero pengurus perseroan.`,
+      }]);
+      keputusan([{ text: `2. Perubahan Pemasukan Modal` }]);
       d.removed.forEach((p) => {
         keputusan([{
-          text: `Menyetujui dan memutuskan bahwa ${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()} yang keluar telah mengambil kembali seluruh pemasukannya dalam modal perseroan sebesar Rp. ${formatNumber(p.modalContribution || 0)},- (${terbilang(p.modalContribution || 0)} rupiah), sehingga bagiannya dalam modal perseroan menjadi tidak ada lagi.`,
+          text: `Menyetujui dan memutuskan penarikan seluruh pemasukan modal ${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()} (semula ${peran(p)}) sebesar Rp${formatNumber(p.modalContribution || 0)},- (${terbilang(p.modalContribution || 0)} rupiah), sehingga bagian modalnya menjadi nihil.`,
         }]);
       });
       d.added.forEach((p) => {
         keputusan([{
-          text: `Menyetujui dan memutuskan bahwa ${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()} yang masuk telah memasukkan modal ke dalam perseroan sebesar Rp. ${formatNumber(p.modalContribution || 0)},- (${terbilang(p.modalContribution || 0)} rupiah) sebagai pemasukannya dalam modal perseroan.`,
+          text: `Menyetujui dan memutuskan penyetoran pemasukan modal ${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()} (sebagai ${peran(p)}) sebesar Rp${formatNumber(p.modalContribution || 0)},- (${terbilang(p.modalContribution || 0)} rupiah).`,
         }]);
       });
       d.modalChanged.forEach((c) => {
         keputusan([{
-          text: `Menyetujui dan memutuskan pemasukan ${c.next.salutation || "Tuan"} ${(c.next.name || "").toUpperCase()} dalam modal perseroan berubah dari Rp. ${formatNumber(c.old.modalContribution || 0)},- (${terbilang(c.old.modalContribution || 0)} rupiah) menjadi Rp. ${formatNumber(c.next.modalContribution || 0)},- (${terbilang(c.next.modalContribution || 0)} rupiah).`,
+          text: `Menyetujui dan memutuskan perubahan pemasukan modal ${c.next.salutation || "Tuan"} ${(c.next.name || "").toUpperCase()} (${peran(c.next)}) dari Rp${formatNumber(c.old.modalContribution || 0)},- (${terbilang(c.old.modalContribution || 0)} rupiah) menjadi Rp${formatNumber(c.next.modalContribution || 0)},- (${terbilang(c.next.modalContribution || 0)} rupiah).`,
         }]);
       });
+      keputusan([{ text: `3. Susunan Modal Setelah Perubahan` }]);
       keputusan([{
-        text: `Menyetujui dan memutuskan bahwa tentang pengunduran diri ${keluar} telah diadakan perhitungan sebagaimana mestinya, dan ${keluar} mengakui telah menerima hak bagiannya dari modal dan kekayaan lainnya dari perseroan, sehingga ${keluar} tidak mempunyai sangkut paut lagi dengan perseroan dan dibebaskan dari segala urusan serta tanggung jawab perseroan, dan antara ${keluar} di satu pihak dengan ${bertahan} di lain pihak sudah tidak mempunyai penagihan dan/atau tuntutan berupa apapun juga, demikian mereka saling memberi sepenuhnya pemberesan dan pembebasan (acquit et decharge). Segala beban serta utang perseroan yang timbul sebelum tanggal pengunduran diri tersebut tetap menjadi tanggung jawab pesero pengurus perseroan.`,
+        text: `Menyetujui dan memutuskan bahwa setelah perubahan tersebut, susunan modal perseroan menjadi sebagai berikut (dengan jumlah modal perseroan ${(oldP.modalTotal || 0) === (newP.modalTotal || 0) ? "tetap " : ""}Rp${formatNumber(newP.modalTotal || 0)},- / ${terbilang(newP.modalTotal || 0)} rupiah):`,
       }]);
+      peseros.forEach((p) => {
+        keputusan([{
+          text: `${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()}: Rp${formatNumber(p.modalContribution || 0)},- (${terbilang(p.modalContribution || 0)} rupiah)`,
+        }]);
+      });
     }
   }
 
