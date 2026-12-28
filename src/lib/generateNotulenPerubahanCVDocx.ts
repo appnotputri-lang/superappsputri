@@ -117,12 +117,14 @@ function alamatPesero(p: Pesero): string {
   if (typeof p.address === "string") return p.address;
   const a = p.address || ({} as any);
   const parts: string[] = [];
-  if (a.city) parts.push(a.city);
   if (a.fullAddress) parts.push(a.fullAddress);
-  if (a.rt) parts.push(`RT ${a.rt}`);
-  if (a.rw) parts.push(`RW ${a.rw}`);
+  if (a.rt && a.rw) parts.push(`RT ${a.rt}/RW ${a.rw}`);
+  else if (a.rt) parts.push(`RT ${a.rt}`);
+  else if (a.rw) parts.push(`RW ${a.rw}`);
   if (a.kelurahan) parts.push(`Kelurahan ${a.kelurahan}`);
   if (a.kecamatan) parts.push(`Kecamatan ${a.kecamatan}`);
+  if (a.city) parts.push(a.city);
+  if (a.province) parts.push(a.province);
   return parts.join(", ");
 }
 
@@ -192,7 +194,7 @@ export async function generateNotulenPerubahanCVDocx(
   children.push(heading("I", "RAPAT", true));
   const riwayat: string[] = [];
   riwayat.push(
-    `Rapat CV. ${namaLama} (selanjutnya disebut sebagai “Rapat”) Perseroan yang berkedudukan di ${oldP.kotaKedudukan || newP.kotaKedudukan || "............................"}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${tglPanjang(data.aktaPendirianTanggal)}, Nomor ${data.aktaPendirianNomor || "............................"} dibuat dihadapan ${data.aktaPendirianNotaris || "............................"}`
+    `Rapat Persero CV. ${namaLama} (selanjutnya disebut sebagai "Rapat"), perseroan komanditer yang semula berkedudukan di ${oldP.kotaKedudukan || newP.kotaKedudukan || "............................"}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${tglPanjang(data.aktaPendirianTanggal)}, Nomor ${data.aktaPendirianNomor || "............................"} yang dibuat di hadapan ${data.aktaPendirianNotaris || "............................"}`
   );
   if (data.pendaftaranPnNomor || data.pendaftaranPnTanggal) {
     riwayat.push(
@@ -201,7 +203,7 @@ export async function generateNotulenPerubahanCVDocx(
   }
   if (data.sabhPencatatanNomor) {
     riwayat.push(
-      `dan telah didaftarkan dan dicatat dalam Sistem Administrasi Badan Usaha berdasarkan Surat Keterangan Pencatatan Pendaftaran No. ${data.sabhPencatatanNomor}`
+      `dan telah didaftarkan serta dicatat dalam Sistem Administrasi Badan Usaha berdasarkan Surat Keterangan Pencatatan Pendaftaran Nomor ${data.sabhPencatatanNomor}`
     );
   }
   if (data.aktaPerubahanTerakhirNomor || data.aktaPerubahanTerakhirTanggal) {
@@ -233,10 +235,10 @@ export async function generateNotulenPerubahanCVDocx(
   children.push(heading("II", "PESERTA RAPAT"));
   children.push(para([{ text: "Rapat tersebut dihadiri oleh:" }]));
   peseros.forEach((p, idx) => {
-    children.push(para(identitasPesero(p), { numbering: "peserta" }));
+    const peran = p.role === "PENGURUS" ? `Pesero Aktif / ${jabatanList[idx]} Perseroan` : "Pesero Pasif / Komanditer";
     children.push(para(
-      [{ text: `Dalam hal ini hadir selaku ${jabatanList[idx]}${p.role === "PENGURUS" ? " Perseroan" : ""}${idx === peseros.length - 1 ? "." : ";"}` }],
-      { numbering: "peserta-sub" }
+      [...identitasPesero(p).slice(0, -1), { text: ` ${identitasPesero(p).slice(-1)[0].text.replace(/;$/, "")}, dalam hal ini hadir selaku ${peran}${idx === peseros.length - 1 ? "." : ";"}` }],
+      { numbering: "peserta" }
     ));
   });
   children.push(blank());
@@ -246,33 +248,37 @@ export async function generateNotulenPerubahanCVDocx(
   children.push(para([
     { text: `${ketuaSal} ` },
     { text: ketuaNama, bold: true },
-    { text: " tersebut diatas, bertindak sebagai ketua rapat." },
+    { text: " tersebut di atas bertindak sebagai Ketua Rapat." },
   ], {}));
   children.push(blank());
 
   // ── IV. AGENDA RAPAT ──
   children.push(heading("IV", "AGENDA RAPAT"));
-  children.push(para([{ text: "Rapat ini diadakan dengan agenda rapat sebagai berikut :" }], {}));
-  for (const key of PERUBAHAN_CV_AGENDA_KEYS) {
-    if (data.agenda?.[key]) {
-      children.push(para([{ text: AGENDA_NOTULEN[key] }], { numbering: "agenda" }));
-    }
-  }
+  children.push(para([{ text: "Rapat ini diadakan dengan agenda sebagai berikut:" }], {}));
+  const agendaItems: string[] = [];
+  if (data.agenda?.nama) agendaItems.push(AGENDA_NOTULEN.nama);
+  if (data.agenda?.kedudukan) agendaItems.push(AGENDA_NOTULEN.kedudukan);
+  if (data.agenda?.kbli) agendaItems.push(AGENDA_NOTULEN.kbli);
+  if (data.agenda?.pesero) {
+    agendaItems.push(AGENDA_NOTULEN.pesero);
+    agendaItems.push(AGENDA_NOTULEN.pengurus);
+  } else if (data.agenda?.pengurus) agendaItems.push(AGENDA_NOTULEN.pengurus);
+  if (data.agenda?.modal && !data.agenda?.pesero) agendaItems.push("Perubahan modal perseroan;");
+  if (data.agenda?.jangkaWaktu) agendaItems.push(AGENDA_NOTULEN.jangkaWaktu);
+  agendaItems.push(AGENDA_NOTULEN.modal);
+  agendaItems.forEach((item) => children.push(para([{ text: item }], { numbering: "agenda" })));
   children.push(blank());
 
   // ── V. JALANNYA RAPAT ──
   children.push(heading("V", "JALANNYA RAPAT"));
   children.push(para([{
-    text: `Ketua Rapat menyatakan bahwa dalam Rapat ini telah hadir seluruh pesero Perseroan, yaitu sebanyak ${peseros.length} (${terbilang(peseros.length)}) orang pesero.`,
-  }], { after: 120 }));
-  children.push(para([{
-    text: "Oleh karena itu, Ketua Rapat menyatakan Rapat ini sah dan berhak mengambil keputusan yang sah dan mengikat Perseroan mengenai hal-hal yang dibicarakan dalam Rapat.",
+    text: `Ketua Rapat menyatakan bahwa dalam Rapat ini telah hadir seluruh pesero Perseroan, yaitu sebanyak ${peseros.length} (${terbilang(peseros.length)}) orang pesero. Oleh karena itu, Ketua Rapat menyatakan Rapat ini sah dan berhak mengambil keputusan yang sah serta mengikat Perseroan mengenai hal-hal yang dibicarakan dalam Rapat.`,
   }], { after: 120 }));
 
   // ── VI. KEPUTUSAN-KEPUTUSAN ──
   children.push(heading("VI", "KEPUTUSAN-KEPUTUSAN"));
   children.push(para([{
-    text: "Oleh karena agenda rapat telah diketahui dan dipahami sepenuhnya oleh para hadirin, maka setelah memberikan penjelasan-penjelasan yang diperlukan sehubungan dengan rapat ini, ketua rapat langsung saja mengusulkan kepada rapat untuk mengambil keputusan-keputusan dan selanjutnya, Rapat dengan suara bulat memutuskan dan menetapkan sebagai berikut :",
+    text: "Oleh karena agenda Rapat telah diketahui dan dipahami sepenuhnya oleh para hadirin, maka setelah memberikan penjelasan-penjelasan yang diperlukan sehubungan dengan Rapat ini, Ketua Rapat mengusulkan kepada Rapat untuk mengambil keputusan-keputusan. Selanjutnya, Rapat dengan suara bulat memutuskan dan menetapkan hal-hal sebagai berikut:",
   }], {}));
 
   const keputusan = (runs: Run[], kuasa = false) => {
@@ -288,7 +294,7 @@ export async function generateNotulenPerubahanCVDocx(
   if (data.agenda?.kedudukan) {
     // Narasi sama persis akta: semula : / alamat lama / Menjadi : / alamat baru.
     keputusan([{ text: `Perubahan Tempat Kedudukan dan Alamat Perseroan. Menyetujui dan memutuskan untuk mengubah tempat kedudukan dan alamat Perseroan (Pasal 1 Anggaran Dasar), yang semula berkedudukan di ${oldP.kotaKedudukan || ""} beralamat di ${oldP.alamatLengkapCV || ""}, ${oldP.kotaKedudukan || ""}, menjadi berkedudukan di ${newP.kotaKedudukan || ""} dengan alamat:` }]);
-    children.push(para([{ text: `${newP.alamatLengkapCV || "............................"}${newP.kotaKedudukan ? `, ${newP.kotaKedudukan}` : ""}.` }], { left: 426 }));
+    children.push(para([{ text: `${newP.alamatLengkapCV || "............................"}.` }], { left: 426 }));
   }
 
   if (data.agenda?.kbli) {
