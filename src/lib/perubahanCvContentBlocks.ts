@@ -484,7 +484,8 @@ function keputusanBlocks(data: PerubahanCVData): Block[] {
       blocks.push(p('Pasal 5', true));
       const aktif = (newP.peseros || []).filter((x) => x.role === 'PENGURUS');
       const pasif = (newP.peseros || []).filter((x) => x.role !== 'PENGURUS');
-      blocks.push(p(`1. ${aktif.map(nama).join(' dan ')} tersebut adalah Pesero Aktif yang bertanggung jawab penuh yang memasukkan selain daripada bagiannya dalam modal tersebut juga memberikan tenaga, pikiran, kepandaian, waktu, serta relasi-relasinya dalam perseroan ini, sedangkan pesero lainnya yaitu ${pasif.map(nama).join(' dan ')} tersebut menjadi Pesero Pasif/Komanditer yang bertanggung jawab hanya sampai dengan bagian dalam modal perseroan yang ditulis kredit atas namanya dalam buku-buku perseroan.`));
+      blocks.push(p(`1. Pesero ${aktif.map(nama).join(' dan ')} tersebut adalah pesero pengurus yang bertanggung-jawab dengan segala harta kekayaannya atas segala kewajiban hutang dan beban Perseroan. ---`));
+      blocks.push(p(`2. Sedang pesero ${pasif.map(nama).join(' dan ')} tersebut adalah pesero komanditer yang tidak diwajibkan membayar kerugian yang melebihi jumlah pemasukannya.-`));
     } else {
       const segs: string[] = [];
       if (d.added.length) segs.push(`pesero yang masuk : ${d.added.map(nama).join('; ')}`);
