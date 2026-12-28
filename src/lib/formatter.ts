@@ -560,7 +560,7 @@ export function formatPersonDetails(
     const kec = toTitleCase(person.address?.kecamatan || "...");
     const nik = person.nik || "...";
 
-    const fullAddrHasRtRw = /\bR[tw]\s*\d+/i.test(fullAddr);
+    const fullAddrHasRtRw = /\bR[tw]\s*\d+/i.test(fullAddr) || /Rukun (Tetangga|Warga)\s*\d+/i.test(fullAddr);
     const addrText = fullAddrHasRtRw
       ? fullAddr
       : useAktaFormat
