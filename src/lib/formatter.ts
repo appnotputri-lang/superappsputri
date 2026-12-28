@@ -232,7 +232,10 @@ export function formatAddress(address: string): string {
   let addr = address;
   
   // Replace No, no, No., no. with Nomor (case-insensitive)
-  addr = addr.replace(/\bno\.?\b/gi, "Nomor");
+  addr = addr.replace(/\bno\.?\s+/gi, "Nomor ");
+  addr = addr.replace(/\b(Jalan|Gang|Nomor)\.\s+/g, "$1 ");
+  addr = addr.replace(/\bRt\b/g, "Rukun Tetangga").replace(/\bRw\b/g, "Rukun Warga");
+  addr = addr.replace(/\bDki\b/g, "DKI");
   
   // Expand other abbreviations like RT/RW, Jl, etc.
   return expandAbbreviations(addr);

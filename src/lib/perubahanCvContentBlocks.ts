@@ -110,8 +110,8 @@ function hariTanggal(tanggal?: string): string {
 }
 
 export function jabatanPeseroAkta(p: Pesero, pengurusIndex: number): string {
-  if (p.jabatan) return p.jabatan;
   if (p.role === 'KOMANDITER') return 'Pesero Pasif/Komanditer';
+  if (p.jabatan) return p.jabatan;
   return pengurusIndex === 0 ? 'Direktur Utama' : 'Direktur';
 }
 
