@@ -986,9 +986,9 @@ export const PERUBAHAN_CV_AGENDA_LABELS: Record<PerubahanCVAgendaKey, string> = 
   nama: 'Perubahan Nama CV',
   kedudukan: 'Perubahan Tempat Kedudukan & Alamat',
   kbli: 'Perubahan Maksud & Tujuan (KBLI)',
-  pesero: 'Pesero Masuk / Keluar',
-  pengurus: 'Perubahan Susunan Pengurus',
-  modal: 'Perubahan Modal Perseroan',
+  pesero: 'Pesero Masuk / Keluar (termasuk pengurus & modal)',
+  pengurus: 'Perubahan Pengurus Saja (tanpa pesero masuk/keluar)',
+  modal: 'Perubahan Modal Saja (tanpa pesero masuk/keluar)',
   jangkaWaktu: 'Perubahan Jangka Waktu Berdirinya',
 };
 
@@ -997,8 +997,8 @@ export const PERUBAHAN_CV_AGENDA_PASAL: Record<PerubahanCVAgendaKey, number[]> =
   nama: [1],
   kedudukan: [1],
   kbli: [3],
-  pesero: [5],
-  pengurus: [5, 6],
+  pesero: [4, 5],
+  pengurus: [5],
   modal: [4],
   jangkaWaktu: [2],
 };
