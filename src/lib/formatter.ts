@@ -557,11 +557,14 @@ export function formatPersonDetails(
     const kec = toTitleCase(person.address?.kecamatan || "...");
     const nik = person.nik || "...";
 
-    const addrText = useAktaFormat
-      ? `${fullAddr}, Rukun Tetangga ${rt}, Rukun Warga ${rw}, Kelurahan ${kel}, Kecamatan ${kec}`
-      : `${fullAddr}, RT. ${rt} RW. ${rw}, Kelurahan ${kel}, Kecamatan ${kec}`;
+    const fullAddrHasRtRw = /\bR[tw]\s*\d+/i.test(fullAddr);
+    const addrText = fullAddrHasRtRw
+      ? fullAddr
+      : useAktaFormat
+        ? `${fullAddr}, Rukun Tetangga ${rt}, Rukun Warga ${rw}, Kelurahan ${kel}, Kecamatan ${kec}`
+        : `${fullAddr}, RT. ${rt} RW. ${rw}, Kelurahan ${kel}, Kecamatan ${kec}`;
 
-    let details = `, lahir di ${birthCity}, pada tanggal ${birthDateWording}, Warga Negara Indonesia, ${occupation}, bertempat tinggal di ${city}, ${addrText}`;
+    let details = `, lahir di ${birthCity}, pada tanggal ${birthDateWording}, Warga Negara Indonesia, ${occupation}, bertempat tinggal di ${addrText}`;
 
     if ((person as any).isUnderage) {
       const gSal = (person as any).guardianSalutation || "Tuan/Nyonya";
