@@ -10,11 +10,12 @@ export const StatusSection: React.FC<StatusSectionProps> = ({
   data,
   updateData,
 }) => {
+  const isCv = data.clientType === 'CV' || data.companyType === 'CV';
   return (
-    <AhuSection title="STATUS PERSEROAN">
+    <AhuSection title={isCv ? "STATUS CV" : "STATUS PERSEROAN"}>
       <div className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-          <AhuLabel label="Status Perseroan" />
+          <AhuLabel label={isCv ? "Status CV" : "Status Perseroan"} />
           <div className="md:col-span-3">
             <AhuSelect 
               value={data.status || 'tertutup'} 

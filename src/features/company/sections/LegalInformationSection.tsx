@@ -13,6 +13,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
   updateData,
   setIsAddKbliModalOpen,
 }) => {
+  const isCv = data.clientType === 'CV' || data.companyType === 'CV';
   return (
     <AhuSection title="INFORMASI LEGALITAS">
       <div className="space-y-6">
@@ -112,13 +113,13 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-            <AhuLabel label="Nomor SK" />
+            <AhuLabel label={isCv ? "Nomor SKT" : "Nomor SK"} />
             <div className="md:col-span-3">
-              <AhuInput value={data.establishmentSkNumber || ''} onChange={e => updateData({ establishmentSkNumber: e.target.value })} placeholder="Nomor SK Kemenkumham" />
+              <AhuInput value={data.establishmentSkNumber || ''} onChange={e => updateData({ establishmentSkNumber: e.target.value })} placeholder={isCv ? "Nomor SKT (Surat Keterangan Terdaftar)" : "Nomor SK Kemenkumham"} />
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-            <AhuLabel label="Tanggal SK" />
+            <AhuLabel label={isCv ? "Tanggal SKT" : "Tanggal SK"} />
             <div className="md:col-span-3">
               <AhuInput type="date" value={data.establishmentSkDate || ''} onChange={e => updateData({ establishmentSkDate: e.target.value })} />
             </div>
@@ -288,11 +289,11 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                           updateData({ amendmentDeeds: newList });
                         }}
                       >
-                        <option value="SK_PENDIRIAN">SK Pendirian</option>
-                        <option value="SK_PERUBAHAN">SK Perubahan</option>
+                        <option value="SK_PENDIRIAN">{isCv ? "SKT Pendirian" : "SK Pendirian"}</option>
+                        <option value="SK_PERUBAHAN">{isCv ? "SKPP Perubahan" : "SK Perubahan"}</option>
                         <option value="SP_ANGGARAN_DASAR">SP Anggaran Dasar</option>
                         <option value="SP_DATA_PERSEROAN">SP Perubahan Data</option>
-                        <option value="SK">SK (Lainnya / Keputusan)</option>
+                        <option value="SK">{isCv ? "SKT/SKPP (Lainnya)" : "SK (Lainnya / Keputusan)"}</option>
                         <option value="SP">SP (Lainnya)</option>
                       </AhuSelect>
                     </div>
@@ -307,7 +308,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                           newList[index] = { ...deed, skSpDocuments: newDocs };
                           updateData({ amendmentDeeds: newList });
                         }}
-                        placeholder="Nomor SK/SP"
+                        placeholder={isCv ? "Nomor SKT/SKPP/SP" : "Nomor SK/SP"}
                       />
                     </div>
                     <div className="md:col-span-2">
@@ -374,7 +375,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
 
         {/* MAKSUD DAN TUJUAN (KBLI) PERSEROAN */}
         <div className="border border-slate-200 rounded-sm p-4 space-y-4 bg-white/50">
-          <h3 className="font-bold text-[13px] text-slate-800">Maksud Dan Tujuan (KBLI) Perseroan</h3>
+          <h3 className="font-bold text-[13px] text-slate-800">Maksud Dan Tujuan (KBLI) {isCv ? "CV" : "Perseroan"}</h3>
           <div className="space-y-4">
             {/* Tambah KBLI Button */}
             <div className="mb-2">

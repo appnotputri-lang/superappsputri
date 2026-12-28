@@ -34,8 +34,9 @@ export const AddressSection: React.FC<AddressSectionProps> = ({ data, updateData
     });
   };
 
+  const isCv = data.clientType === 'CV' || data.companyType === 'CV';
   return (
-    <AhuSection title="DATA DOMISILI & ALAMAT PERSEROAN">
+    <AhuSection title={isCv ? "DATA DOMISILI & ALAMAT CV" : "DATA DOMISILI & ALAMAT PERSEROAN"}>
       <div className="space-y-4">
         {/* KEDUDUKAN */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">

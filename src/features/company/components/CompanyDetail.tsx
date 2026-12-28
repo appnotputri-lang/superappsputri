@@ -161,7 +161,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
       
       <fieldset disabled={isProfilePreview} className="space-y-4">
         {/* DATA PERSEROAN */}
-        <AhuSection title="DATA PERSEROAN">
+        <AhuSection title={isCv ? "DATA CV" : "DATA PERSEROAN"}>
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
               <AhuLabel label="Kedudukan (Kab/Kota)" />
@@ -350,7 +350,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-              <AhuLabel label="Nama Perseroan" required />
+              <AhuLabel label={isCv ? "Nama CV" : "Nama Perseroan"} required />
               <div className="md:col-span-3">
                 <AhuInput 
                   value={formatCompanyName(data.companyName || '', data.clientType)} 
@@ -364,7 +364,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                 <AhuInput 
                   value={data.companyShortName || ''} 
                   readOnly
-                  placeholder="Contoh: PT ABC"
+                  placeholder={isCv ? "Contoh: CV ABC" : "Contoh: PT ABC"}
                 />
               </div>
             </div>
@@ -372,10 +372,10 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
         </AhuSection>
 
         {/* 2. IDENTITAS PERSEROAN */}
-        <AhuSection title="IDENTITAS PERSEROAN">
+        <AhuSection title={isCv ? "IDENTITAS CV" : "IDENTITAS PERSEROAN"}>
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-              <AhuLabel label="Tipe Perseroan" />
+              <AhuLabel label={isCv ? "Tipe CV" : "Tipe Perseroan"} />
               <div className="md:col-span-3">
                 <AhuSelect 
                   value={data.companyType || 'SWASTA NASIONAL'} 
@@ -401,10 +401,10 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
         </AhuSection>
 
         {/* 3. STATUS PERSEROAN */}
-        <AhuSection title="STATUS PERSEROAN">
+        <AhuSection title={isCv ? "STATUS CV" : "STATUS PERSEROAN"}>
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-              <AhuLabel label="Status Perseroan" />
+              <AhuLabel label={isCv ? "Status CV" : "Status Perseroan"} />
               <div className="md:col-span-3">
                 <AhuSelect 
                   value={data.status || 'tertutup'} 
@@ -431,7 +431,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
         </AhuSection>
 
         {/* 4. DATA DOMISILI & ALAMAT PERSEROAN */}
-        <AhuSection title="DATA DOMISILI & ALAMAT PERSEROAN">
+        <AhuSection title={isCv ? "DATA DOMISILI & ALAMAT CV" : "DATA DOMISILI & ALAMAT PERSEROAN"}>
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
               <AhuLabel label="Kedudukan (Kab/Kota)" />
@@ -602,13 +602,13 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-                <AhuLabel label="Nomor SK" />
+                <AhuLabel label={isCv ? "Nomor SKT" : "Nomor SK"} />
                 <div className="md:col-span-3">
-                  <AhuInput value={data.establishmentSkNumber || ''} readOnly placeholder="Nomor SK Kemenkumham" />
+                  <AhuInput value={data.establishmentSkNumber || ''} readOnly placeholder={isCv ? "Nomor SKT (Surat Keterangan Terdaftar)" : "Nomor SK Kemenkumham"} />
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-                <AhuLabel label="Tanggal SK" />
+                <AhuLabel label={isCv ? "Tanggal SKT" : "Tanggal SK"} />
                 <div className="md:col-span-3">
                   <AhuInput type="date" value={data.establishmentSkDate || ''} readOnly />
                 </div>
@@ -712,11 +712,11 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                             value={doc.type} 
                             disabled
                           >
-                            <option value="SK_PENDIRIAN">SK Pendirian</option>
-                            <option value="SK_PERUBAHAN">SK Perubahan</option>
+                            <option value="SK_PENDIRIAN">{isCv ? "SKT Pendirian" : "SK Pendirian"}</option>
+                            <option value="SK_PERUBAHAN">{isCv ? "SKPP Perubahan" : "SK Perubahan"}</option>
                             <option value="SP_ANGGARAN_DASAR">SP Anggaran Dasar</option>
                             <option value="SP_DATA_PERSEROAN">SP Perubahan Data</option>
-                            <option value="SK">SK (Lainnya / Keputusan)</option>
+                            <option value="SK">{isCv ? "SKT/SKPP (Lainnya)" : "SK (Lainnya / Keputusan)"}</option>
                             <option value="SP">SP (Lainnya)</option>
                           </AhuSelect>
                         </div>
@@ -725,7 +725,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                           <AhuInput 
                             value={doc.number || ''} 
                             readOnly
-                            placeholder="Nomor SK/SP"
+                            placeholder={isCv ? "Nomor SKT/SKPP/SP" : "Nomor SK/SP"}
                           />
                         </div>
                         <div className="md:col-span-2">
@@ -749,7 +749,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
 
             {/* MAKSUD DAN TUJUAN (KBLI) PERSEROAN */}
             <div className="border border-slate-200 rounded-sm p-4 space-y-4 bg-white/50">
-              <h3 className="font-bold text-[13px] text-slate-800">Maksud Dan Tujuan (KBLI) Perseroan</h3>
+              <h3 className="font-bold text-[13px] text-slate-800">Maksud Dan Tujuan (KBLI) {isCv ? "CV" : "Perseroan"}</h3>
               <div className="space-y-4">
                 {/* Selected KBLIs List Table */}
                 <div className="w-full bg-white border border-slate-200 rounded-sm overflow-hidden shadow-sm">

@@ -15,7 +15,7 @@ export const ManagementSection: React.FC<ManagementSectionProps> = ({
   openShareholderEditor,
   deleteShareholder,
 }) => {
-  const isCv = data.companyType === 'CV';
+  const isCv = data.clientType === 'CV' || data.companyType === 'CV';
   if (isCv) {
     // For CV, both shareholders and managers are combined in one table (Pesero Pengurus & Komanditer), so we don't render a separate management section.
     return null;

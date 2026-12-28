@@ -11,6 +11,7 @@ export const GeneralInformationSection: React.FC<GeneralInformationSectionProps>
   data,
   updateData,
 }) => {
+  const isCv = data.clientType === 'CV' || data.companyType === 'CV';
   return (
     <AhuSection title="INFORMASI UMUM">
       <div className="space-y-4">
@@ -41,7 +42,7 @@ export const GeneralInformationSection: React.FC<GeneralInformationSectionProps>
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-          <AhuLabel label="Nama Perseroan" required />
+          <AhuLabel label={isCv ? "Nama CV" : "Nama Perseroan"} required />
           <div className="md:col-span-3">
             <AhuInput 
               value={data.companyName || ''} 
@@ -56,7 +57,7 @@ export const GeneralInformationSection: React.FC<GeneralInformationSectionProps>
             <AhuInput 
               value={data.companyShortName || ''} 
               onChange={e => updateData({ companyShortName: e.target.value })} 
-              placeholder="Contoh: PT ABC"
+              placeholder={isCv ? "Contoh: CV ABC" : "Contoh: PT ABC"}
             />
           </div>
         </div>
