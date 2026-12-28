@@ -152,7 +152,7 @@ const AGENDA_NOTULEN: Record<string, string> = {
   kedudukan: "Perubahan tempat kedudukan dan alamat perseroan;",
   kbli: "Perubahan maksud dan tujuan serta kegiatan usaha (KBLI);",
   pesero: "Perubahan susunan pesero (pesero masuk dan keluar) serta pengurus perseroan;",
-  pengurus: "Pengunduran diri, acquit et décharge, dan perubahan pemasukan modal perseroan;",
+  pengurus: "Pengunduran diri, dan perubahan pemasukan modal perseroan;",
   modal: "Pemberian kuasa untuk menyatakan keputusan Rapat dalam akta Notaris.",
   jangkaWaktu: "Perubahan jangka waktu berdirinya perseroan",
 };
@@ -409,7 +409,7 @@ export async function generateNotulenPerubahanCVDocx(
   children.push(blank());
   children.push(para([{ text: "KETUA RAPAT,", bold: true }]));
   children.push(blank());
-  children.push(para([{ text: "Meterai Rp.10.000,- + cap perusahaan", size: 16, color: "FF0000" }]));
+  children.push(para([{ text: "Meterai Rp.10.000,- + cap perusahaan", color: "FF0000" }]));
   children.push(blank());
   children.push(para([{ text: ketuaNama, bold: true, underline: true }]));
   children.push(para([{ text: ketuaJabatan, bold: true }]));
