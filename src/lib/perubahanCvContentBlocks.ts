@@ -294,6 +294,14 @@ function agendaSummaryBlocks(data: PerubahanCVData, agenda: PerubahanCVAgendaKey
     if (d.added.length === 0 && d.removed.length === 0 && d.roleChanged.length === 0) {
       pushLine('Susunan pesero diubah sebagaimana tercantum dalam Pasal 5 di bawah ini.');
     }
+    if (d.removed.length > 0) {
+      const keluar = d.removed.map((p) => `${p.salutation || 'Tuan'} ${(p.name || '').toUpperCase()}`).join(' dan ');
+      const bertahan = (newP.peseros || []).map((p) => `${p.salutation || 'Tuan'} ${(p.name || '').toUpperCase()}`).join(' dan ');
+      pushLine(`Terhitung mulai tanggal akta ini, perseroan dijalankan atas beban, risiko, dan untuk keuntungan para pesero yang bertahan, dan segala beban serta utang perseroan yang timbul sebelum tanggal tersebut tetap menjadi tanggung jawab pesero pengurus perseroan.`);
+      pushLine(`${keluar} yang keluar tersebut di atas tidak mempunyai sangkut paut lagi dengan perseroan dan dibebaskan dari segala urusan serta tanggung jawab perseroan.`);
+      pushLine(`Bahwa tentang pengunduran diri ${keluar} tersebut telah diadakan perhitungan sebagaimana mestinya, dan ${keluar} mengakui telah menerima hak bagiannya dari modal dan kekayaan lainnya dari perseroan sebelum akta ini ditandatangani, dan untuk penerimaan tersebut akta ini berlaku juga sebagai tanda penerimaannya yang sah.`);
+      pushLine(`Bahwa oleh karena itu antara ${keluar} di satu pihak dengan ${bertahan} di lain pihak sudah tidak mempunyai penagihan dan/atau tuntutan berupa apapun juga, demikian mereka dengan ini saling memberi sepenuhnya pemberesan dan pembebasan (acquit et decharge).`);
+    }
   } else if (agenda === 'modal') {
     if ((oldP?.modalTotal || 0) === (newP.modalTotal || 0)) {
       pushLine(`Modal perseroan tetap sebesar Rp. ${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah), yang diubah adalah komposisi pemasukan masing-masing pesero sebagaimana tercantum dalam Pasal 4 di bawah ini.`);

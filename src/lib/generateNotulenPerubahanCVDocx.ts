@@ -357,6 +357,13 @@ export async function generateNotulenPerubahanCVDocx(
         { numbering: "susunan" }
       ));
     });
+    if (d.removed.length > 0) {
+      const keluar = d.removed.map((p) => `${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()}`).join(" dan ");
+      const bertahan = peseros.map((p) => `${p.salutation || "Tuan"} ${(p.name || "").toUpperCase()}`).join(" dan ");
+      keputusan([{
+        text: `Menyetujui dan memutuskan bahwa tentang pengunduran diri ${keluar} telah diadakan perhitungan sebagaimana mestinya, dan ${keluar} mengakui telah menerima hak bagiannya dari modal dan kekayaan lainnya dari perseroan, sehingga ${keluar} tidak mempunyai sangkut paut lagi dengan perseroan dan dibebaskan dari segala urusan serta tanggung jawab perseroan, dan antara ${keluar} di satu pihak dengan ${bertahan} di lain pihak sudah tidak mempunyai penagihan dan/atau tuntutan berupa apapun juga, demikian mereka saling memberi sepenuhnya pemberesan dan pembebasan (acquit et decharge). Segala beban serta utang perseroan yang timbul sebelum tanggal pengunduran diri tersebut tetap menjadi tanggung jawab pesero pengurus perseroan.`,
+      }]);
+    }
   }
 
   if (data.agenda?.modal) {
