@@ -152,9 +152,9 @@ function identitasRuns(p: Pesero): { text: string; bold?: boolean }[] {
 
 const AGENDA_AKTA: Record<string, string> = {
   nama: 'merubah nama perseroan',
-  kedudukan: 'merubah alamat perseroan',
-  kbli: 'perubahan maksud dan tujuan serta kegiatan usaha',
-  pesero: 'perubahan susunan pesero perseroan',
+  kedudukan: 'mengubah tempat kedudukan dan alamat Perseroan',
+  kbli: 'maksud dan tujuan serta kegiatan usaha (KBLI)',
+  pesero: 'susunan modal, serta susunan dan kedudukan pesero Perseroan',
   pengurus: 'perubahan susunan pengurus perseroan',
   modal: 'perubahan modal perseroan',
   jangkaWaktu: 'perubahan jangka waktu berdirinya perseroan',
@@ -238,19 +238,31 @@ export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
     riwayat.push(seg);
   }
   blocks.push({ type: 'p', runs: [{ text: `${riwayat.join(' ')} (selanjutnya disebut sebagai “Perseroan”).` }] });
-  blocks.push({ type: 'p', runs: [{ text: `Bahwa ${ketuaSal} ${ketuaNama} tersebut di atas selaku ${jabatanList[ketuaIdx] || 'Direktur Utama'} Perseroan, sebagai ketua rapat;` }] });
+  blocks.push({ type: 'p', runs: [{ text: `Bahwa ${ketuaSal} ${ketuaNama} tersebut di atas selaku Pesero Aktif/${jabatanList[ketuaIdx] || 'Direktur Utama'} Perseroan, bertindak sebagai Ketua Rapat;` }] });
+  const dPesero = diffPeseros(data.oldData?.peseros || [], peseros);
+  if (dPesero.removed.length > 0) {
+    const namaP = (x: Pesero) => `${x.salutation || 'Tuan'} ${(x.name || '').toUpperCase()}`;
+    const keluar = dPesero.removed.map(namaP).join(' dan ');
+    const bertahan = peseros.map(namaP).join(' dan ');
+    blocks.push({ type: 'p', runs: [{ text: `Bahwa sehubungan dengan pengunduran diri ${keluar} (keduanya semula Pesero Pasif/Komanditer), telah dilakukan perhitungan sebagaimana mestinya. Keduanya menyatakan telah menerima hak bagian mereka atas modal dan kekayaan perseroan lainnya, sehingga tidak lagi mempunyai sangkut paut dengan perseroan serta dibebaskan dari segala urusan dan tanggung jawab perseroan. Antara ${keluar} di satu pihak dengan ${bertahan} di lain pihak sudah tidak terdapat lagi tagihan dan/atau tuntutan dalam bentuk apa pun, sehingga para pihak saling memberikan pelunasan dan pembebasan sepenuhnya (acquit et décharge). Segala beban serta utang perseroan yang timbul sebelum tanggal pengunduran diri tersebut tetap menjadi tanggung jawab pesero pengurus perseroan;` }] });
+    blocks.push({ type: 'p', runs: [{ text: 'Bahwa atas perubahan susunan pesero tersebut telah terjadi mutasi pemasukan modal dalam Perseroan, yaitu:' }] });
+    dPesero.removed.forEach((x) => blocks.push({ type: 'list', runs: [{ text: `Penarikan seluruh pemasukan modal ${namaP(x)} sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah), sehingga bagian modalnya menjadi nihil;` }] }));
+    dPesero.added.forEach((x) => blocks.push({ type: 'list', runs: [{ text: `Penyetoran pemasukan modal ${namaP(x)} selaku Pesero Aktif/Direktur Utama sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);` }] }));
+    dPesero.modalChanged.forEach((c) => blocks.push({ type: 'list', runs: [{ text: `Perubahan pemasukan modal ${namaP(c.next)} selaku Pesero Pasif/Komanditer dari Rp${formatNumber(c.old.modalContribution || 0)},- (${terbilang(c.old.modalContribution || 0)} rupiah) menjadi Rp${formatNumber(c.next.modalContribution || 0)},- (${terbilang(c.next.modalContribution || 0)} rupiah);` }] }));
+    blocks.push({ type: 'list', runs: [{ text: `Dengan demikian, jumlah modal Perseroan tetap sebesar Rp${formatNumber(newProfile.modalTotal || 0)},- (${terbilang(newProfile.modalTotal || 0)} rupiah);` }] });
+  }
   const agendaTexts = PERUBAHAN_CV_AGENDA_KEYS.filter((k) => data.agenda?.[k]).map((k) => AGENDA_AKTA[k]);
-  blocks.push({ type: 'p', runs: [{ text: `Bahwa penghadap telah saling setuju dan sepakat untuk ${agendaTexts.join(' dan ')};` }] });
+  blocks.push({ type: 'p', runs: [{ text: `Bahwa para pesero telah saling setuju dan sepakat untuk ${agendaTexts.join(', ')};` }] });
   blocks.push({
     type: 'p',
     runs: [{
-      text: `Bahwa ${ketuaSal} ${ketuaNama} telah diberikan kuasa subtitusi untuk melakukan tindakan-tindakan yang diperlukan sehubungan dengan keputusan Rapat di atas, termasuk memberi keterangan-keterangan, membuat, minta dibuatkan dan menandatangani segala surat dan akta di hadapan Notaris dan umumnya menjalankan segala tindakan yang dianggap perlu dan berguna, tidak ada tindakan yang dikecualikan.`,
+      text: `Bahwa ${ketuaSal} ${ketuaNama} telah diberikan kuasa dengan hak substitusi untuk melakukan tindakan-tindakan yang diperlukan sehubungan dengan keputusan Rapat di atas, termasuk memberikan keterangan-keterangan, membuat, meminta dibuatkan, dan menandatangani segala surat dan akta di hadapan Notaris, serta umumnya menjalankan segala tindakan yang dianggap perlu dan berguna, tidak ada tindakan yang dikecualikan.`,
     }],
   });
   blocks.push({
     type: 'p',
     runs: [{
-      text: 'Sehubungan dengan apa yang telah diterangkan terlebih dahulu itu, maka penghadap selanjutnya menerangkan bahwa berdasarkan kesepakatan bersama antara para pesero telah disetujui dan diputuskan sebagai berikut :',
+      text: 'Sehubungan dengan apa yang telah diterangkan terlebih dahulu itu, maka penghadap selanjutnya menerangkan bahwa berdasarkan keputusan Rapat Persero sebagaimana termuat dalam Risalah Rapat tersebut di atas, para pesero telah setuju dan sepakat untuk mengubah Anggaran Dasar Perseroan sebagai berikut:',
     }],
   });
   return blocks;
@@ -427,21 +439,22 @@ function keputusanBlocks(data: PerubahanCVData): Block[] {
     blocks.push(p(`Menyetujui dan memutuskan untuk merubah nama perseroan yang semula CV. ${cleanCompanyName(oldP.namaCV || '').toUpperCase()} menjadi CV. ${cleanName}.`));
   }
   if (data.agenda?.kedudukan) {
-    blocks.push(p(`Menyetujui dan memutuskan untuk mengubah tempat kedudukan dan alamat Perseroan (Pasal 1 Anggaran Dasar), yang semula berkedudukan di ${oldP.kotaKedudukan || '............................'} beralamat di ${oldP.alamatLengkapCV || '............................'}, menjadi berkedudukan di ${newP.kotaKedudukan || '............................'} dengan alamat:`));
-    blocks.push(p(`${newP.alamatLengkapCV || '............................'}.`));
+    blocks.push(p('I. Pasal 1 dari Anggaran Dasar dirubah dan untuk selanjutnya harus dibaca sebagai berikut:'));
+    blocks.push(p('Pasal 1', true));
+    blocks.push(p(`Perseroan Komanditer ini bernama CV. ${cleanName} berkedudukan dan berkantor pusat di ${newP.kotaKedudukan || '............................'}, beralamat di ${newP.alamatLengkapCV || '............................'}, dengan cabang-cabang dan/atau perwakilan-perwakilan di tempat-tempat lain yang dianggap perlu oleh para pesero.`));
   }
   if (data.agenda?.kbli) {
     // Pola KBLI sama persis akta RUPS LB: keputusan bernomor, sub 1)
     // bidang bullet huruf besar, sub 2) KBLI bullet tebal + uraian.
-    blocks.push(p('Menyetujui dan memutuskan untuk mengubah ketentuan Pasal 2 Anggaran Dasar Perseroan mengenai Maksud dan Tujuan serta Kegiatan Usaha, sehingga selanjutnya menjadi berbunyi sebagai berikut :'));
-    blocks.push({ type: 'sub-numbered', num: '1)', indentLeft: 426, runs: [{ text: 'Maksud dan Tujuan Perseroan adalah berusaha dalam bidang :' }] } as Block);
+    blocks.push(p('II. Pasal 2 dari Anggaran Dasar dirubah dan untuk selanjutnya harus dibaca sebagai berikut:')); blocks.push(p('Pasal 2', true));
+    blocks.push({ type: 'sub-numbered', num: '1)', indentLeft: 426, runs: [{ text: 'Maksud dan tujuan Perseroan ialah menjalankan usaha-usaha dalam bidang sebagai berikut:' }] } as Block);
     const bidang: string[] = [];
     for (const item of newP.kbliItems || []) {
       const cat = (item.categoryName || '').trim();
       if (cat && !bidang.some((b) => b.toLowerCase() === cat.toLowerCase())) bidang.push(cat.toUpperCase());
     }
     bidang.forEach((b) => blocks.push({ type: 'list', indentLeft: 709, runs: [{ text: b }] } as Block));
-    blocks.push({ type: 'sub-numbered', num: '2)', indentLeft: 426, runs: [{ text: 'Untuk mencapai maksud dan tujuan tersebut diatas, perseroan dapat melaksanakan kegiatan usaha sebagai berikut :' }] } as Block);
+    blocks.push({ type: 'sub-numbered', num: '2)', indentLeft: 426, runs: [{ text: 'Untuk mencapai maksud dan tujuan tersebut di atas, Perseroan dapat melaksanakan kegiatan usaha sebagai berikut:' }] } as Block);
     for (const item of newP.kbliItems || []) {
       const code = item.code || item.id || '';
       const title = (item.name || '').toUpperCase();
@@ -465,28 +478,15 @@ function keputusanBlocks(data: PerubahanCVData): Block[] {
     if (d.removed.length > 0) {
       const keluar = d.removed.map(nama).join(' dan ');
       const bertahan = (newP.peseros || []).map(nama).join(' dan ');
-      blocks.push(p('1. Pengunduran Diri dan Acquit et Décharge', true));
-      blocks.push(p(`Menyetujui dan memutuskan bahwa sehubungan dengan pengunduran diri ${keluar}, telah dilakukan perhitungan sebagaimana mestinya. ${d.removed.length > 1 ? 'Keduanya' : 'Yang bersangkutan'} menyatakan telah menerima hak bagian mereka atas modal dan kekayaan perseroan lainnya, sehingga tidak lagi mempunyai sangkut paut dengan perseroan serta dibebaskan dari segala urusan dan tanggung jawab perseroan. Antara ${keluar} di satu pihak dengan ${bertahan} di lain pihak sudah tidak terdapat lagi tagihan dan/atau tuntutan dalam bentuk apa pun, sehingga para pihak saling memberikan pelunasan dan pembebasan sepenuhnya (acquit et décharge). Segala beban serta utang perseroan yang timbul sebelum tanggal pengunduran diri tersebut tetap menjadi tanggung jawab pesero pengurus perseroan.`));
-      blocks.push(p('2. Perubahan Pemasukan Modal', true));
-      d.removed.forEach((x) => blocks.push(p(`Menyetujui dan memutuskan penarikan seluruh pemasukan modal ${nama(x)} (semula ${peran(x)}) sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah), sehingga bagian modalnya menjadi nihil.`)));
-      d.added.forEach((x) => blocks.push(p(`Menyetujui dan memutuskan penyetoran pemasukan modal ${nama(x)} (sebagai ${peran(x)}) sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah).`)));
-      d.modalChanged.forEach((c) => blocks.push(p(`Menyetujui dan memutuskan perubahan pemasukan modal ${nama(c.next)} (${peran(c.next)}) dari Rp${formatNumber(c.old.modalContribution || 0)},- (${terbilang(c.old.modalContribution || 0)} rupiah) menjadi Rp${formatNumber(c.next.modalContribution || 0)},- (${terbilang(c.next.modalContribution || 0)} rupiah).`)));
-      blocks.push(p('3. Susunan Modal Setelah Perubahan', true));
-      blocks.push(p(`Menyetujui dan memutuskan bahwa setelah perubahan tersebut, susunan modal perseroan menjadi sebagai berikut (dengan jumlah modal perseroan ${(oldP.modalTotal || 0) === (newP.modalTotal || 0) ? 'tetap ' : ''}Rp${formatNumber(newP.modalTotal || 0)},- / ${terbilang(newP.modalTotal || 0)} rupiah):`));
-      (newP.peseros || []).forEach((x) => blocks.push(p(`${nama(x)}: Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah)`)));
-      blocks.push(p('4. Perubahan Anggaran Dasar', true));
-      blocks.push(p(`Menyetujui dan memutuskan untuk mengubah Pasal 4 ayat (2) dan Pasal 5 ayat (1) Anggaran Dasar Perseroan (sebagaimana termuat dalam Akta Pendirian Nomor ${data.aktaPendirianNomor || '............................'} tanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'}), sehingga masing-masing berbunyi sebagai berikut:`));
-      blocks.push(p('Pasal 4', true));
+      blocks.push(p('III. Pasal 4 ayat (2) dari Anggaran Dasar dirubah dan untuk selanjutnya harus dibaca sebagai berikut:'));
+      blocks.push(p('Pasal 4 ayat (2)', true));
       blocks.push(p('2. Adapun mengenai bagian dari masing-masing pesero terhadap modal perseroan ini dengan susunan sebagai berikut:'));
       (newP.peseros || []).forEach((x, i) => blocks.push(p(`${String.fromCharCode(97 + i)}. ${nama(x)}, sejumlah Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);`)));
-      blocks.push(p('Pasal 5', true));
+      blocks.push(p('IV. Pasal 5 ayat (1) dari Anggaran Dasar dirubah dan untuk selanjutnya harus dibaca sebagai berikut:')); blocks.push(p('Pasal 5 ayat (1)', true));
       const aktif = (newP.peseros || []).filter((x) => x.role === 'PENGURUS');
       const pasif = (newP.peseros || []).filter((x) => x.role !== 'PENGURUS');
-      blocks.push(p(`1. Pesero ${aktif.map(nama).join(' dan ')} tersebut adalah pesero pengurus yang bertanggung-jawab dengan segala harta kekayaannya atas segala kewajiban hutang dan beban Perseroan. ---`));
-      blocks.push(p(`2. Sedang pesero ${pasif.map(nama).join(' dan ')} tersebut adalah pesero komanditer yang tidak diwajibkan membayar kerugian yang melebihi jumlah pemasukannya.-`));
-      blocks.push(p('Pasal 6', true));
-      blocks.push(p(`1. Perseroan ini dipimpin dan diurus oleh ${aktif.map(nama).join(' dan ')} dengan gelar Direktur.`));
-      blocks.push(p('- Selanjutnya modal perseroan akan disetor oleh para pesero yang meneruskan, sebagaimana dapat dilihat pada pembukuan perseroan sesuai Pasal 5 anggaran dasarnya.'));
+      blocks.push(p(`Pesero ${aktif.map(nama).join(' dan ')} tersebut adalah Pesero Aktif / Direktur Utama (pesero pengurus) yang bertanggung jawab dengan segala harta kekayaannya atas segala kewajiban, utang, dan beban Perseroan.`));
+      blocks.push(p(`Sedang pesero ${pasif.map(nama).join(' dan ')} tersebut adalah Pesero Pasif / Komanditer yang tidak diwajibkan membayar kerugian yang melebihi jumlah pemasukannya.`));
     } else {
       const segs: string[] = [];
       if (d.added.length) segs.push(`pesero yang masuk : ${d.added.map(nama).join('; ')}`);
