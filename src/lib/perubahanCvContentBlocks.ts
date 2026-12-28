@@ -211,8 +211,8 @@ export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
   peseros.forEach((p, idx) => {
     if (idx === ketuaIdx) return;
     num += 1;
-    blocks.push({ type: 'numbered', num, runs: identitasRuns(p) });
-    blocks.push({ type: 'list', indentLeft: 1134, runs: [{ text: `Dalam hal ini bertindak selaku ${jabatanList[idx]}.` }] } as Block);
+    blocks.push({ type: 'numbered', num, indentLeft: 852, runs: identitasRuns(p) } as Block);
+    blocks.push({ type: 'list', indentLeft: 709, runs: [{ text: `Dalam hal ini bertindak selaku ${jabatanList[idx]}.` }] } as Block);
   });
 
   blocks.push(
