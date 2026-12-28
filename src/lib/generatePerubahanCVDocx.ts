@@ -177,7 +177,7 @@ export async function generatePerubahanCVDocx(
             tabStops: [HYPHEN_TAB],
             alignment: AlignmentType.LEFT,
             spacing: { before: 0, after: 0, line: 480 },
-            indent: li === 0 ? { left: indent.left, hanging: indent.hanging } : { left: indent.left - indent.hanging },
+            indent: li === 0 ? { left: indent.left, hanging: indent.hanging } : { left: indent.left },
           })
         );
       });
