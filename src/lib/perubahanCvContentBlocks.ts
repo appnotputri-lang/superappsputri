@@ -299,6 +299,15 @@ function agendaSummaryBlocks(data: PerubahanCVData, agenda: PerubahanCVAgendaKey
       const bertahan = (newP.peseros || []).map((p) => `${p.salutation || 'Tuan'} ${(p.name || '').toUpperCase()}`).join(' dan ');
       pushLine(`Terhitung mulai tanggal akta ini, perseroan dijalankan atas beban, risiko, dan untuk keuntungan para pesero yang bertahan, dan segala beban serta utang perseroan yang timbul sebelum tanggal tersebut tetap menjadi tanggung jawab pesero pengurus perseroan.`);
       pushLine(`${keluar} yang keluar tersebut di atas tidak mempunyai sangkut paut lagi dengan perseroan dan dibebaskan dari segala urusan serta tanggung jawab perseroan.`);
+      d.removed.forEach((p) => {
+        pushLine(`Bahwa ${p.salutation || 'Tuan'} ${(p.name || '').toUpperCase()} yang keluar tersebut telah mengambil kembali seluruh pemasukannya dalam modal perseroan sebesar Rp. ${formatNumber(p.modalContribution || 0)},- (${terbilang(p.modalContribution || 0)} rupiah), sehingga bagian ${p.salutation || 'Tuan'} ${(p.name || '').toUpperCase()} dalam modal perseroan menjadi tidak ada lagi.`);
+      });
+      d.added.forEach((p) => {
+        pushLine(`Bahwa ${p.salutation || 'Tuan'} ${(p.name || '').toUpperCase()} yang masuk tersebut telah memasukkan modal ke dalam perseroan sebesar Rp. ${formatNumber(p.modalContribution || 0)},- (${terbilang(p.modalContribution || 0)} rupiah) sebagai pemasukannya dalam modal perseroan.`);
+      });
+      d.modalChanged.forEach((c) => {
+        pushLine(`Bahwa pemasukan ${c.next.salutation || 'Tuan'} ${(c.next.name || '').toUpperCase()} dalam modal perseroan berubah dari Rp. ${formatNumber(c.old.modalContribution || 0)},- (${terbilang(c.old.modalContribution || 0)} rupiah) menjadi Rp. ${formatNumber(c.next.modalContribution || 0)},- (${terbilang(c.next.modalContribution || 0)} rupiah).`);
+      });
       pushLine(`Bahwa tentang pengunduran diri ${keluar} tersebut telah diadakan perhitungan sebagaimana mestinya, dan ${keluar} mengakui telah menerima hak bagiannya dari modal dan kekayaan lainnya dari perseroan sebelum akta ini ditandatangani, dan untuk penerimaan tersebut akta ini berlaku juga sebagai tanda penerimaannya yang sah.`);
       pushLine(`Bahwa oleh karena itu antara ${keluar} di satu pihak dengan ${bertahan} di lain pihak sudah tidak mempunyai penagihan dan/atau tuntutan berupa apapun juga, demikian mereka dengan ini saling memberi sepenuhnya pemberesan dan pembebasan (acquit et decharge).`);
     }
