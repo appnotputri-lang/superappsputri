@@ -295,7 +295,11 @@ function agendaSummaryBlocks(data: PerubahanCVData, agenda: PerubahanCVAgendaKey
       pushLine('Susunan pesero diubah sebagaimana tercantum dalam Pasal 5 di bawah ini.');
     }
   } else if (agenda === 'modal') {
-    pushLine(`Modal perseroan diubah dari Rp. ${formatNumber(oldP?.modalTotal || 0)},- (${terbilang(oldP?.modalTotal || 0)} rupiah) menjadi Rp. ${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah).`);
+    if ((oldP?.modalTotal || 0) === (newP.modalTotal || 0)) {
+      pushLine(`Modal perseroan tetap sebesar Rp. ${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah), yang diubah adalah komposisi pemasukan masing-masing pesero sebagaimana tercantum dalam Pasal 4 di bawah ini.`);
+    } else {
+      pushLine(`Modal perseroan diubah dari Rp. ${formatNumber(oldP?.modalTotal || 0)},- (${terbilang(oldP?.modalTotal || 0)} rupiah) menjadi Rp. ${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah).`);
+    }
   } else if (agenda === 'jangkaWaktu') {
     pushLine(`Jangka waktu berdirinya perseroan diubah dari ${oldP?.duration || 'tidak terbatas'} menjadi ${newP.duration || 'tidak terbatas'}.`);
   }
