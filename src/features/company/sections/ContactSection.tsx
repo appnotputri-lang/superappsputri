@@ -10,11 +10,12 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
   data,
   updateData,
 }) => {
+  const isCv = data.clientType === 'CV' || data.companyType === 'CV';
   return (
     <AhuSection title="KONTAK PERUSAHAAN">
       <div className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-          <AhuLabel label="Email PT" />
+          <AhuLabel label={isCv ? "Email CV" : "Email PT"} />
           <div className="md:col-span-3">
             <AhuInput 
               type="email"
@@ -25,7 +26,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-          <AhuLabel label="Nomor Telepon PT" />
+          <AhuLabel label={isCv ? "Nomor Telepon CV" : "Nomor Telepon PT"} />
           <div className="md:col-span-3">
             <AhuInput 
               type="text"

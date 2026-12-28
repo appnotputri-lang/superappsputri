@@ -84,9 +84,6 @@ export function validatePerubahanCV(data: PerubahanCVData): { isValid: boolean; 
   if (!data.aktaPendirianTanggal) {
     errors.push('Tanggal akta pendirian asal belum diisi.');
   }
-  if (!data.nomorAkta || !String(data.nomorAkta).trim()) {
-    errors.push('Nomor akta perubahan belum diisi.');
-  }
   if (!data.tanggal) {
     errors.push('Tanggal akta perubahan belum diisi.');
   }
@@ -570,7 +567,7 @@ export default function DraftAktaPerubahanCV({
         <AhuSection title="2. Informasi Akta Perubahan">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
-              <AhuLabel label="Nomor Akta Perubahan" required />
+              <AhuLabel label="Nomor Akta Perubahan" />
               <AhuInput
                 value={data.nomorAkta || ''}
                 onChange={(e) => updateNew({ nomorAkta: e.target.value })}
