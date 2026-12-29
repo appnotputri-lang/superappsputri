@@ -532,6 +532,10 @@ export class ProjectService {
       });
       await updateDoc(projectRef, payload);
       ProjectService.clearCache();
+      const fresh = await getDoc(projectRef).catch(() => null);
+      if (fresh?.exists()) {
+        void ProjectService.mirrorActiveProjectToD1({ ...fresh.data(), projectId });
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
     }
@@ -1007,6 +1011,29 @@ export class ProjectService {
   /**
    * Realtime listener for recent projects sorted by last activity / update.
    */
+  static async mirrorActiveProjectToD1(project: any): Promise<void> {
+    try {
+      const { auth } = await import('../lib/firebase');
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) return;
+      await fetch('/api/projects-active', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ project }),
+      });
+    } catch { /* cermin D1 gagal tidak boleh mengganggu simpan utama */ }
+  }
+
+  static async fetchActiveProjectsFromD1(): Promise<Project[] | null> {
+    try {
+      const res = await fetch('/api/projects-active');
+      if (!res.ok) return null;
+      const json = await res.json();
+      const list = json?.projects;
+      return Array.isArray(list) && list.length > 0 ? list : null;
+    } catch { return null; }
+  }
+
   static subscribeTimelineProjects(
     onUpdate: (projects: Project[]) => void,
     onError?: (error: unknown) => void

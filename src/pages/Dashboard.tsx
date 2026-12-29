@@ -95,7 +95,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
   // Real-time listener for timeline projects
   useEffect(() => {
     setIsLoading(true);
-    const unsubscribe = ProjectService.subscribeTimelineProjects(
+    // Daftar proyek aktif dari D1 dulu; Firestore hanya cadangan bila D1 kosong.
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+    ProjectService.fetchActiveProjectsFromD1().then((fromD1) => {
+      if (cancelled) return;
+      if (fromD1) {
+        setTimelineProjects(fromD1);
+        setIsLoading(false);
+        return;
+      }
+      unsubscribe = ProjectService.subscribeTimelineProjects(
       (projectsList) => {
         setTimelineProjects(projectsList);
         setIsLoading(false);
@@ -108,10 +118,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
         }
         setIsLoading(false);
       }
-    );
+      );
+    });
 
     return () => {
-      unsubscribe();
+      cancelled = true;
+      if (unsubscribe) unsubscribe();
     };
   }, [initialProjectsProp]);
 
