@@ -361,18 +361,18 @@ export async function generateNotulenPerubahanCVDocx(
     const d = diffPeseros(oldP.peseros || [], peseros);
     const nama = (x: any) => `${x.salutation || "Tuan"} ${(x.name || "").toUpperCase()}`;
     const peran = (x: any) => x.role === "PENGURUS" ? "Pesero Aktif / Direktur Utama" : "Pesero Pasif / Komanditer";
-    keputusanJudul("Perubahan Susunan Pesero dan Pengurus", [{
-      text: `Menyetujui dan memutuskan perubahan susunan pesero dan pengurus Perseroan (Pasal 5 ayat (1) Anggaran Dasar)${d.added.length ? `, yaitu masuknya ${d.added.map(nama).join(" dan ")} sebagai pesero baru` : ""}${d.removed.length ? ` serta keluarnya ${d.removed.map(nama).join(" dan ")}` : ""}, sehingga susunan pesero dan pengurus Perseroan menjadi sebagai berikut:`,
-    }]);
-    peseros.forEach((x) => {
-      children.push(para([{ text: `${nama(x)}, selaku ${peran(x)}${x.role === "PENGURUS" ? " Perseroan" : ""};` }], { numbering: "huruf-susunan" }));
-    });
     if (d.removed.length > 0) {
       const keluar = d.removed.map(nama).join(" dan ");
       const bertahan = peseros.map(nama).join(" dan ");
       keputusanJudul("Pengunduran Diri dan Acquit et Décharge", [{
         text: `Menyetujui dan memutuskan bahwa sehubungan dengan pengunduran diri ${keluar}, telah dilakukan perhitungan sebagaimana mestinya. ${d.removed.length > 1 ? "Keduanya" : "Yang bersangkutan"} menyatakan telah menerima hak bagian mereka atas modal dan kekayaan perseroan lainnya, sehingga tidak lagi mempunyai sangkut paut dengan perseroan serta dibebaskan dari segala urusan dan tanggung jawab perseroan. Antara ${keluar} di satu pihak dengan ${bertahan} di lain pihak sudah tidak terdapat lagi tagihan dan/atau tuntutan dalam bentuk apa pun, sehingga para pihak saling memberikan pelunasan dan pembebasan sepenuhnya (acquit et décharge). Segala beban serta utang perseroan yang timbul sebelum tanggal pengunduran diri tersebut tetap menjadi tanggung jawab pesero pengurus perseroan.`,
       }]);
+    keputusanJudul("Perubahan Susunan Pesero dan Pengurus", [{
+      text: `Menyetujui dan memutuskan perubahan susunan pesero dan pengurus Perseroan (Pasal 5 ayat (1) Anggaran Dasar)${d.added.length ? `, yaitu masuknya ${d.added.map(nama).join(" dan ")} sebagai pesero baru` : ""}${d.removed.length ? ` serta keluarnya ${d.removed.map(nama).join(" dan ")}` : ""}, sehingga susunan pesero dan pengurus Perseroan menjadi sebagai berikut:`,
+    }]);
+    peseros.forEach((x) => {
+      children.push(para([{ text: `${nama(x)}, selaku ${peran(x)}${x.role === "PENGURUS" ? " Perseroan" : ""};` }], { numbering: "huruf-susunan" }));
+    });
       keputusanJudul("Perubahan Pemasukan Modal", [{
         text: `Menyetujui dan memutuskan perubahan pemasukan modal Perseroan (Pasal 4 ayat (2) Anggaran Dasar) sebagai berikut:`,
       }]);
