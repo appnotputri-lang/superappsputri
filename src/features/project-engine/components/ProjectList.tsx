@@ -1229,8 +1229,8 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
         {/* Kartu statistik */}
         <div className="hidden md:grid grid-cols-5 gap-3">
           {statCards.map((c) => (
-            <button key={c.key} type="button" onClick={() => { setActiveTab(c.tab); setStatFilter(c.key === 'aktif' ? '' : c.key); setCurrentPage(1); }} className="text-left bg-white border border-slate-200/80 rounded-xl p-4 shadow-sm hover:border-blue-300 transition-colors cursor-pointer">
-              <div className="text-2xl font-bold text-slate-800">{c.value}</div>
+            <button key={c.key} type="button" onClick={() => { setActiveTab(c.tab); setStatFilter(c.key === 'aktif' ? '' : c.key); setCurrentPage(1); }} className="text-left bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer">
+              <div className="flex items-center gap-2"><span className={`w-2.5 h-2.5 rounded-full ${c.key==='aktif'?'bg-blue-600':c.key==='menunggu'?'bg-amber-500':c.key==='dikerjakan'?'bg-emerald-500':c.key==='umur'?'bg-red-500':'bg-purple-500'}`} /><span className="text-3xl font-extrabold text-slate-900">{c.value}</span></div>
               <div className="text-xs text-slate-500 mt-1">{c.label}</div>
             </button>
           ))}
@@ -1344,9 +1344,9 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
           </div>
         ) : (
           <>
-          <div className="hidden md:block bg-white border border-slate-200/80 rounded-xl shadow-sm overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead><tr className="text-left text-slate-500 border-b border-slate-100">
+          <div className="hidden md:block bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-x-auto">
+            <table className="w-full text-[13px] border-collapse">
+              <thead><tr className="text-left text-[11px] uppercase tracking-wider text-slate-400 bg-slate-50 border-b border-slate-100">
                 <th className="px-4 py-3 font-semibold">No</th><th className="px-4 py-3 font-semibold">Nama Proyek</th><th className="px-4 py-3 font-semibold">Klien</th><th className="px-4 py-3 font-semibold">Tahapan</th><th className="px-4 py-3 font-semibold">Progress</th><th className="px-4 py-3 font-semibold">PIC</th><th className="px-4 py-3 font-semibold">Umur</th><th className="px-4 py-3 font-semibold">Update Terakhir</th><th className="px-4 py-3 font-semibold">Aksi</th>
               </tr></thead>
               <tbody>
@@ -1356,7 +1356,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                   const progress = stageVals.length ? Math.round((stageVals.filter((v: any) => v?.status === 'selesai').length / stageVals.length) * 100) : 0;
                   const ageDays = Math.max(0, Math.floor((Date.now() - getProjectTime(project.createdAt)) / 86400000));
                   return (
-                    <tr key={project.projectId} className="border-b border-slate-50 hover:bg-slate-50">
+                    <tr key={project.projectId} className="border-b border-slate-50 hover:bg-blue-50/40 transition-colors">
                       <td className="px-4 py-3">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
                       <td className="px-4 py-3"><span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold border ${jobColor(project.jobType)}`}>{project.title.split(/\s[—-]\s/)[0]}</span></td>
                       <td className="px-4 py-3 font-semibold text-slate-800">{getClientName(project.clientId, project)}</td>
