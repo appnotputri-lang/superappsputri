@@ -174,10 +174,12 @@ export async function generateNotulenPerubahanCVDocx(
   const namaBaru = cleanCompanyName(newP.namaCV || oldP.namaCV || "").toUpperCase();
   const namaLama = cleanCompanyName(oldP.namaCV || newP.namaCV || "").toUpperCase();
   const peseros = newP.peseros || [];
+  // Rapat dihadiri pengurus/pesero lama; pesero masuk baru muncul di keputusan.
+  const peserta = (oldP.peseros && oldP.peseros.length ? oldP.peseros : peseros) as typeof peseros;
   let pengurusCounter = 0;
-  const jabatanList = peseros.map((p) => jabatanPesero(p, p.role === "PENGURUS" ? pengurusCounter++ : -1));
-  const ketuaIdx = Math.max(0, peseros.findIndex((p) => p.role === "PENGURUS"));
-  const ketua = peseros[ketuaIdx];
+  const jabatanList = peserta.map((p) => jabatanPesero(p, p.role === "PENGURUS" ? pengurusCounter++ : -1));
+  const ketuaIdx = Math.max(0, peserta.findIndex((p) => p.role === "PENGURUS"));
+  const ketua = peserta[ketuaIdx];
   const ketuaNama = (ketua?.name || "").toUpperCase();
   const ketuaSal = (ketua?.salutation || "Tuan").trim();
   const ketuaJabatan = jabatanList[ketuaIdx] || "Direktur";
@@ -234,10 +236,10 @@ export async function generateNotulenPerubahanCVDocx(
   // ── II. PESERTA RAPAT ──
   children.push(heading("II", "PESERTA RAPAT"));
   children.push(para([{ text: "Rapat tersebut dihadiri oleh:" }]));
-  peseros.forEach((p, idx) => {
+  peserta.forEach((p, idx) => {
     const peran = p.role === "PENGURUS" ? `Pesero Aktif / ${jabatanList[idx]} Perseroan` : "Pesero Pasif / Komanditer";
     children.push(para(
-      [...identitasPesero(p).slice(0, -1), { text: ` ${identitasPesero(p).slice(-1)[0].text.replace(/;$/, "")}, dalam hal ini hadir selaku ${peran}${idx === peseros.length - 1 ? "." : ";"}` }],
+      [...identitasPesero(p).slice(0, -1), { text: ` ${identitasPesero(p).slice(-1)[0].text.replace(/;$/, "")}, dalam hal ini hadir selaku ${peran}${idx === peserta.length - 1 ? "." : ";"}` }],
       { numbering: "peserta" }
     ));
   });
@@ -272,7 +274,7 @@ export async function generateNotulenPerubahanCVDocx(
   // ── V. JALANNYA RAPAT ──
   children.push(heading("V", "JALANNYA RAPAT"));
   children.push(para([{
-    text: `Ketua Rapat menyatakan bahwa dalam Rapat ini telah hadir seluruh pesero Perseroan, yaitu sebanyak ${peseros.length} (${terbilang(peseros.length)}) orang pesero. Oleh karena itu, Ketua Rapat menyatakan Rapat ini sah dan berhak mengambil keputusan yang sah serta mengikat Perseroan mengenai hal-hal yang dibicarakan dalam Rapat.`,
+    text: `Ketua Rapat menyatakan bahwa dalam Rapat ini telah hadir seluruh pesero Perseroan, yaitu sebanyak ${peserta.length} (${terbilang(peserta.length)}) orang pesero. Oleh karena itu, Ketua Rapat menyatakan Rapat ini sah dan berhak mengambil keputusan yang sah serta mengikat Perseroan mengenai hal-hal yang dibicarakan dalam Rapat.`,
   }], { after: 120 }));
 
   // ── VI. KEPUTUSAN-KEPUTUSAN ──
@@ -417,7 +419,7 @@ export async function generateNotulenPerubahanCVDocx(
   children.push(para([{ text: "TANDA TANGAN PESERTA RAPAT :", bold: true }]));
   children.push(blank());
   children.push(blank());
-  peseros.forEach((p, idx) => {
+  peserta.forEach((p, idx) => {
     if (idx === ketuaIdx) return;
     children.push(para([
       { text: `${(p.name || "").toUpperCase()} `, bold: true },
@@ -451,7 +453,7 @@ export async function generateNotulenPerubahanCVDocx(
         height: { value: 720, rule: HeightRule.ATLEAST },
         children: [cell("NO", true, true, 0), cell("NAMA", true, true, 1), cell("KEDUDUKAN", true, true, 2), cell("TANDATANGAN", true, true, 3)],
       }),
-      ...peseros.map((p, idx) =>
+      ...peserta.map((p, idx) =>
         new TableRow({
           height: { value: 1080, rule: HeightRule.ATLEAST },
           children: [

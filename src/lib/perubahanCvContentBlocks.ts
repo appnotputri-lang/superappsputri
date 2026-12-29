@@ -241,7 +241,8 @@ export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
     riwayat.push(seg);
   }
   blocks.push({ type: 'p', runs: [{ text: `${riwayat.join(' ')} (selanjutnya disebut sebagai “Perseroan”).` }] });
-  blocks.push({ type: 'p', runs: [{ text: `Bahwa ${ketuaSal} ${ketuaNama} tersebut di atas selaku Pesero Aktif/${jabatanList[ketuaIdx] || 'Direktur Utama'} Perseroan, bertindak sebagai Ketua Rapat;` }] });
+  const ketuaLama = (data.oldData?.peseros || []).find((p) => p.role === 'PENGURUS') || peseros[ketuaIdx];
+  blocks.push({ type: 'p', runs: [{ text: `Bahwa ${(ketuaLama?.salutation || 'Tuan').trim()} ${(ketuaLama?.name || '').toUpperCase()} tersebut di atas selaku Pesero Aktif/Direktur Utama Perseroan, bertindak sebagai Ketua Rapat;` }] });
   const dPesero = diffPeseros(data.oldData?.peseros || [], peseros);
   if (dPesero.removed.length > 0) {
     const namaP = (x: Pesero) => `${x.salutation || 'Tuan'} ${(x.name || '').toUpperCase()}`;
