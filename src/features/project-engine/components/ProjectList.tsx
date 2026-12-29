@@ -1359,11 +1359,11 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                     <tr key={project.projectId} className="border-b border-slate-50 hover:bg-slate-50">
                       <td className="px-4 py-3">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
                       <td className="px-4 py-3"><span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold border ${jobColor(project.jobType)}`}>{project.title.split(/\s[—-]\s/)[0]}</span></td>
-                      <td className="px-4 py-3">{getClientName(project.clientId, project)}</td>
-                                            <td className="px-4 py-3">{project.currentStep || project.status}</td>
+                      <td className="px-4 py-3 font-semibold text-slate-800">{getClientName(project.clientId, project)}</td>
+                                            <td className="px-4 py-3"><span className="inline-block px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">{project.currentStep || project.status}</span></td>
                       <td className="px-4 py-3"><div className="flex items-center gap-2"><span>{progress}%</span><div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-blue-600" style={{ width: `${progress}%` }} /></div></div></td>
-                      <td className="px-4 py-3">{project.assignedTo || project.picName || '-'}</td>
-                      <td className="px-4 py-3">{ageDays} hari</td>
+                      <td className="px-4 py-3"><span className="inline-flex items-center gap-2"><span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[11px] font-bold flex items-center justify-center">{(project.assignedTo || project.picName || '-').slice(0,2).toUpperCase()}</span>{project.assignedTo || project.picName || '-'}</span></td>
+                      <td className="px-4 py-3"><span className={`font-bold ${ageDays < 7 ? 'text-emerald-600' : ageDays <= 30 ? 'text-amber-600' : 'text-red-600'}`}>{ageDays} hari</span></td>
                       <td className="px-4 py-3">{new Date(Math.max(getProjectTime(project.updatedAt), getProjectTime(project.createdAt))).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
                       <td className="px-4 py-3"><button type="button" onClick={() => onSelectProject(project.projectId)} className="px-3 py-1.5 border border-blue-200 text-blue-700 font-semibold rounded-lg cursor-pointer">Detail</button></td>
                     </tr>
