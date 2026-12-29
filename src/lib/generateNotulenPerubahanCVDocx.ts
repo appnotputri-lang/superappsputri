@@ -496,9 +496,9 @@ export async function generateNotulenPerubahanCVDocx(
         { reference: "kbli-sub", levels: [numLevel(LevelFormat.DECIMAL, "%1)", 851, 426)] },
         { reference: "kbli", levels: [numLevel(LevelFormat.BULLET, "-", 1134, 283)] },
         { reference: "tanda-tangan", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
-        { reference: "huruf-susunan", levels: [numLevel(LevelFormat.LOWER_LETTER, "%1.", 426, 426)] },
-        { reference: "huruf-pemasukan", levels: [numLevel(LevelFormat.LOWER_LETTER, "%1.", 426, 426)] },
-        { reference: "huruf-modal", levels: [numLevel(LevelFormat.LOWER_LETTER, "%1.", 426, 426)] },
+        { reference: "huruf-susunan", levels: [numLevel(LevelFormat.LOWER_LETTER, "%1.", 852, 426)] },
+        { reference: "huruf-pemasukan", levels: [numLevel(LevelFormat.LOWER_LETTER, "%1.", 852, 426)] },
+        { reference: "huruf-modal", levels: [numLevel(LevelFormat.LOWER_LETTER, "%1.", 852, 426)] },
       ],
     },
     sections: [
