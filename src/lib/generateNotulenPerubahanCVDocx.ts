@@ -377,13 +377,13 @@ export async function generateNotulenPerubahanCVDocx(
         text: `Menyetujui dan memutuskan perubahan pemasukan modal Perseroan (Pasal 4 ayat (2) Anggaran Dasar) sebagai berikut:`,
       }]);
       d.removed.forEach((x) => {
-        children.push(para([{ text: `Penarikan seluruh pemasukan modal ${nama(x)} (semula ${peran(x)}) sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah), sehingga bagian modalnya menjadi nihil;` }], { numbering: "huruf-pemasukan" }));
+        children.push(para([{ text: `Penarikan seluruh pemasukan modal ${nama(x)} sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah), sehingga bagian modalnya menjadi nihil;` }], { numbering: "huruf-pemasukan" }));
       });
       d.added.forEach((x) => {
-        children.push(para([{ text: `Penyetoran pemasukan modal ${nama(x)} (selaku ${peran(x)}) sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);` }], { numbering: "huruf-pemasukan" }));
+        children.push(para([{ text: `Penyetoran pemasukan modal ${nama(x)} sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);` }], { numbering: "huruf-pemasukan" }));
       });
       d.modalChanged.forEach((c) => {
-        children.push(para([{ text: `Perubahan pemasukan modal ${nama(c.next)} (selaku ${peran(c.next)}) dari Rp${formatNumber(c.old.modalContribution || 0)},- (${terbilang(c.old.modalContribution || 0)} rupiah) menjadi Rp${formatNumber(c.next.modalContribution || 0)},- (${terbilang(c.next.modalContribution || 0)} rupiah).` }], { numbering: "huruf-pemasukan" }));
+        children.push(para([{ text: `Perubahan pemasukan modal ${nama(c.next)} dari Rp${formatNumber(c.old.modalContribution || 0)},- (${terbilang(c.old.modalContribution || 0)} rupiah) menjadi Rp${formatNumber(c.next.modalContribution || 0)},- (${terbilang(c.next.modalContribution || 0)} rupiah).` }], { numbering: "huruf-pemasukan" }));
       });
       keputusanJudul("Susunan Modal Setelah Perubahan", [{
         text: `Menyetujui dan memutuskan bahwa setelah perubahan tersebut, susunan modal Perseroan (dengan jumlah modal Perseroan ${(oldP.modalTotal || 0) === (newP.modalTotal || 0) ? "tetap " : ""}sebesar Rp${formatNumber(newP.modalTotal || 0)},- / ${terbilang(newP.modalTotal || 0)} rupiah) menjadi sebagai berikut:`,
