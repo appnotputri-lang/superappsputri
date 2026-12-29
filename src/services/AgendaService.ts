@@ -1,7 +1,9 @@
 import { 
   collection, 
   doc, 
-  onSnapshot, 
+  getDocs,
+  query,
+  limit,
   setDoc, 
   updateDoc, 
   deleteDoc, 
@@ -60,9 +62,8 @@ export class AgendaService {
     onError?: (err: any) => void
   ): () => void {
     try {
-      const colRef = collection(db, AGENDAS_COLLECTION);
-      return onSnapshot(
-        colRef,
+      const colRef = query(collection(db, AGENDAS_COLLECTION), limit(200));
+      getDocs(colRef).then(
         (snapshot) => {
           const items: AgendaItem[] = [];
           snapshot.forEach((docSnap) => {
@@ -95,6 +96,7 @@ export class AgendaService {
           onData(AgendaService.getLocalAgendas());
         }
       );
+      return () => {};
     } catch (e) {
       console.warn('Failed to setup Firestore subscription for agendas:', e);
       onData(AgendaService.getLocalAgendas());
