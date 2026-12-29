@@ -963,6 +963,22 @@ export default function DraftAktaPerubahanCV({
           </AhuSection>
         )}
 
+        {/* 10. PESERTA RAPAT UNDANGAN */}
+        <AhuSection title="10. Peserta Rapat Undangan">
+          <p className="text-xs text-slate-500 mb-3">Centang pesero yang turut hadir dalam Rapat sebagai undangan (misalnya pesero baru yang belum menjadi pesero saat Rapat). Undangan tampil di Peserta Rapat dan Daftar Hadir notulen.</p>
+          <div className="space-y-2">
+            {(data.peseros || []).map((p) => {
+              const checked = (data.undanganPeseroIds || []).includes(p.id);
+              return (
+                <label key={p.id} className="flex items-center gap-2 text-sm text-slate-800 font-semibold cursor-pointer select-none">
+                  <input type="checkbox" checked={checked} className="w-4 h-4" onChange={(e) => updateNew({ undanganPeseroIds: e.target.checked ? [...(data.undanganPeseroIds || []), p.id] : (data.undanganPeseroIds || []).filter((id) => id !== p.id) })} />
+                  <span>{p.salutation} {(p.name || '').toUpperCase()} - hadir sebagai undangan</span>
+                </label>
+              );
+            })}
+          </div>
+        </AhuSection>
+
         {/* 9. KUASA MENGHADAP */}
         <AhuSection title="9. Kuasa Menghadap">
           <div className="space-y-4">

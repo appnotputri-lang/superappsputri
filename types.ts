@@ -1052,6 +1052,7 @@ export interface PerubahanCVData {
   // menghadap Notaris menjadi penghadap akta. EXISTING = pilih dari
   // pesero, MANUAL = kuasa khusus di luar pesero.
   kuasaMenghadapType?: 'EXISTING' | 'MANUAL';
+  undanganPeseroIds?: string[];
   kuasaMenghadapPeseroId?: string;
   kuasaMenghadapManual?: Pesero;
   // Agenda yang diubah.

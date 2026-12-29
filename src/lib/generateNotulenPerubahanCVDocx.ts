@@ -252,6 +252,16 @@ export async function generateNotulenPerubahanCVDocx(
       { numbering: "peserta" }
     ));
   });
+  const undangan = (newP.peseros || []).filter((p: any) => (data.undanganPeseroIds || []).includes(p.id));
+  if (undangan.length > 0) {
+    children.push(para([{ text: "Turut hadir sebagai undangan:" }]));
+    undangan.forEach((p: any, idx: number) => {
+      children.push(para(
+        [...identitasPesero(p).slice(0, -1), { text: ` ${identitasPesero(p).slice(-1)[0].text.replace(/;$/, "")}, dalam hal ini hadir sebagai undangan${idx === undangan.length - 1 ? "." : ";"}` }],
+        { numbering: "undangan" }
+      ));
+    });
+  }
   children.push(blank());
 
   // ── III. KETUA RAPAT ──
@@ -463,13 +473,13 @@ export async function generateNotulenPerubahanCVDocx(
         height: { value: 720, rule: HeightRule.ATLEAST },
         children: [cell("NO", true, true, 0), cell("NAMA", true, true, 1), cell("KEDUDUKAN", true, true, 2), cell("TANDATANGAN", true, true, 3)],
       }),
-      ...peserta.map((p, idx) =>
+      ...[...peserta, ...undangan].map((p, idx) =>
         new TableRow({
           height: { value: 1080, rule: HeightRule.ATLEAST },
           children: [
             cell(`${idx + 1}.`, false, false, 0),
             cell((p.name || "").toUpperCase(), true, false, 1),
-            cell(jabatanList[idx], false, true, 2),
+            cell(idx < peserta.length ? jabatanList[idx] : "Undangan", false, true, 2),
             cell("", false, false, 3),
           ],
         })
@@ -494,6 +504,7 @@ export async function generateNotulenPerubahanCVDocx(
     numbering: {
       config: [
         { reference: "peserta", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
+        { reference: "undangan", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
         { reference: "peserta-sub", levels: [numLevel(LevelFormat.BULLET, "-", 709, 283)] },
         { reference: "agenda", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
         { reference: "keputusan", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
