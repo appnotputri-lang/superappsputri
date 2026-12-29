@@ -7,7 +7,7 @@ import {
   UserPlus, ShieldAlert, KeyRound, Building, PlusCircle, ExternalLink, ArrowLeft
 } from 'lucide-react';
 import { db } from '../../../lib/firebase';
-import { doc, setDoc, deleteDoc, getDoc, collection, onSnapshot, query } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, getDoc, collection, getDocs, query, limit } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../../lib/firebase';
 import { sanitizeForFirestore } from '../../../utils/sanitize';
 import { ProjectService } from '../../../services/ProjectService';
@@ -329,17 +329,16 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
   const [isDriveSyncing, setIsDriveSyncing] = useState(false);
 
   useEffect(() => {
-    const q = query(collection(db, 'projects'));
-    const unsub = onSnapshot(q, (snapshot) => {
+    const q = query(collection(db, 'projects'), limit(100));
+    getDocs(q).then((snapshot) => {
       const loaded: any[] = [];
       snapshot.forEach(d => {
         loaded.push({ id: d.id, ...d.data() });
       });
       setLiveProjects(loaded);
-    }, (err) => {
+    }).catch((err) => {
       handleFirestoreError(err, OperationType.GET, 'projects');
     });
-    return () => unsub();
   }, []);
 
   const combinedProjects = useMemo(() => {

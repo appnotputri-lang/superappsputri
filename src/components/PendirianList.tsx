@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Plus, Trash2, LayoutGrid, FileText, ArrowLeft, Edit, FileDown, ChevronDown } from 'lucide-react';
-import { collection, onSnapshot, query, doc, deleteDoc, updateDoc, setDoc } from 'firebase/firestore';
+import { collection, getDocs, query, limit, doc, deleteDoc, updateDoc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase'; // Adjust if path is different
 import { DocumentStatusBadge } from '../../components/DocumentStatusBadge';
 import { PageContainer, PageHeader } from './ui/PageLayout';
@@ -17,8 +17,8 @@ const PendirianList: React.FC<{
   const [dropdownId, setDropdownId] = useState<string | null>(null);
 
   useEffect(() => {
-    const q = query(collection(db, 'pendirian_projects'));
-    const unsub = onSnapshot(q, (snapshot) => {
+    const q = query(collection(db, 'pendirian_projects'), limit(100));
+    getDocs(q).then((snapshot) => {
       const loaded: any[] = [];
       snapshot.forEach(doc => {
         loaded.push({ id: doc.id, ...doc.data() });
@@ -53,8 +53,7 @@ const PendirianList: React.FC<{
       });
 
       setRecords(loaded);
-    });
-    return () => unsub();
+    }).catch(() => {});
   }, []);
 
   const handleDelete = async (id: string) => {

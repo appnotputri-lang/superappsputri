@@ -2250,8 +2250,7 @@ export class ProjectService {
       });
     };
 
-    return onSnapshot(
-      query(collection(db, 'projects'), limit(100)),
+    getDocs(query(collection(db, 'projects'), limit(100))).then(
       (snapshot) => {
         const loaded: any[] = [];
         snapshot.forEach(doc => {
@@ -2263,6 +2262,7 @@ export class ProjectService {
         handleFirestoreError(error, OperationType.LIST, 'projects');
       }
     );
+    return () => {};
   }
 
   static listenToRupst(callback: (data: any[]) => void): () => void {
@@ -2296,8 +2296,7 @@ export class ProjectService {
       });
     };
 
-    return onSnapshot(
-      query(collection(db, 'rupst_projects'), limit(100)),
+    getDocs(query(collection(db, 'rupst_projects'), limit(100))).then(
       (snapshot) => {
         const loaded: any[] = [];
         snapshot.forEach(doc => {
@@ -2309,6 +2308,7 @@ export class ProjectService {
         handleFirestoreError(error, OperationType.LIST, 'rupst_projects');
       }
     );
+    return () => {};
   }
 
   static listenToPendirian(callback: (data: any[]) => void): () => void {
@@ -2342,8 +2342,7 @@ export class ProjectService {
       });
     };
 
-    return onSnapshot(
-      query(collection(db, 'pendirian_projects'), limit(100)),
+    getDocs(query(collection(db, 'pendirian_projects'), limit(100))).then(
       (snapshot) => {
         const loaded: any[] = [];
         snapshot.forEach(doc => {
@@ -2355,6 +2354,7 @@ export class ProjectService {
         handleFirestoreError(error, OperationType.LIST, 'pendirian_projects');
       }
     );
+    return () => {};
   }
 
   // General CRUD for notary projects

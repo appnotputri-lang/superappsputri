@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../../../lib/firebase';
-import { doc, getDoc, collection, onSnapshot, query } from 'firebase/firestore';
+import { doc, getDoc, collection, getDocs, query, limit } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../../lib/firebase';
 import { DocumentDraftService, UnifiedDraftItem } from '../../../services/DocumentDraftService';
 import DraftAktaPendirian from '../../../DraftAktaPendirian';
@@ -83,17 +83,16 @@ export const PendirianPage: React.FC<PendirianPageProps> = ({
   const [formSyncNonce, setFormSyncNonce] = useState(0);
 
   React.useEffect(() => {
-    const q = query(collection(db, 'pendirian_projects'));
-    const unsub = onSnapshot(q, (snapshot) => {
+    const q = query(collection(db, 'pendirian_projects'), limit(100));
+    getDocs(q).then((snapshot) => {
       const docs: any[] = [];
       snapshot.forEach(d => {
         docs.push({ id: d.id, ...d.data() });
       });
       setLivePendirianRecords(docs);
-    }, (err) => {
+    }).catch((err) => {
       handleFirestoreError(err, OperationType.GET, 'pendirian_projects');
     });
-    return () => unsub();
   }, []);
 
   const mergedRecords = useMemo(() => {
