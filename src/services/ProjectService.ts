@@ -1682,6 +1682,14 @@ export class ProjectService {
 
           const items: Project[] = snapshot.docs.map((docSnap) => this.parseProjectListItem(docSnap));
           const sorted = this.sortProjectsByDate(items);
+          // Migrasi proyek aktif ke D1; selesai/minuta tetap arsip Firestore.
+          sorted.forEach((p: any) => {
+            const st = String(p.status || '').toLowerCase();
+            const cat = String(p.statusCategory || '').toLowerCase();
+            if (!p.isArchived && st !== 'selesai' && st !== 'completed' && cat !== 'completed' && st !== 'minuta' && cat !== 'minuta') {
+              void ProjectService.mirrorActiveProjectToD1(p);
+            }
+          });
           callback(sorted);
         },
         (error) => {
