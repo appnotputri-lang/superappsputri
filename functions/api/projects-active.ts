@@ -49,10 +49,16 @@ export const onRequestPost = async (context: any) => {
       await env.DB.prepare('DELETE FROM active_projects WHERE id = ?').bind(id).run();
       return createJsonResponse({ ok: true, archived: true });
     }
+    // Tulis hanya bila data berubah, hemat kuota tulis D1.
+    const dataJson = JSON.stringify(project);
+    const existing = await env.DB.prepare('SELECT data FROM active_projects WHERE id = ?').bind(id).first();
+    if (existing && existing.data === dataJson) {
+      return createJsonResponse({ ok: true, unchanged: true });
+    }
     await env.DB.prepare(
       `INSERT INTO active_projects (id, status, updated_at, data) VALUES (?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at, data = excluded.data`
-    ).bind(id, project.status || '', new Date().toISOString(), JSON.stringify(project)).run();
+    ).bind(id, project.status || '', new Date().toISOString(), dataJson).run();
     return createJsonResponse({ ok: true });
   } catch (e: any) {
     return createErrorResponse(e.message || 'Gagal menyimpan proyek aktif.', 500);
