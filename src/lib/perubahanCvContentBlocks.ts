@@ -196,7 +196,8 @@ export function createPerubahanCvOpening(data: PerubahanCVData): Block[] {
 export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
   const blocks: Block[] = [];
   const newProfile = perubahanToCvProfile(data);
-  const peseros = newProfile.peseros || [];
+  // Penghadap bawaan adalah peserta rapat (susunan lama), bukan pesero baru.
+  const peseros = (data.oldData?.peseros?.length ? data.oldData.peseros : newProfile.peseros) || [];
   const notarisTempat = data.notarisTempat || data.notaryDomicile || 'Kabupaten Bandung Barat';
   const cleanName = cleanCompanyName(newProfile.namaCV || '').toUpperCase();
   let pengurusCounter = 0;
