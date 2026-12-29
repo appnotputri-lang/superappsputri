@@ -289,7 +289,7 @@ export async function generateNotulenPerubahanCVDocx(
   // Judul keputusan bernomor sendiri, isi di paragraf bawahnya.
   const keputusanJudul = (judul: string, isi: Run[]) => {
     children.push(para([{ text: judul }], { numbering: "keputusan" }));
-    children.push(para(isi, {}));
+    children.push(para(isi, { left: 426 }));
   };
 
   if (data.agenda?.nama) {
@@ -477,9 +477,14 @@ export async function generateNotulenPerubahanCVDocx(
     format,
     text,
     alignment: AlignmentType.LEFT,
-    style: { paragraph: { indent: { left, hanging } } },
+    style: { paragraph: { indent: { left, hanging } }, run: { font: FONT, size: SIZE } },
   });
   const doc = new Document({
+    styles: {
+      default: {
+        document: { run: { font: FONT, size: SIZE } },
+      },
+    },
     numbering: {
       config: [
         { reference: "peserta", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
