@@ -1106,6 +1106,27 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
   const hasMore = currentPage < totalPages;
   const paginatedProjects = filteredProjects.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
+  const jobColor = (jobType: string) => {
+    const map: Record<string, string> = {
+      rups_lb: 'bg-purple-50 text-purple-700 border-purple-200',
+      rups_t: 'bg-blue-50 text-blue-700 border-blue-200',
+      rupst: 'bg-blue-50 text-blue-700 border-blue-200',
+      pendirian_pt: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      pendirian_cv: 'bg-teal-50 text-teal-700 border-teal-200',
+      perubahan_cv: 'bg-amber-50 text-amber-700 border-amber-200',
+      ajb: 'bg-rose-50 text-rose-700 border-rose-200',
+      ppat: 'bg-rose-50 text-rose-700 border-rose-200',
+      akta_ajb: 'bg-rose-50 text-rose-700 border-rose-200',
+      akta_ppat: 'bg-pink-50 text-pink-700 border-pink-200',
+      pendirian: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      sewa_menyewa: 'bg-orange-50 text-orange-700 border-orange-200',
+      sirkuler: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      sirkuler_rupslb: 'bg-violet-50 text-violet-700 border-violet-200',
+      pembubaran_cv: 'bg-red-50 text-red-700 border-red-200',
+    };
+    return map[jobType] || 'bg-slate-50 text-slate-700 border-slate-200';
+  };
+
   const getWorkflowName = (jobType: string) => {
     return workflows.find((w) => w.id === jobType)?.name || jobType;
   };
@@ -1337,7 +1358,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                   return (
                     <tr key={project.projectId} className="border-b border-slate-50 hover:bg-slate-50">
                       <td className="px-4 py-3">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-800">{project.title.split(/\s[—-]\s/)[0]}</td>
+                      <td className="px-4 py-3"><span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold border ${jobColor(project.jobType)}`}>{project.title.split(/\s[—-]\s/)[0]}</span></td>
                       <td className="px-4 py-3">{getClientName(project.clientId, project)}</td>
                                             <td className="px-4 py-3">{project.currentStep || project.status}</td>
                       <td className="px-4 py-3"><div className="flex items-center gap-2"><span>{progress}%</span><div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-blue-600" style={{ width: `${progress}%` }} /></div></div></td>
