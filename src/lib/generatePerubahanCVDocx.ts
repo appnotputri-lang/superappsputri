@@ -194,7 +194,7 @@ export async function generatePerubahanCVDocx(
             alignment: AlignmentType.LEFT,
             spacing: { before: 0, after: 0, line: 480 },
             numbering: li === 0 && numberingRef ? { reference: numberingRef, level: 0 } : undefined,
-            indent: li === 0 ? { left: indent.left, hanging: indent.hanging } : { left: indent.left - indent.hanging },
+            indent: li === 0 ? { left: indent.left, hanging: indent.hanging } : { left: ["numbered", "saksi", "sub-numbered"].includes(block.type) ? indent.left : indent.left - indent.hanging },
           })
         );
       });
