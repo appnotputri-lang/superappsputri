@@ -152,6 +152,13 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
   const [client, setClient] = useState<CompanyProfile | null>(null);
   const [workflow, setWorkflow] = useState<Workflow | null>(null);
   const [timelines, setTimelines] = useState<Timeline[]>([]);
+  const [projectComments, setProjectComments] = useState<any[]>([]);
+  const [projectActivities, setProjectActivities] = useState<any[]>([]);
+  const [projectNotes, setProjectNotes] = useState<any[]>([]);
+  const [newComment, setNewComment] = useState('');
+  const [replyToId, setReplyToId] = useState<string | null>(null);
+  const [newNote, setNewNote] = useState('');
+  const [noteImportant, setNoteImportant] = useState(false);
   const [expandedTimelineIds, setExpandedTimelineIds] = useState<Record<string, boolean>>({});
   const [tasks, setTasks] = useState<Task[]>([]);
 
@@ -320,6 +327,15 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
   const [activeDetailTab, setActiveDetailTab] = useState<
     'ringkasan' | 'tugas' | 'dokumen' | 'klien' | 'timeline' | 'catatan' | 'pengaturan' | 'komentar' | 'aktivitas' | 'tim' | 'informasi'
   >('ringkasan');
+  const loadedTabsRef = React.useRef<Record<string, boolean>>({});
+  React.useEffect(() => {
+    const tab = activeDetailTab;
+    if (!['komentar','aktivitas','catatan'].includes(tab) || loadedTabsRef.current[tab]) return;
+    loadedTabsRef.current[tab] = true;
+    if (tab === 'komentar') ProjectService.fetchProjectCommentsOnce(projectId).then(setProjectComments).catch(() => {});
+    if (tab === 'aktivitas') ProjectService.fetchProjectActivitiesOnce(projectId).then(setProjectActivities).catch(() => {});
+    if (tab === 'catatan') ProjectService.fetchProjectNotesOnce(projectId).then(setProjectNotes).catch(() => {});
+  }, [activeDetailTab, projectId]);
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
   const [isInfoStatusDropdownOpen, setIsInfoStatusDropdownOpen] = useState(false);
   const [isAssignStaffOpen, setIsAssignStaffOpen] = useState(false);
@@ -5737,6 +5753,23 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
           {/* TAB 6: CATATAN & MINUTA */}
           {/* ======================================================== */}
           {activeDetailTab === 'catatan' && (
+            <div className="space-y-6">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-3">
+                <h2 className="text-[14px] font-bold text-slate-800 uppercase tracking-wide border-b border-slate-100 pb-3">Catatan Internal</h2>
+                {projectNotes.length === 0 ? <div className="text-[13px] text-slate-400">Belum ada catatan internal.</div> : projectNotes.map((n: any) => (
+                  <div key={n.id} className="border-b border-slate-50 pb-2">
+                    <div className="text-[13px] text-slate-800">{n.important ? 'Penting: ' : ''}{n.content}</div>
+                    <div className="text-[11px] text-slate-400">{n.userName || ''}</div>
+                  </div>
+                ))}
+                <textarea value={newNote} onChange={(e) => setNewNote(e.target.value)} placeholder="Tulis catatan internal" className="w-full border border-slate-200 rounded-lg p-3 text-[13px] outline-none" rows={3} />
+                <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={noteImportant} onChange={(e) => setNoteImportant(e.target.checked)} /> Tandai penting</label>
+                <button type="button" disabled={!newNote.trim()} onClick={async () => {
+                  await ProjectService.addProjectNote(projectId, { userId: currentUser.uid || currentUserEmail, userName: currentUser.name || currentUserEmail, content: newNote.trim(), important: noteImportant });
+                  setNewNote(''); setNoteImportant(false);
+                  setProjectNotes(await ProjectService.fetchProjectNotesOnce(projectId));
+                }} className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-lg cursor-pointer disabled:opacity-50">Simpan Catatan</button>
+              </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Catatan Proyek */}
               <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-4">
@@ -5853,6 +5886,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
                 </div>
               )}
             </div>
+            </div>
           )}
 
           {(activeDetailTab === 'komentar' || activeDetailTab === 'aktivitas') && (
@@ -5860,17 +5894,31 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
               <h2 className="text-[14px] font-bold text-slate-800 uppercase tracking-wide border-b border-slate-100 pb-3 mb-4">
                 {activeDetailTab === 'komentar' ? 'Komentar Proyek' : 'Aktivitas Proyek'}
               </h2>
-              {timelines.length === 0 ? (
+              {(activeDetailTab === 'komentar' ? projectComments : projectActivities).length === 0 ? (
                 <div className="py-8 text-center text-slate-400 text-[13px]">Belum ada {activeDetailTab === 'komentar' ? 'komentar' : 'aktivitas'}.</div>
               ) : (
                 <div className="space-y-4">
-                  {timelines.map((t: any) => (
-                    <div key={t.id} className="border-b border-slate-50 pb-3">
-                      <div className="text-[13px] font-semibold text-slate-800">{t.title || t.description || '-'}</div>
-                      {t.description && t.title ? <div className="text-[13px] text-slate-600 mt-0.5">{t.description}</div> : null}
-                      <div className="text-[11px] text-slate-400 mt-1">{t.createdByName || t.createdBy || ''}</div>
+                  {(activeDetailTab === 'komentar' ? projectComments : projectActivities).map((t: any) => (
+                    <div key={t.id} className={`border-b border-slate-50 pb-3 ${t.parentCommentId ? 'ml-8' : ''}`}>
+                      <div className="text-[13px] text-slate-800">{t.content || t.message || t.title || '-'}</div>
+                      <div className="text-[11px] text-slate-400 mt-1">{t.userName || t.createdByName || ''}</div>
+                      {activeDetailTab === 'komentar' && (
+                        <button type="button" onClick={() => setReplyToId(t.id)} className="text-[11px] font-semibold text-blue-600 mt-1 cursor-pointer">Balas</button>
+                      )}
                     </div>
                   ))}
+                </div>
+              )}
+              {activeDetailTab === 'komentar' && (
+                <div className="mt-4 space-y-2">
+                  {replyToId && <div className="text-[11px] text-slate-500">Membalas komentar <button type="button" onClick={() => setReplyToId(null)} className="text-blue-600 font-semibold cursor-pointer">batal</button></div>}
+                  <textarea value={newComment} onChange={(e) => setNewComment(e.target.value)} placeholder="Tulis komentar, mention staf dengan @nama" className="w-full border border-slate-200 rounded-lg p-3 text-[13px] outline-none" rows={3} />
+                  <button type="button" disabled={!newComment.trim()} onClick={async () => {
+                    const mentions = staffList.filter((st) => newComment.toLowerCase().includes('@' + st.name.toLowerCase())).map((st) => st.uid);
+                    await ProjectService.addProjectTimelineComment(projectId, { userId: currentUser.uid || currentUserEmail, userName: currentUser.name || currentUserEmail, content: newComment.trim(), mentions, parentCommentId: replyToId });
+                    setNewComment(''); setReplyToId(null);
+                    setProjectComments(await ProjectService.fetchProjectCommentsOnce(projectId));
+                  }} className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-lg cursor-pointer disabled:opacity-50">Kirim Komentar</button>
                 </div>
               )}
             </div>

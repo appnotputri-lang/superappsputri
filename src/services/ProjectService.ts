@@ -1205,6 +1205,29 @@ export class ProjectService {
    * Adds a permanent comment to both `comments` and `activities` subcollections
    * and updates project's `lastActivityAt`, `lastActivityType`, `lastActivityText`.
    */
+  // Baca sekali komentar/aktivitas/catatan proyek (tanpa listener, hemat kuota)
+  static async fetchProjectCommentsOnce(projectId: string): Promise<any[]> {
+    const snap = await getDocs(query(collection(db, this.projectsCol, projectId, "comments"), limit(100)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  }
+
+  static async fetchProjectActivitiesOnce(projectId: string): Promise<any[]> {
+    const snap = await getDocs(query(collection(db, this.projectsCol, projectId, "activities"), limit(100)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  }
+
+  static async addProjectNote(projectId: string, note: { userId: string; userName: string; content: string; important?: boolean }): Promise<void> {
+    await addDoc(collection(db, this.projectsCol, projectId, "notes"), {
+      projectId, userId: note.userId, userName: note.userName, content: note.content,
+      important: !!note.important, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+  }
+
+  static async fetchProjectNotesOnce(projectId: string): Promise<any[]> {
+    const snap = await getDocs(query(collection(db, this.projectsCol, projectId, "notes"), limit(100)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  }
+
   static async addProjectTimelineComment(
     projectId: string,
     commentData: {
