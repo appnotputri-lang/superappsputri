@@ -196,7 +196,7 @@ export async function generateNotulenPerubahanCVDocx(
   children.push(heading("I", "RAPAT", true));
   const riwayat: string[] = [];
   riwayat.push(
-    `Rapat Persero CV. ${namaLama} (selanjutnya disebut sebagai "Rapat"), perseroan komanditer yang semula berkedudukan di ${oldP.kotaKedudukan || newP.kotaKedudukan || "............................"}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${tglPanjang(data.aktaPendirianTanggal)}, Nomor ${data.aktaPendirianNomor || "............................"} yang dibuat di hadapan ${data.aktaPendirianNotaris || "............................"}`
+    `Rapat Persero CV. ${namaLama} (selanjutnya disebut sebagai "Rapat"), perseroan komanditer yang berkedudukan di ${oldP.kotaKedudukan || newP.kotaKedudukan || "............................"}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${tglPanjang(data.aktaPendirianTanggal)}, Nomor ${data.aktaPendirianNomor || "............................"} yang dibuat di hadapan ${data.aktaPendirianNotaris || "............................"}`
   );
   if (data.pendaftaranPnNomor || data.pendaftaranPnTanggal) {
     riwayat.push(
