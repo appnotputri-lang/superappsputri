@@ -373,7 +373,7 @@ export async function generateNotulenPerubahanCVDocx(
     const isiPara = (runs: Run[]) => children.push(para(runs, { left: 426 }));
     const keluar = d.removed.map(nama).join(" dan ");
     const masuk = d.added.map(nama).join(" dan ");
-    const bertahanMasuk = peseros.map(nama).join(" dan ");
+    const bertahanMasuk = peseros.filter((x: any) => !d.added.some((a: any) => a.id === x.id)).map(nama).join(" dan ");
     children.push(para([{ text: "PERUBAHAN SUSUNAN PESERO, PENGURUS, DAN MODAL PERSEROAN", bold: true }], { numbering: "keputusan" }));
     if (d.removed.length > 0) {
       isiPara([{ text: `Rapat menyetujui pengunduran diri ${keluar}, masing-masing selaku Pesero Pasif/Komanditer Perseroan. Sehubungan dengan pengunduran diri tersebut, para pesero menyatakan bahwa hak-hak ${d.removed.length > 1 ? "kedua" : ""} pesero yang mengundurkan diri, termasuk hak atas pemasukan modal dan bagian kekayaan Perseroan lainnya, telah diperhitungkan dan diselesaikan sebagaimana mestinya.` }]);
