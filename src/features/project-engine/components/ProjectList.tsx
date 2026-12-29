@@ -562,6 +562,24 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
     setCurrentPage(1);
   }, [activeTab, searchTerm, filterClient, filterJobType, filterStatus]);
 
+  // Arsip minuta/selesai dimuat sekali dari Firestore hanya saat tab dibuka.
+  const archiveLoadedRef = useRef(false);
+  useEffect(() => {
+    if (activeTab === 'aktif' || archiveLoadedRef.current) return;
+    archiveLoadedRef.current = true;
+    const unsub = ProjectService.listenToOfficeProjects(
+      (projects) => {
+        setAllProjects((prev) => {
+          const ids = new Set(prev.map((p: any) => p.projectId));
+          const extra = normalizeProjects(projects).filter((p: any) => !ids.has(p.projectId));
+          return [...prev, ...extra];
+        });
+      },
+      (err) => console.warn('[ProjectList] Arsip gagal dimuat:', err)
+    );
+    return () => unsub();
+  }, [activeTab]);
+
   const getWorkflowJobType = (category: string, type: string): string => {
     // Legacy support
     if (category === 'MEETING') {
