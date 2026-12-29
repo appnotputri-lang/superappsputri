@@ -35,6 +35,15 @@ import {
 } from './formatter';
 
 // ── Agenda → pasal yang diubah (urut, tanpa duplikat) ─────────────────────
+function notarisPendirianWording(data: any): string {
+  const name = (data.aktaPendirianNotaris || '').trim();
+  if (!name) return '............................';
+  const title = (data.aktaPendirianNotarisTitle || '').trim();
+  const domicile = (data.aktaPendirianNotarisDomicile || '').trim();
+  if (/^Notaris\b/i.test(name) || /,\s*Notaris\b/i.test(name)) return name;
+  return `${name}${title ? `, ${title}` : ''}${domicile ? `, Notaris di ${domicile}` : ''}`;
+}
+
 export function getChangedPasals(data: PerubahanCVData): number[] {
   const set = new Set<number>();
   for (const key of PERUBAHAN_CV_AGENDA_KEYS) {
@@ -225,7 +234,7 @@ export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
 
   // Riwayat perseroan (sama seperti notulen)
   const riwayat: string[] = [
-    `Bahwa pada hari ${hariTanggal(data.rapatTanggal || data.tanggal)}, bertempat di Kantor Perseroan, pukul ${(data.rapatWaktu || data.waktu || '10:30 WIB').replace(':', '.')} (${timeToWords((data.rapatWaktu || data.waktu || '10:30 WIB').replace(' WIB', ''))} Waktu Indonesia Barat) telah diadakan Rapat Perseroan Komanditer CV. ${cleanName}, berkedudukan di ${data.oldData?.kotaKedudukan || newProfile.kotaKedudukan || '............................'}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'}, Nomor ${data.aktaPendirianNomor || '............................'} dibuat di hadapan ${data.aktaPendirianNotaris || '............................'}`,
+    `Bahwa pada hari ${hariTanggal(data.rapatTanggal || data.tanggal)}, bertempat di Kantor Perseroan, pukul ${(data.rapatWaktu || data.waktu || '10:30 WIB').replace(':', '.')} (${timeToWords((data.rapatWaktu || data.waktu || '10:30 WIB').replace(' WIB', ''))} Waktu Indonesia Barat) telah diadakan Rapat Perseroan Komanditer CV. ${cleanName}, berkedudukan di ${data.oldData?.kotaKedudukan || newProfile.kotaKedudukan || '............................'}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'}, Nomor ${data.aktaPendirianNomor || '............................'} dibuat di hadapan ${notarisPendirianWording(data)}`,
   ];
   if (data.pendaftaranPnNomor || data.pendaftaranPnTanggal) {
     riwayat.push(`telah didaftarkan dan dicatat dalam Register di Kepaniteraan Pengadilan Negeri ${data.pendaftaranPnKota || data.oldData?.kotaKedudukan || ''} tertanggal ${data.pendaftaranPnTanggal ? formatAktaDate(data.pendaftaranPnTanggal) : '............................'}, Nomor ${data.pendaftaranPnNomor || '............................'}`);
@@ -526,7 +535,7 @@ export function buildPerubahanCVBlocks(data: PerubahanCVData): Block[] {
   blocks.push({
     type: 'p',
     runs: [{
-      text: `Anggaran Dasar Perseroan Komanditer CV. ${cleanName} tersebut tetap berlaku sebagaimana terurai dalam Akta Pendirian tertanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'}, Nomor ${data.aktaPendirianNomor || '............................'} dibuat di hadapan ${data.aktaPendirianNotaris || '............................'}, sepanjang tidak diubah dengan akta ini.`,
+      text: `Anggaran Dasar Perseroan Komanditer CV. ${cleanName} tersebut tetap berlaku sebagaimana terurai dalam Akta Pendirian tertanggal ${data.aktaPendirianTanggal ? formatAktaDate(data.aktaPendirianTanggal) : '............................'}, Nomor ${data.aktaPendirianNomor || '............................'} dibuat di hadapan ${notarisPendirianWording(data)}, sepanjang tidak diubah dengan akta ini.`,
     }],
   });
   blocks.push({

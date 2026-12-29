@@ -450,6 +450,22 @@ export default function DraftAktaPerubahanCV({
                 placeholder="Nama notaris pembuat akta pendirian"
               />
             </div>
+            <div>
+              <AhuLabel label="Gelar Notaris Akta Pendirian" />
+              <AhuInput
+                value={data.aktaPendirianNotarisTitle || ''}
+                onChange={(e) => updateNew({ aktaPendirianNotarisTitle: e.target.value })}
+                placeholder="Contoh: Sarjana Hukum, Magister Kenotariatan"
+              />
+            </div>
+            <div>
+              <AhuLabel label="Kedudukan Notaris Akta Pendirian" />
+              <AhuInput
+                value={data.aktaPendirianNotarisDomicile || ''}
+                onChange={(e) => updateNew({ aktaPendirianNotarisDomicile: e.target.value })}
+                placeholder="Contoh: Kabupaten Subang"
+              />
+            </div>
           </div>
           <p className="mt-2 text-[11px] text-slate-500">
             Akta pendirian asal disebut di pembukaan akta perubahan. Bila CV ini didirikan di kantor ini, nomor dan tanggalnya biasanya sudah terisi dari data proyek.

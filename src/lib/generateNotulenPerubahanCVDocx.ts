@@ -157,6 +157,15 @@ const AGENDA_NOTULEN: Record<string, string> = {
   jangkaWaktu: "Perubahan jangka waktu berdirinya perseroan",
 };
 
+function notarisPendirianWording(data: any): string {
+  const name = (data.aktaPendirianNotaris || '').trim();
+  if (!name) return '............................';
+  const title = (data.aktaPendirianNotarisTitle || '').trim();
+  const domicile = (data.aktaPendirianNotarisDomicile || '').trim();
+  if (/^Notaris\b/i.test(name) || /,\s*Notaris\b/i.test(name)) return name;
+  return `${name}${title ? `, ${title}` : ''}${domicile ? `, Notaris di ${domicile}` : ''}`;
+}
+
 export function notulenPerubahanCvTitle(data: PerubahanCVData): string {
   const cleanName = cleanCompanyName(data.namaCV || data.oldData?.namaCV || "").toUpperCase();
   return `Notulen_Rapat_CV_${cleanName.replace(/\s+/g, "_") || "CV"}.docx`;
@@ -196,7 +205,7 @@ export async function generateNotulenPerubahanCVDocx(
   children.push(heading("I", "RAPAT", true));
   const riwayat: string[] = [];
   riwayat.push(
-    `Rapat Persero CV. ${namaLama} (selanjutnya disebut sebagai "Rapat"), perseroan komanditer yang berkedudukan di ${oldP.kotaKedudukan || newP.kotaKedudukan || "............................"}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${tglPanjang(data.aktaPendirianTanggal)}, Nomor ${data.aktaPendirianNomor || "............................"} yang dibuat di hadapan ${data.aktaPendirianNotaris || "............................"}`
+    `Rapat Persero CV. ${namaLama} (selanjutnya disebut sebagai "Rapat"), perseroan komanditer yang berkedudukan di ${oldP.kotaKedudukan || newP.kotaKedudukan || "............................"}, sebagaimana dinyatakan dalam Akta Pendirian tertanggal ${tglPanjang(data.aktaPendirianTanggal)}, Nomor ${data.aktaPendirianNomor || "............................"} yang dibuat di hadapan ${notarisPendirianWording(data)}`
   );
   if (data.pendaftaranPnNomor || data.pendaftaranPnTanggal) {
     riwayat.push(
