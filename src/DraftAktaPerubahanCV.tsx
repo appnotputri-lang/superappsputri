@@ -947,6 +947,60 @@ export default function DraftAktaPerubahanCV({
           </AhuSection>
         )}
 
+        {/* 9. KUASA MENGHADAP */}
+        <AhuSection title="9. Kuasa Menghadap">
+          <div className="space-y-4">
+            <div>
+              <AhuLabel label="Pemberian Kuasa Menghadap" required />
+              <div className="flex flex-wrap gap-4 mt-1">
+                <label className="flex items-center gap-2 text-sm text-slate-800 font-semibold cursor-pointer select-none">
+                  <input type="radio" checked={data.kuasaMenghadapType !== 'MANUAL'} onChange={() => updateNew({ kuasaMenghadapType: 'EXISTING' })} className="w-4 h-4" />
+                  <span>Pilih dari Para Pesero</span>
+                </label>
+                <label className="flex items-center gap-2 text-sm text-slate-800 font-semibold cursor-pointer select-none">
+                  <input type="radio" checked={data.kuasaMenghadapType === 'MANUAL'} onChange={() => updateNew({ kuasaMenghadapType: 'MANUAL', kuasaMenghadapManual: data.kuasaMenghadapManual?.name ? data.kuasaMenghadapManual : { id: 'kuasa-manual', salutation: 'Tuan', name: '', birthCity: '', birthDate: '', occupation: '', address: { fullAddress: '' }, nik: '', role: 'PENGURUS', modalContribution: 0 } })} className="w-4 h-4" />
+                  <span>Input Manual (Kuasa Khusus)</span>
+                </label>
+              </div>
+            </div>
+            {data.kuasaMenghadapType !== 'MANUAL' ? (
+              <div>
+                <AhuLabel label="Pilih Penerima Kuasa (Pesero Pengurus / Komanditer)" />
+                <AhuSelect value={data.kuasaMenghadapPeseroId || ''} onChange={(e) => updateNew({ kuasaMenghadapPeseroId: e.target.value, kuasaMenghadapType: 'EXISTING' })}>
+                  <option value="">-- Pesero Pengurus Pertama (bawaan) --</option>
+                  {(data.peseros || []).map((p) => (
+                    <option key={p.id} value={p.id}>{p.salutation} {(p.name || '').toUpperCase()} - {p.role === 'PENGURUS' ? 'Pesero Pengurus' : 'Pesero Komanditer'}</option>
+                  ))}
+                </AhuSelect>
+                <p className="text-xs text-slate-500 mt-2">Penerima kuasa dipilih dari jajaran pesero untuk menghadap Notaris dan menjadi penghadap Akta Perubahan CV.</p>
+              </div>
+            ) : (
+              <div className="p-4 border border-slate-200 rounded-sm bg-slate-50 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Data Kuasa (Input Manual)</h4>
+                  <span className="text-[11px] text-slate-500">Penerima kuasa khusus di luar pesero</span>
+                </div>
+                {(['salutation','name','birthCity','birthDate','occupation','nik'] as const).map((f) => (
+                  <div key={f}>
+                    <AhuLabel label={{salutation:'Sapaan',name:'Nama Lengkap',birthCity:'Tempat Lahir',birthDate:'Tanggal Lahir',occupation:'Pekerjaan',nik:'NIK'}[f]} />
+                    {f === 'salutation' ? (
+                      <AhuSelect value={data.kuasaMenghadapManual?.salutation || 'Tuan'} onChange={(e) => updateNew({ kuasaMenghadapManual: { ...(data.kuasaMenghadapManual as Pesero), salutation: e.target.value as Pesero['salutation'] } })}>
+                        <option value="Tuan">Tuan</option><option value="Nyonya">Nyonya</option><option value="Nona">Nona</option>
+                      </AhuSelect>
+                    ) : (
+                      <AhuInput type={f === 'birthDate' ? 'date' : 'text'} value={(data.kuasaMenghadapManual as any)?.[f] || ''} onChange={(e) => updateNew({ kuasaMenghadapManual: { ...(data.kuasaMenghadapManual as Pesero), [f]: e.target.value } })} />
+                    )}
+                  </div>
+                ))}
+                <div>
+                  <AhuLabel label="Alamat Lengkap" />
+                  <AhuInput value={typeof data.kuasaMenghadapManual?.address === 'string' ? data.kuasaMenghadapManual.address : data.kuasaMenghadapManual?.address?.fullAddress || ''} onChange={(e) => updateNew({ kuasaMenghadapManual: { ...(data.kuasaMenghadapManual as Pesero), address: { fullAddress: e.target.value } } })} />
+                </div>
+              </div>
+            )}
+          </div>
+        </AhuSection>
+
       </div>
     </div>
   );

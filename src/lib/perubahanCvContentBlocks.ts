@@ -193,7 +193,10 @@ export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
   let pengurusCounter = 0;
   const jabatanList = peseros.map((p) => jabatanPeseroAkta(p, p.role === 'PENGURUS' ? pengurusCounter++ : -1));
   const ketuaIdx = Math.max(0, peseros.findIndex((p) => p.role === 'PENGURUS'));
-  const ketua = peseros[ketuaIdx];
+  const kuasaManual = data.kuasaMenghadapType === 'MANUAL' && data.kuasaMenghadapManual?.name ? data.kuasaMenghadapManual : undefined;
+  const kuasaIdx = kuasaManual ? -1 : peseros.findIndex((p) => p.id && p.id === data.kuasaMenghadapPeseroId);
+  const penghadapIdx = kuasaIdx >= 0 ? kuasaIdx : ketuaIdx;
+  const ketua = kuasaManual || peseros[penghadapIdx];
   const ketuaNama = (ketua?.name || '').toUpperCase();
   const ketuaSal = (ketua?.salutation || 'Tuan').trim();
 
@@ -209,7 +212,7 @@ export function createPerubahanCvPenghadap(data: PerubahanCVData): Block[] {
   }
   let num = 0;
   peseros.forEach((p, idx) => {
-    if (idx === ketuaIdx) return;
+    if (idx === penghadapIdx) return;
     num += 1;
     blocks.push({ type: 'numbered', num, indentLeft: 852, runs: identitasRuns(p) } as Block);
     blocks.push({ type: 'list', indentLeft: 709, runs: [{ text: `Dalam hal ini bertindak selaku ${jabatanList[idx]}.` }] } as Block);

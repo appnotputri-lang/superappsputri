@@ -1046,6 +1046,12 @@ export interface PerubahanCVData {
   rapatTanggal?: string;
   rapatWaktu?: string;
   garisDraft?: boolean;
+  // Kuasa menghadap (seperti form RUPST/RUPS LB): penerima kuasa yang
+  // menghadap Notaris menjadi penghadap akta. EXISTING = pilih dari
+  // pesero, MANUAL = kuasa khusus di luar pesero.
+  kuasaMenghadapType?: 'EXISTING' | 'MANUAL';
+  kuasaMenghadapPeseroId?: string;
+  kuasaMenghadapManual?: Pesero;
   // Agenda yang diubah.
   agenda: PerubahanCVAgenda;
   // Keadaan CV sebelum perubahan.
