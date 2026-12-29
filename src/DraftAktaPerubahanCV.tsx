@@ -963,6 +963,25 @@ export default function DraftAktaPerubahanCV({
           </AhuSection>
         )}
 
+        {/* PEMETAAN PASAL */}
+        <AhuSection title="Pemetaan Pasal Anggaran Dasar">
+          <p className="text-xs text-slate-500 mb-3">Nomor pasal mengikuti Anggaran Dasar akta pendirian klien. Akta dan notulen membaca dari sini.</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {([
+              ['pasalKedudukan', 'Pasal Nama & Kedudukan', 'Contoh: 1'],
+              ['pasalKbli', 'Pasal Maksud Tujuan / KBLI', 'Contoh: 2'],
+              ['pasalPeseroKeluar', 'Pasal Pesero Keluar', 'Contoh: 3'],
+              ['pasalModal', 'Pasal Modal', 'Contoh: 4'],
+              ['pasalSusunan', 'Pasal Susunan Pesero & Pengurus', 'Contoh: 5'],
+            ] as const).map(([field, label, ph]) => (
+              <div key={field}>
+                <AhuLabel label={label} />
+                <AhuInput value={(data as any)[field] || ''} onChange={(e) => updateNew({ [field]: e.target.value } as any)} placeholder={ph} />
+              </div>
+            ))}
+          </div>
+        </AhuSection>
+
         {/* 10. PESERTA RAPAT UNDANGAN */}
         <AhuSection title="10. Peserta Rapat Undangan">
           <p className="text-xs text-slate-500 mb-3">Centang pesero yang turut hadir dalam Rapat sebagai undangan (misalnya pesero baru yang belum menjadi pesero saat Rapat). Undangan tampil di Peserta Rapat dan Daftar Hadir notulen.</p>

@@ -1053,6 +1053,11 @@ export interface PerubahanCVData {
   // pesero, MANUAL = kuasa khusus di luar pesero.
   kuasaMenghadapType?: 'EXISTING' | 'MANUAL';
   undanganPeseroIds?: string[];
+  pasalKedudukan?: string;
+  pasalKbli?: string;
+  pasalPeseroKeluar?: string;
+  pasalModal?: string;
+  pasalSusunan?: string;
   kuasaMenghadapPeseroId?: string;
   kuasaMenghadapManual?: Pesero;
   // Agenda yang diubah.

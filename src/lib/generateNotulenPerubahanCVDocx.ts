@@ -318,12 +318,12 @@ export async function generateNotulenPerubahanCVDocx(
 
   if (data.agenda?.kedudukan) {
     // Narasi sama persis akta: semula : / alamat lama / Menjadi : / alamat baru.
-    keputusanJudul("Perubahan Tempat Kedudukan dan Alamat Perseroan", [{ text: `Menyetujui dan memutuskan untuk mengubah tempat kedudukan dan alamat Perseroan (Pasal 1 Anggaran Dasar), yang semula berkedudukan di ${oldP.kotaKedudukan || ""} beralamat di ${oldP.alamatLengkapCV || ""}, ${oldP.kotaKedudukan || ""}, menjadi berkedudukan di ${newP.kotaKedudukan || ""} dengan alamat:` }]);
+    keputusanJudul("Perubahan Tempat Kedudukan dan Alamat Perseroan", [{ text: `Menyetujui dan memutuskan untuk mengubah tempat kedudukan dan alamat Perseroan (Pasal ${data.pasalKedudukan || '1'} Anggaran Dasar), yang semula berkedudukan di ${oldP.kotaKedudukan || ""} beralamat di ${oldP.alamatLengkapCV || ""}, ${oldP.kotaKedudukan || ""}, menjadi berkedudukan di ${newP.kotaKedudukan || ""} dengan alamat:` }]);
     children.push(para([{ text: `${newP.alamatLengkapCV || "............................"}.` }], { left: 426 }));
   }
 
   if (data.agenda?.kbli) {
-    keputusanJudul("Perubahan Maksud dan Tujuan serta Kegiatan Usaha", [{ text: "Menyetujui dan memutuskan untuk mengubah ketentuan Pasal 2 Anggaran Dasar Perseroan mengenai Maksud dan Tujuan serta Kegiatan Usaha, sehingga selanjutnya menjadi berbunyi sebagai berikut :" }]);
+    keputusanJudul("Perubahan Maksud dan Tujuan serta Kegiatan Usaha", [{ text: "Menyetujui dan memutuskan untuk mengubah ketentuan Pasal ${data.pasalKbli || '2'} Anggaran Dasar Perseroan mengenai Maksud dan Tujuan serta Kegiatan Usaha, sehingga selanjutnya menjadi berbunyi sebagai berikut :" }]);
     children.push(para([{ text: "Maksud dan Tujuan Perseroan adalah berusaha dalam bidang :" }], { numbering: "kbli-sub" }));
     const bidang: string[] = [];
     for (const item of newP.kbliItems || []) {
@@ -398,7 +398,7 @@ export async function generateNotulenPerubahanCVDocx(
     peseros.forEach((x) => {
       children.push(para([{ text: `${nama(x)}, sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);` }], { numbering: "huruf-modal" }));
     });
-    isiPara([{ text: "Atas keputusan tersebut, rapat menyetujui penyesuaian ketentuan Anggaran Dasar Perseroan yang berkaitan dengan pemasukan modal serta susunan pesero dan pengurus Perseroan." }]);
+    isiPara([{ text: `Atas keputusan tersebut, rapat menyetujui penyesuaian ketentuan Pasal ${data.pasalPeseroKeluar || '3'} ayat (2), ayat (3), dan ayat (4), Pasal ${data.pasalModal || '4'} ayat (2), serta Pasal ${data.pasalSusunan || '5'} ayat (1) Anggaran Dasar Perseroan.` }]);
   }
 
   if (data.agenda?.modal && !(data.agenda?.pesero || data.agenda?.pengurus)) {

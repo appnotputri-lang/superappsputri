@@ -105,13 +105,14 @@ export async function generatePerubahanCVDocx(
     const indent = blockIndent(block);
     if (!indent || !["numbered", "saksi", "sub-numbered", "list", "pesero-modal"].includes(block.type)) return undefined;
     const reference = `akta-cv-${numberingSeq++}`;
-    const isBullet = block.type === "list" || block.type === "pesero-modal";
-    const start = parseInt(String((block as any).num || "1"), 10) || 1;
+    const bulletHuruf = block.type === "list" && /^[a-z]\.$/.test((block as any).bullet || "");
+    const isBullet = (block.type === "list" && !bulletHuruf) || block.type === "pesero-modal";
+    const start = bulletHuruf ? (block as any).bullet.charCodeAt(0) - 96 : parseInt(String((block as any).num || "1"), 10) || 1;
     numberingConfig.push({
       reference,
       levels: [{
         level: 0,
-        format: isBullet ? LevelFormat.BULLET : LevelFormat.DECIMAL,
+        format: isBullet ? LevelFormat.BULLET : bulletHuruf ? LevelFormat.LOWER_LETTER : LevelFormat.DECIMAL,
         text: isBullet ? "-" : block.type === "sub-numbered" ? "%1)" : "%1.",
         start,
         alignment: AlignmentType.LEFT,
