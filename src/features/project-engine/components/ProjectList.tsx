@@ -1056,7 +1056,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
     { key: 'aktif', label: 'Total Proyek Aktif', value: activeProjects.length, tab: 'aktif' as const },
     { key: 'menunggu', label: 'Menunggu Tindakan', value: activeProjects.filter(isWaiting).length, tab: 'aktif' as const },
     { key: 'dikerjakan', label: 'Sedang Dikerjakan', value: activeProjects.filter(isWorking).length, tab: 'aktif' as const },
-    { key: 'terlambat', label: 'Terlambat', value: activeProjects.filter(isLate).length, tab: 'aktif' as const },
+    { key: 'umur', label: 'Umur Proyek Terlama (hari)', value: activeProjects.length ? Math.max(...activeProjects.map((p) => Math.floor((nowTs - getProjectTime(p.createdAt)) / 86400000))) : 0, tab: 'aktif' as const },
     { key: 'selesaiBulan', label: 'Selesai Bulan Ini', value: allProjects.filter((p) => isProjectCompleted(p.status) && Math.max(getProjectTime(p.updatedAt), getProjectTime(p.createdAt)) >= monthStart).length, tab: 'selesai' as const },
   ];
 
@@ -1092,7 +1092,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
       const matchesPic = filterPic === '' || picId === filterPic;
       const projTime = Math.max(getProjectTime(project.updatedAt), getProjectTime(project.createdAt));
       const matchesDate = (!filterDateFrom || projTime >= new Date(filterDateFrom).getTime()) && (!filterDateTo || projTime <= new Date(filterDateTo).getTime() + 86399999);
-      const matchesStat = statFilter === '' || statFilter === 'aktif' || (statFilter === 'menunggu' && isWaiting(project)) || (statFilter === 'dikerjakan' && isWorking(project)) || (statFilter === 'terlambat' && isLate(project)) || statFilter === 'selesaiBulan';
+      const matchesStat = statFilter === '' || statFilter === 'aktif' || (statFilter === 'menunggu' && isWaiting(project)) || (statFilter === 'dikerjakan' && isWorking(project)) || statFilter === 'umur' || statFilter === 'selesaiBulan';
 
       return matchesSearch && matchesClient && matchesJobType && matchesStatus && matchesPic && matchesDate && matchesStat;
     }).sort((a, b) => {

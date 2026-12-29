@@ -5594,6 +5594,50 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
           {/* TAB 5: TIMELINE & RIWAYAT */}
           {/* ======================================================== */}
           {activeDetailTab === 'timeline' && (
+            <div className="space-y-6">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs">
+                <h2 className="text-[14px] font-bold text-slate-800 uppercase tracking-wide border-b border-slate-100 pb-3 mb-4">Tahapan Pekerjaan</h2>
+                {(() => {
+                  const steps = workflow?.steps || [];
+                  const stageState: Record<string, any> = (project.metadata as any)?.stageState || {};
+                  const doneCount = steps.filter((st: any) => stageState[st]?.status === 'selesai').length;
+                  const progress = steps.length ? Math.round((doneCount / steps.length) * 100) : 0;
+                  const createdMs = project.createdAt?.seconds ? project.createdAt.seconds * 1000 : new Date(project.createdAt).getTime();
+                  const ageDays = Math.max(0, Math.floor((Date.now() - createdMs) / 86400000));
+                  return (
+                    <div className="space-y-3">
+                      <div className="text-[13px] text-slate-600">Progress {progress}% ({doneCount} dari {steps.length} tahapan selesai) · Umur proyek {ageDays} hari</div>
+                      <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-blue-600" style={{ width: `${progress}%` }} /></div>
+                      {steps.map((st: any) => {
+                        const cur = stageState[st] || {};
+                        const saveStage = async (patch: any) => {
+                          const next = { ...stageState, [st]: { ...cur, ...patch } };
+                          await ProjectService.updateProject(projectId, { metadata: { ...(project.metadata || {}), stageState: next } } as any);
+                          setProject((prev: any) => prev ? { ...prev, metadata: { ...(prev.metadata || {}), stageState: next } } : prev);
+                        };
+                        return (
+                          <div key={st} className="flex flex-wrap items-center gap-2 border-b border-slate-50 pb-2">
+                            <span className="text-[13px] font-semibold text-slate-800 flex-1 min-w-40">{st}</span>
+                            <select value={cur.status || 'belum'} onChange={(e) => saveStage({ status: e.target.value, ...(e.target.value === 'selesai' ? { finishedAt: new Date().toISOString() } : {}), ...(e.target.value === 'proses' && !cur.startedAt ? { startedAt: new Date().toISOString() } : {}) })} className="px-2 py-1.5 text-xs border border-slate-200 rounded-lg">
+                              <option value="belum">Belum Dimulai</option>
+                              <option value="proses">Dalam Proses</option>
+                              <option value="menunggu">Menunggu Tindakan</option>
+                              <option value="selesai">Selesai</option>
+                              <option value="tertunda">Tertunda</option>
+                            </select>
+                            <label className="flex items-center gap-1 text-xs text-slate-600"><input type="checkbox" checked={!!cur.checklistDone} onChange={(e) => saveStage({ checklistDone: e.target.checked })} /> Checklist</label>
+                            {cur.startedAt && <span className="text-[11px] text-slate-400">Mulai {new Date(cur.startedAt).toLocaleDateString('id-ID')}</span>}
+                            {cur.finishedAt && <span className="text-[11px] text-slate-400">Selesai {new Date(cur.finishedAt).toLocaleDateString('id-ID')}</span>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
+          {activeDetailTab === 'timeline' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 space-y-6">
                 {/* Chronological Vertical Timeline Log */}
