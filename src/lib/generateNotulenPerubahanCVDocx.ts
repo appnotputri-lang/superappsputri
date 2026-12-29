@@ -286,6 +286,11 @@ export async function generateNotulenPerubahanCVDocx(
   const keputusan = (runs: Run[], kuasa = false) => {
     children.push(para(runs, { numbering: "keputusan" }));
   };
+  // Judul keputusan bernomor sendiri, isi di paragraf bawahnya.
+  const keputusanJudul = (judul: string, isi: Run[]) => {
+    children.push(para([{ text: judul }], { numbering: "keputusan" }));
+    children.push(para(isi, {}));
+  };
 
   if (data.agenda?.nama) {
     keputusan([{
@@ -295,12 +300,12 @@ export async function generateNotulenPerubahanCVDocx(
 
   if (data.agenda?.kedudukan) {
     // Narasi sama persis akta: semula : / alamat lama / Menjadi : / alamat baru.
-    keputusan([{ text: `Perubahan Tempat Kedudukan dan Alamat Perseroan. Menyetujui dan memutuskan untuk mengubah tempat kedudukan dan alamat Perseroan (Pasal 1 Anggaran Dasar), yang semula berkedudukan di ${oldP.kotaKedudukan || ""} beralamat di ${oldP.alamatLengkapCV || ""}, ${oldP.kotaKedudukan || ""}, menjadi berkedudukan di ${newP.kotaKedudukan || ""} dengan alamat:` }]);
+    keputusanJudul("Perubahan Tempat Kedudukan dan Alamat Perseroan", [{ text: `Menyetujui dan memutuskan untuk mengubah tempat kedudukan dan alamat Perseroan (Pasal 1 Anggaran Dasar), yang semula berkedudukan di ${oldP.kotaKedudukan || ""} beralamat di ${oldP.alamatLengkapCV || ""}, ${oldP.kotaKedudukan || ""}, menjadi berkedudukan di ${newP.kotaKedudukan || ""} dengan alamat:` }]);
     children.push(para([{ text: `${newP.alamatLengkapCV || "............................"}.` }], { left: 426 }));
   }
 
   if (data.agenda?.kbli) {
-    keputusan([{ text: "Perubahan Maksud dan Tujuan serta Kegiatan Usaha. Menyetujui dan memutuskan untuk mengubah ketentuan Pasal 2 Anggaran Dasar Perseroan mengenai Maksud dan Tujuan serta Kegiatan Usaha, sehingga selanjutnya menjadi berbunyi sebagai berikut :" }]);
+    keputusanJudul("Perubahan Maksud dan Tujuan serta Kegiatan Usaha", [{ text: "Menyetujui dan memutuskan untuk mengubah ketentuan Pasal 2 Anggaran Dasar Perseroan mengenai Maksud dan Tujuan serta Kegiatan Usaha, sehingga selanjutnya menjadi berbunyi sebagai berikut :" }]);
     children.push(para([{ text: "Maksud dan Tujuan Perseroan adalah berusaha dalam bidang :" }], { numbering: "kbli-sub" }));
     const bidang: string[] = [];
     for (const item of newP.kbliItems || []) {
@@ -347,36 +352,35 @@ export async function generateNotulenPerubahanCVDocx(
     const d = diffPeseros(oldP.peseros || [], peseros);
     const nama = (x: any) => `${x.salutation || "Tuan"} ${(x.name || "").toUpperCase()}`;
     const peran = (x: any) => x.role === "PENGURUS" ? "Pesero Aktif / Direktur Utama" : "Pesero Pasif / Komanditer";
-    keputusan([{
-      text: `Perubahan Susunan Pesero dan Pengurus. Menyetujui dan memutuskan perubahan susunan pesero dan pengurus Perseroan (Pasal 5 ayat (1) Anggaran Dasar)${d.added.length ? `, yaitu masuknya ${d.added.map(nama).join(" dan ")} sebagai pesero baru` : ""}${d.removed.length ? ` serta keluarnya ${d.removed.map(nama).join(" dan ")}` : ""}, sehingga susunan pesero dan pengurus Perseroan menjadi sebagai berikut:`,
+    keputusanJudul("Perubahan Susunan Pesero dan Pengurus", [{
+      text: `Menyetujui dan memutuskan perubahan susunan pesero dan pengurus Perseroan (Pasal 5 ayat (1) Anggaran Dasar)${d.added.length ? `, yaitu masuknya ${d.added.map(nama).join(" dan ")} sebagai pesero baru` : ""}${d.removed.length ? ` serta keluarnya ${d.removed.map(nama).join(" dan ")}` : ""}, sehingga susunan pesero dan pengurus Perseroan menjadi sebagai berikut:`,
     }]);
-    peseros.forEach((x, i) => {
-      children.push(para([{ text: `${String.fromCharCode(97 + i)}. ${nama(x)}, selaku ${peran(x)}${x.role === "PENGURUS" ? " Perseroan" : ""};` }], { left: 426 }));
+    peseros.forEach((x) => {
+      children.push(para([{ text: `${nama(x)}, selaku ${peran(x)}${x.role === "PENGURUS" ? " Perseroan" : ""};` }], { numbering: "huruf-susunan" }));
     });
     if (d.removed.length > 0) {
       const keluar = d.removed.map(nama).join(" dan ");
       const bertahan = peseros.map(nama).join(" dan ");
-      keputusan([{
-        text: `Pengunduran Diri dan Acquit et Décharge. Menyetujui dan memutuskan bahwa sehubungan dengan pengunduran diri ${keluar}, telah dilakukan perhitungan sebagaimana mestinya. ${d.removed.length > 1 ? "Keduanya" : "Yang bersangkutan"} menyatakan telah menerima hak bagian mereka atas modal dan kekayaan perseroan lainnya, sehingga tidak lagi mempunyai sangkut paut dengan perseroan serta dibebaskan dari segala urusan dan tanggung jawab perseroan. Antara ${keluar} di satu pihak dengan ${bertahan} di lain pihak sudah tidak terdapat lagi tagihan dan/atau tuntutan dalam bentuk apa pun, sehingga para pihak saling memberikan pelunasan dan pembebasan sepenuhnya (acquit et décharge). Segala beban serta utang perseroan yang timbul sebelum tanggal pengunduran diri tersebut tetap menjadi tanggung jawab pesero pengurus perseroan.`,
+      keputusanJudul("Pengunduran Diri dan Acquit et Décharge", [{
+        text: `Menyetujui dan memutuskan bahwa sehubungan dengan pengunduran diri ${keluar}, telah dilakukan perhitungan sebagaimana mestinya. ${d.removed.length > 1 ? "Keduanya" : "Yang bersangkutan"} menyatakan telah menerima hak bagian mereka atas modal dan kekayaan perseroan lainnya, sehingga tidak lagi mempunyai sangkut paut dengan perseroan serta dibebaskan dari segala urusan dan tanggung jawab perseroan. Antara ${keluar} di satu pihak dengan ${bertahan} di lain pihak sudah tidak terdapat lagi tagihan dan/atau tuntutan dalam bentuk apa pun, sehingga para pihak saling memberikan pelunasan dan pembebasan sepenuhnya (acquit et décharge). Segala beban serta utang perseroan yang timbul sebelum tanggal pengunduran diri tersebut tetap menjadi tanggung jawab pesero pengurus perseroan.`,
       }]);
-      keputusan([{
-        text: `Perubahan Pemasukan Modal. Menyetujui dan memutuskan perubahan pemasukan modal Perseroan (Pasal 4 ayat (2) Anggaran Dasar) sebagai berikut:`,
+      keputusanJudul("Perubahan Pemasukan Modal", [{
+        text: `Menyetujui dan memutuskan perubahan pemasukan modal Perseroan (Pasal 4 ayat (2) Anggaran Dasar) sebagai berikut:`,
       }]);
-      let huruf = 97;
       d.removed.forEach((x) => {
-        children.push(para([{ text: `${String.fromCharCode(huruf++)}. Penarikan seluruh pemasukan modal ${nama(x)} (semula ${peran(x)}) sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah), sehingga bagian modalnya menjadi nihil;` }], { left: 426 }));
+        children.push(para([{ text: `Penarikan seluruh pemasukan modal ${nama(x)} (semula ${peran(x)}) sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah), sehingga bagian modalnya menjadi nihil;` }], { numbering: "huruf-pemasukan" }));
       });
       d.added.forEach((x) => {
-        children.push(para([{ text: `${String.fromCharCode(huruf++)}. Penyetoran pemasukan modal ${nama(x)} (selaku ${peran(x)}) sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);` }], { left: 426 }));
+        children.push(para([{ text: `Penyetoran pemasukan modal ${nama(x)} (selaku ${peran(x)}) sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);` }], { numbering: "huruf-pemasukan" }));
       });
       d.modalChanged.forEach((c) => {
-        children.push(para([{ text: `${String.fromCharCode(huruf++)}. Perubahan pemasukan modal ${nama(c.next)} (selaku ${peran(c.next)}) dari Rp${formatNumber(c.old.modalContribution || 0)},- (${terbilang(c.old.modalContribution || 0)} rupiah) menjadi Rp${formatNumber(c.next.modalContribution || 0)},- (${terbilang(c.next.modalContribution || 0)} rupiah).` }], { left: 426 }));
+        children.push(para([{ text: `Perubahan pemasukan modal ${nama(c.next)} (selaku ${peran(c.next)}) dari Rp${formatNumber(c.old.modalContribution || 0)},- (${terbilang(c.old.modalContribution || 0)} rupiah) menjadi Rp${formatNumber(c.next.modalContribution || 0)},- (${terbilang(c.next.modalContribution || 0)} rupiah).` }], { numbering: "huruf-pemasukan" }));
       });
-      keputusan([{
-        text: `Susunan Modal Setelah Perubahan. Menyetujui dan memutuskan bahwa setelah perubahan tersebut, susunan modal Perseroan (dengan jumlah modal Perseroan ${(oldP.modalTotal || 0) === (newP.modalTotal || 0) ? "tetap " : ""}sebesar Rp${formatNumber(newP.modalTotal || 0)},- / ${terbilang(newP.modalTotal || 0)} rupiah) menjadi sebagai berikut:`,
+      keputusanJudul("Susunan Modal Setelah Perubahan", [{
+        text: `Menyetujui dan memutuskan bahwa setelah perubahan tersebut, susunan modal Perseroan (dengan jumlah modal Perseroan ${(oldP.modalTotal || 0) === (newP.modalTotal || 0) ? "tetap " : ""}sebesar Rp${formatNumber(newP.modalTotal || 0)},- / ${terbilang(newP.modalTotal || 0)} rupiah) menjadi sebagai berikut:`,
       }]);
-      peseros.forEach((x, i) => {
-        children.push(para([{ text: `${String.fromCharCode(97 + i)}. ${nama(x)}: Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);` }], { left: 426 }));
+      peseros.forEach((x) => {
+        children.push(para([{ text: `${nama(x)}: Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);` }], { numbering: "huruf-modal" }));
       });
     }
   }
@@ -396,11 +400,11 @@ export async function generateNotulenPerubahanCVDocx(
   }
 
   // Kuasa
-  keputusan([
-    { text: `Pemberian Kuasa. Memberikan kuasa dengan hak substitusi kepada ${ketuaSal} ` },
+  keputusanJudul("Pemberian Kuasa", [
+    { text: `Memberikan kuasa dengan hak substitusi kepada ${ketuaSal} ` },
     { text: ketuaNama, bold: true },
     { text: " untuk melakukan segala tindakan yang diperlukan sehubungan dengan keputusan Rapat di atas, termasuk memberikan keterangan-keterangan, membuat, meminta dibuatkan, dan menandatangani segala surat serta akta di hadapan Notaris, serta umumnya menjalankan segala tindakan yang dianggap perlu dan berguna, tidak ada tindakan yang dikecualikan." },
-  ], true);
+  ]);
   children.push(blank());
 
   // ── VII. PENUTUP ──
@@ -487,6 +491,9 @@ export async function generateNotulenPerubahanCVDocx(
         { reference: "kbli-sub", levels: [numLevel(LevelFormat.DECIMAL, "%1)", 851, 426)] },
         { reference: "kbli", levels: [numLevel(LevelFormat.BULLET, "-", 1134, 283)] },
         { reference: "tanda-tangan", levels: [numLevel(LevelFormat.DECIMAL, "%1.", 426, 426)] },
+        { reference: "huruf-susunan", levels: [numLevel(LevelFormat.LOWER_LETTER, "%1.", 426, 426)] },
+        { reference: "huruf-pemasukan", levels: [numLevel(LevelFormat.LOWER_LETTER, "%1.", 426, 426)] },
+        { reference: "huruf-modal", levels: [numLevel(LevelFormat.LOWER_LETTER, "%1.", 426, 426)] },
       ],
     },
     sections: [
