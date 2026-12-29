@@ -1347,7 +1347,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
           <div className="hidden md:block bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-x-auto">
             <table className="w-full text-[13px] border-collapse">
               <thead><tr className="text-left text-[11px] uppercase tracking-wider text-slate-400 bg-slate-50 border-b border-slate-100">
-                <th className="px-4 py-3 font-semibold">No</th><th className="px-4 py-3 font-semibold">Nama Proyek</th><th className="px-4 py-3 font-semibold">Klien</th><th className="px-4 py-3 font-semibold">Tahapan</th><th className="px-4 py-3 font-semibold">Progress</th><th className="px-4 py-3 font-semibold">PIC</th><th className="px-4 py-3 font-semibold">Umur</th><th className="px-4 py-3 font-semibold">Update Terakhir</th><th className="px-4 py-3 font-semibold">Aksi</th>
+                <th className="px-3 py-2.5 font-semibold whitespace-nowrap">No</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Nama Proyek</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Klien</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Tahapan</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Progress</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">PIC</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Umur</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Update Terakhir</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Aksi</th>
               </tr></thead>
               <tbody>
                 {paginatedProjects.map((project, index) => {
@@ -1355,17 +1355,19 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                   const stageVals = Object.values(stageState);
                   const progress = stageVals.length ? Math.round((stageVals.filter((v: any) => v?.status === 'selesai').length / stageVals.length) * 100) : 0;
                   const ageDays = Math.max(0, Math.floor((Date.now() - getProjectTime(project.createdAt)) / 86400000));
+                  const assignedStaff = staffList.find((st: any) => st.uid === project.assignedTo || st.uid === (project as any).assignedToUid || st.name === project.assignedTo);
+                  const picDisplay = assignedStaff ? assignedStaff.name : (project.assignedTo && project.assignedTo !== 'Unassigned' ? project.assignedTo : (project.picName || project.clientSnapshot?.picName || project.metadata?.picName || project.clientPic || '-'));
                   return (
                     <tr key={project.projectId} className="border-b border-slate-50 hover:bg-blue-50/40 transition-colors">
-                      <td className="px-4 py-3">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
-                      <td className="px-4 py-3"><span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold border ${jobColor(project.jobType)}`}>{project.title.split(/\s[—-]\s/)[0]}</span></td>
-                      <td className="px-4 py-3 font-semibold text-slate-800">{getClientName(project.clientId, project)}</td>
-                                            <td className="px-4 py-3"><span className="inline-block px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">{project.currentStep || project.status}</span></td>
-                      <td className="px-4 py-3"><div className="flex items-center gap-2"><span>{progress}%</span><div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-blue-600" style={{ width: `${progress}%` }} /></div></div></td>
-                      <td className="px-4 py-3"><span className="inline-flex items-center gap-2"><span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[11px] font-bold flex items-center justify-center">{(project.assignedTo || project.picName || '-').slice(0,2).toUpperCase()}</span>{project.assignedTo || project.picName || '-'}</span></td>
-                      <td className="px-4 py-3"><span className={`font-bold ${ageDays < 7 ? 'text-emerald-600' : ageDays <= 30 ? 'text-amber-600' : 'text-red-600'}`}>{ageDays} hari</span></td>
-                      <td className="px-4 py-3">{new Date(Math.max(getProjectTime(project.updatedAt), getProjectTime(project.createdAt))).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
-                      <td className="px-4 py-3"><button type="button" onClick={() => onSelectProject(project.projectId)} className="px-3 py-1.5 border border-blue-200 text-blue-700 font-semibold rounded-lg cursor-pointer">Detail</button></td>
+                      <td className="px-3 py-2 whitespace-nowrap">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
+                      <td className="px-3 py-2 whitespace-nowrap"><span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold border ${jobColor(project.jobType)}`}>{project.title.split(/\s[—-]\s/)[0]}</span></td>
+                      <td className="px-3 py-2 font-semibold text-slate-800 max-w-[260px] truncate" title={getClientName(project.clientId, project)}>{getClientName(project.clientId, project)}</td>
+                                            <td className="px-3 py-2 whitespace-nowrap"><span className="inline-block px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">{project.currentStep || project.status}</span></td>
+                      <td className="px-3 py-2 whitespace-nowrap"><div className="flex items-center gap-2"><span>{progress}%</span><div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-blue-600" style={{ width: `${progress}%` }} /></div></div></td>
+                      <td className="px-3 py-2 whitespace-nowrap"><span className="inline-flex items-center gap-2"><span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[11px] font-bold flex items-center justify-center">{picDisplay.slice(0,2).toUpperCase()}</span>{picDisplay}</span></td>
+                      <td className="px-3 py-2 whitespace-nowrap"><span className={`font-bold ${ageDays < 7 ? 'text-emerald-600' : ageDays <= 30 ? 'text-amber-600' : 'text-red-600'}`}>{ageDays} hari</span></td>
+                      <td className="px-3 py-2 whitespace-nowrap">{new Date(Math.max(getProjectTime(project.updatedAt), getProjectTime(project.createdAt))).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                      <td className="px-3 py-2 whitespace-nowrap"><button type="button" onClick={() => onSelectProject(project.projectId)} className="px-3 py-1.5 border border-blue-200 text-blue-700 font-semibold rounded-lg cursor-pointer">Detail</button></td>
                     </tr>
                   );
                 })}
