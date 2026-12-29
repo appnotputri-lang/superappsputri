@@ -1228,6 +1228,10 @@ export class ProjectService {
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
   }
 
+  static async deleteProjectNote(projectId: string, noteId: string): Promise<void> {
+    await deleteDoc(doc(db, this.projectsCol, projectId, "notes", noteId));
+  }
+
   static async addProjectTimelineComment(
     projectId: string,
     commentData: {

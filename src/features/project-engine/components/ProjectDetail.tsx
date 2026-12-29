@@ -5804,6 +5804,9 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
                   <div key={n.id} className="border-b border-slate-50 pb-2">
                     <div className="text-[13px] text-slate-800">{n.important ? 'Penting: ' : ''}{n.content}</div>
                     <div className="text-[11px] text-slate-400">{n.userName || ''}</div>
+                    {(n.userId === currentUser.uid || n.userId === currentUserEmail) && (
+                      <button type="button" onClick={async () => { await ProjectService.deleteProjectNote(projectId, n.id); setProjectNotes(await ProjectService.fetchProjectNotesOnce(projectId)); }} className="text-[11px] font-semibold text-red-600 cursor-pointer">Hapus</button>
+                    )}
                   </div>
                 ))}
                 <textarea value={newNote} onChange={(e) => setNewNote(e.target.value)} placeholder="Tulis catatan internal" className="w-full border border-slate-200 rounded-lg p-3 text-[13px] outline-none" rows={3} />
@@ -5947,7 +5950,12 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
                       <div className="text-[13px] text-slate-800">{t.content || t.message || t.title || '-'}</div>
                       <div className="text-[11px] text-slate-400 mt-1">{t.userName || t.createdByName || ''}</div>
                       {activeDetailTab === 'komentar' && (
-                        <button type="button" onClick={() => setReplyToId(t.id)} className="text-[11px] font-semibold text-blue-600 mt-1 cursor-pointer">Balas</button>
+                        <span className="flex gap-3 mt-1">
+                          <button type="button" onClick={() => setReplyToId(t.id)} className="text-[11px] font-semibold text-blue-600 cursor-pointer">Balas</button>
+                          {(t.userId === currentUser.uid || t.userId === currentUserEmail) && (
+                            <button type="button" onClick={async () => { await ProjectService.deleteProjectComment(projectId, t.id); setProjectComments(await ProjectService.fetchProjectCommentsOnce(projectId)); }} className="text-[11px] font-semibold text-red-600 cursor-pointer">Hapus</button>
+                          )}
+                        </span>
                       )}
                     </div>
                   ))}
