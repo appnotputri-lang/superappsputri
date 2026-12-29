@@ -1727,9 +1727,8 @@ export class ProjectService {
     }
     try {
       const colRef = collection(db, 'user_profiles');
-      const unsub = onSnapshot(
-        colRef,
-        (snapshot) => {
+      let unsub = () => {};
+      getDocs(colRef).then((snapshot) => {
           const profiles = snapshot.docs.map(docSnap => {
             const data = docSnap.data();
             return {
@@ -1738,12 +1737,10 @@ export class ProjectService {
             };
           });
           callback(profiles);
-        },
-        (err) => {
-          console.error('[ProjectList] user_profiles listener error:', err);
+        }).catch((err) => {
+          console.error('[ProjectList] user_profiles error:', err);
           if (onError) onError(err);
-        }
-      );
+        });
 
       return () => {
         if (process.env.NODE_ENV !== 'production') {
