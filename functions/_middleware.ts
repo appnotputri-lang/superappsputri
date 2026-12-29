@@ -18,7 +18,7 @@ const RESERVED_SLUGS = new Set([
   'general-documents', 'surat-jalan', 'tanda-terima', 'receipt',
   'deposit_note', 'deposit-notes', 'deposit_notes', 'products',
   'rupslb', 'pendirian', 'rupst', 'perbaikan', 'draft-akta', 'panduan',
-  'sirkuler', 'rupst-public', 'kbli-mapping', 'saran-kbli', 'import-kbli',
+  'sirkuler', 'kbli-mapping', 'saran-kbli', 'import-kbli',
   'laporan', 'whatsapp-gateway', 'user-management', 'notary-reports',
   'protest-cheque', 'stamp-settings', 'doc', 'q', 'login', 'beranda', 'form', 'formulir'
 ]);

@@ -5,12 +5,11 @@ import { CompanyData } from '../../types';
 interface ProjectContextType {
   projects: CompanyData[];
   rupstProjects: CompanyData[];
-  rupstPublicProjects: CompanyData[];
   pendirianProjects: CompanyData[];
   loading: boolean;
   error: Error | null;
-  saveProject: (projectId: string, data: any, type: 'rupslb' | 'rupst' | 'rupst_public' | 'pendirian') => Promise<void>;
-  deleteProject: (projectId: string, type: 'rupslb' | 'rupst' | 'rupst_public' | 'pendirian') => Promise<void>;
+  saveProject: (projectId: string, data: any, type: 'rupslb' | 'rupst' | 'pendirian') => Promise<void>;
+  deleteProject: (projectId: string, type: 'rupslb' | 'rupst' | 'pendirian') => Promise<void>;
 }
 
 export const ProjectContext = createContext<ProjectContextType | undefined>(undefined);

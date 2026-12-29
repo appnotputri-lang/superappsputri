@@ -645,7 +645,7 @@ export default function MigrationTool() {
 
       const getJobType = (collectionName: string, rawData: any) => {
         if (collectionName === 'pendirian_projects') return 'pendirian_pt';
-        if (collectionName === 'rupst_projects' || collectionName === 'rupst_public_projects') {
+        if (collectionName === 'rupst_projects') {
           return rawData.documentType === 'Sirkuler' ? 'sirkuler' : 'rups_t';
         }
         if (collectionName === 'projects') {
@@ -764,7 +764,6 @@ export default function MigrationTool() {
 
       await processCollection('projects');
       await processCollection('rupst_projects');
-      await processCollection('rupst_public_projects');
       await processCollection('pendirian_projects');
       
       addLog('\n=== MIGRATION SUMMARY ===');

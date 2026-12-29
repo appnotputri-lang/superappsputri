@@ -8,7 +8,6 @@ export function useProjects() {
   const { user } = useAuthContext();
   const [projects, setProjects] = useState<CompanyData[]>([]);
   const [rupstProjects, setRupstProjects] = useState<CompanyData[]>([]);
-  const [rupstPublicProjects, setRupstPublicProjects] = useState<CompanyData[]>([]);
   const [pendirianProjects, setPendirianProjects] = useState<CompanyData[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -18,7 +17,6 @@ export function useProjects() {
     if (!user) {
       setProjects([]);
       setRupstProjects([]);
-      setRupstPublicProjects([]);
       setPendirianProjects([]);
       setLoading(false);
       return;
@@ -30,7 +28,6 @@ export function useProjects() {
 
     let unsubRupsLb: (() => void) | null = null;
     let unsubRupst: (() => void) | null = null;
-    let unsubRupstPublic: (() => void) | null = null;
     let unsubPendirian: (() => void) | null = null;
 
     // 1. RUPSLB Route
@@ -66,10 +63,6 @@ export function useProjects() {
         });
       }
 
-      FirestoreTracker.logListenerStart('rupst_public_projects');
-      unsubRupstPublic = ProjectService.listenToRupstPublic((list) => {
-        setRupstPublicProjects(list);
-      });
     }
 
     // 3. Pendirian Route
@@ -98,10 +91,6 @@ export function useProjects() {
         FirestoreTracker.logListenerStop('rupst_projects');
         unsubRupst();
       }
-      if (unsubRupstPublic) {
-        FirestoreTracker.logListenerStop('rupst_public_projects');
-        unsubRupstPublic();
-      }
       if (unsubPendirian) {
         FirestoreTracker.logListenerStop('pendirian_projects');
         unsubPendirian();
@@ -112,7 +101,7 @@ export function useProjects() {
   const saveProject = useCallback(async (
     projectId: string,
     data: any,
-    type: 'rupslb' | 'rupst' | 'rupst_public' | 'pendirian'
+    type: 'rupslb' | 'rupst' | 'pendirian'
   ) => {
     try {
       if (type === 'rupslb') {
@@ -121,9 +110,6 @@ export function useProjects() {
       } else if (type === 'rupst') {
         await ProjectService.saveRupst(projectId, data);
         FirestoreTracker.cacheInvalidate('rupst_projects');
-      } else if (type === 'rupst_public') {
-        await ProjectService.saveRupstPublic(projectId, data);
-        FirestoreTracker.cacheInvalidate('rupst_public_projects');
       } else if (type === 'pendirian') {
         await ProjectService.savePendirian(projectId, data);
         FirestoreTracker.cacheInvalidate('pendirian_projects');
@@ -136,7 +122,7 @@ export function useProjects() {
 
   const deleteProject = useCallback(async (
     projectId: string,
-    type: 'rupslb' | 'rupst' | 'rupst_public' | 'pendirian'
+    type: 'rupslb' | 'rupst' | 'pendirian'
   ) => {
     try {
       if (type === 'rupslb') {
@@ -145,9 +131,6 @@ export function useProjects() {
       } else if (type === 'rupst') {
         await ProjectService.deleteRupst(projectId);
         FirestoreTracker.cacheInvalidate('rupst_projects');
-      } else if (type === 'rupst_public') {
-        await ProjectService.deleteRupstPublic(projectId);
-        FirestoreTracker.cacheInvalidate('rupst_public_projects');
       } else if (type === 'pendirian') {
         await ProjectService.deletePendirian(projectId);
         FirestoreTracker.cacheInvalidate('pendirian_projects');
@@ -161,11 +144,10 @@ export function useProjects() {
   return useMemo(() => ({
     projects,
     rupstProjects,
-    rupstPublicProjects,
     pendirianProjects,
     loading,
     error,
     saveProject,
     deleteProject
-  }), [projects, rupstProjects, rupstPublicProjects, pendirianProjects, loading, error, saveProject, deleteProject]);
+  }), [projects, rupstProjects, pendirianProjects, loading, error, saveProject, deleteProject]);
 }

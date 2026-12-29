@@ -831,47 +831,6 @@ export class CompanyService {
   }
 
   /**
-   * Listen to PT (Company) Profiles
-   */
-  static listenCompanies(callback: (profiles: CompanyProfile[]) => void): () => void {
-    return onSnapshot(
-      collection(db, 'profiles'),
-      (snapshot) => {
-        const loaded: CompanyProfile[] = [];
-        snapshot.forEach(docSnap => {
-          loaded.push({ id: docSnap.id, ...docSnap.data() } as CompanyProfile);
-        });
-        callback(loaded);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'profiles');
-      }
-    );
-  }
-
-  /**
-   * Listen to CV Profiles (now listened from profiles collection for backward compatibility)
-   */
-  static listenCvCompanies(callback: (profiles: CompanyProfile[]) => void): () => void {
-    return onSnapshot(
-      collection(db, 'profiles'),
-      (snapshot) => {
-        const loaded: CompanyProfile[] = [];
-        snapshot.forEach(docSnap => {
-          const data = docSnap.data();
-          if (data.clientType === 'CV' || data.companyType === 'CV') {
-            loaded.push({ id: docSnap.id, ...data } as CompanyProfile);
-          }
-        });
-        callback(loaded);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'profiles');
-      }
-    );
-  }
-
-  /**
    * Helper to format company name: Uppercase and add type prefix if needed
    */
   static formatCompanyName(name: string, clientType?: string): string {
@@ -1347,7 +1306,6 @@ export class CompanyService {
         'office_projects',
         'projects',
         'rupst_projects',
-        'rupst_public_projects',
         'pendirian_projects'
       ];
       const projectIdsToDelete = new Set<string>();
@@ -1611,7 +1569,6 @@ export class CompanyService {
         'office_projects',
         'projects',
         'rupst_projects',
-        'rupst_public_projects',
         'pendirian_projects'
       ];
 

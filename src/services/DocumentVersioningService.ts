@@ -48,7 +48,6 @@ export class DocumentVersioningService {
       jt === 'rups_t' ||
       jt === 'sirkuler' ||
       jt === 'rupst' ||
-      jt === 'rupst_public' ||
       t.includes('rupst') ||
       c.includes('rupst')
     ) {

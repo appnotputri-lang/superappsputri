@@ -2146,7 +2146,6 @@ export class ProjectService {
       await deleteDoc(doc(db, 'office_projects', projectId)).catch(() => {});
       await deleteDoc(doc(db, 'projects', projectId)).catch(() => {});
       await deleteDoc(doc(db, 'rupst_projects', projectId)).catch(() => {});
-      await deleteDoc(doc(db, 'rupst_public_projects', projectId)).catch(() => {});
       await deleteDoc(doc(db, 'pendirian_projects', projectId)).catch(() => {});
 
       // 5. Finally delete the parent project document
@@ -2217,7 +2216,7 @@ export class ProjectService {
     };
 
     return onSnapshot(
-      collection(db, 'projects'),
+      query(collection(db, 'projects'), limit(100)),
       (snapshot) => {
         const loaded: any[] = [];
         snapshot.forEach(doc => {
@@ -2263,7 +2262,7 @@ export class ProjectService {
     };
 
     return onSnapshot(
-      collection(db, 'rupst_projects'),
+      query(collection(db, 'rupst_projects'), limit(100)),
       (snapshot) => {
         const loaded: any[] = [];
         snapshot.forEach(doc => {
@@ -2273,52 +2272,6 @@ export class ProjectService {
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'rupst_projects');
-      }
-    );
-  }
-
-  static listenToRupstPublic(callback: (data: any[]) => void): () => void {
-    const getDocTime = (val: any) => {
-      if (!val) return 0;
-      if (typeof val === 'object' && val.seconds !== undefined) {
-        return val.seconds * 1000 + Math.floor(val.nanoseconds / 1000000);
-      }
-      if (val instanceof Date) {
-        return val.getTime();
-      }
-      const parsed = Date.parse(val);
-      return isNaN(parsed) ? 0 : parsed;
-    };
-
-    const sortNewestFirst = (list: any[]) => {
-      return list.sort((a, b) => {
-        const timeA = Math.max(
-          getDocTime(a.updatedAt),
-          getDocTime(a.createdAt),
-          getDocTime(a.signingDate),
-          getDocTime(a.establishmentDeedDate)
-        );
-        const timeB = Math.max(
-          getDocTime(b.updatedAt),
-          getDocTime(b.createdAt),
-          getDocTime(b.signingDate),
-          getDocTime(b.establishmentDeedDate)
-        );
-        return timeB - timeA;
-      });
-    };
-
-    return onSnapshot(
-      collection(db, 'rupst_public_projects'),
-      (snapshot) => {
-        const loaded: any[] = [];
-        snapshot.forEach(doc => {
-          loaded.push({ id: doc.id, ...doc.data() });
-        });
-        callback(sortNewestFirst(loaded));
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'rupst_public_projects');
       }
     );
   }
@@ -2355,7 +2308,7 @@ export class ProjectService {
     };
 
     return onSnapshot(
-      collection(db, 'pendirian_projects'),
+      query(collection(db, 'pendirian_projects'), limit(100)),
       (snapshot) => {
         const loaded: any[] = [];
         snapshot.forEach(doc => {
@@ -2388,15 +2341,6 @@ export class ProjectService {
     }
   }
 
-  static async saveRupstPublic(projectId: string, data: any): Promise<void> {
-    try {
-      await setDoc(doc(db, 'rupst_public_projects', projectId), cleanUndefined(data));
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `rupst_public_projects/${projectId}`);
-      throw error;
-    }
-  }
-
   static async savePendirian(projectId: string, data: any): Promise<void> {
     try {
       await setDoc(doc(db, 'pendirian_projects', projectId), cleanUndefined(data));
@@ -2420,15 +2364,6 @@ export class ProjectService {
       await deleteDoc(doc(db, 'rupst_projects', projectId));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `rupst_projects/${projectId}`);
-      throw error;
-    }
-  }
-
-  static async deleteRupstPublic(projectId: string): Promise<void> {
-    try {
-      await deleteDoc(doc(db, 'rupst_public_projects', projectId));
-    } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `rupst_public_projects/${projectId}`);
       throw error;
     }
   }

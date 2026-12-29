@@ -22,7 +22,6 @@ export function ExportPipelineProvider({ children }: { children: ReactNode }) {
 
   // Derive activeSidebarTab from URL
   const activeSidebarTab = useMemo(() => {
-    if (location.pathname.startsWith('/rupst-public')) return 'rupst_public';
     if (location.pathname.startsWith('/rupst')) return 'rupst';
     if (location.pathname.startsWith('/sirkuler')) return 'sirkuler_laporan';
     if (location.pathname.startsWith('/kbli-mapping')) return 'kbli_mapping';

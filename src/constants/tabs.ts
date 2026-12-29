@@ -316,7 +316,6 @@ export const TAB_TO_PATH: Record<string, string> = {
   'draft_akta_rups': '/draft-akta',
   'panduan': '/panduan',
   'sirkuler_laporan': '/sirkuler',
-  'rupst_public': '/rupst-public',
   'kbli_mapping': '/kbli-mapping',
   'saran_kbli': '/saran-kbli',
   'import_kbli': '/import-kbli',
@@ -410,7 +409,7 @@ export const RESERVED_PATHS = new Set([
   '/surat-bo', '/surat_bo',
   '/products',
   '/rupslb', '/pendirian', '/rupst', '/perbaikan', '/draft-akta', '/panduan',
-  '/sirkuler', '/rupst-public', '/kbli-mapping', '/saran-kbli', '/import-kbli',
+  '/sirkuler', '/kbli-mapping', '/saran-kbli', '/import-kbli',
   '/laporan', '/whatsapp-gateway', '/user-management', '/notary-reports',
   '/protest-cheque', '/stamp-settings', '/doc', '/q', '/invoice/public', '/form'
 ]);
