@@ -1181,7 +1181,6 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                 {tab === 'minuta' && 'Minuta'}
                 {tab === 'selesai' && 'Selesai'}
               {tab === 'semua' && 'Semua Proyek'}
-                {tab === 'semua' && 'Semua Proyek'}
               </button>
             ))}
           </div>
@@ -1235,7 +1234,6 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
               {tab === 'minuta' && 'Minuta'}
               {tab === 'selesai' && 'Selesai'}
               {tab === 'semua' && 'Semua Proyek'}
-                {tab === 'semua' && 'Semua Proyek'}
             </button>
           ))}
         </div>
@@ -1328,7 +1326,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
           <div className="hidden md:block bg-white border border-slate-200/80 rounded-xl shadow-sm overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead><tr className="text-left text-slate-500 border-b border-slate-100">
-                <th className="px-4 py-3 font-semibold">No</th><th className="px-4 py-3 font-semibold">Nama Proyek</th><th className="px-4 py-3 font-semibold">Klien</th><th className="px-4 py-3 font-semibold">Jenis</th><th className="px-4 py-3 font-semibold">Tahapan</th><th className="px-4 py-3 font-semibold">Progress</th><th className="px-4 py-3 font-semibold">PIC</th><th className="px-4 py-3 font-semibold">Umur</th><th className="px-4 py-3 font-semibold">Update Terakhir</th><th className="px-4 py-3 font-semibold">Aksi</th>
+                <th className="px-4 py-3 font-semibold">No</th><th className="px-4 py-3 font-semibold">Nama Proyek</th><th className="px-4 py-3 font-semibold">Klien</th><th className="px-4 py-3 font-semibold">Tahapan</th><th className="px-4 py-3 font-semibold">Progress</th><th className="px-4 py-3 font-semibold">PIC</th><th className="px-4 py-3 font-semibold">Umur</th><th className="px-4 py-3 font-semibold">Update Terakhir</th><th className="px-4 py-3 font-semibold">Aksi</th>
               </tr></thead>
               <tbody>
                 {paginatedProjects.map((project, index) => {
@@ -1339,10 +1337,9 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                   return (
                     <tr key={project.projectId} className="border-b border-slate-50 hover:bg-slate-50">
                       <td className="px-4 py-3">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-800">{project.title}</td>
+                      <td className="px-4 py-3 font-semibold text-slate-800">{project.title.split(/\s[—-]\s/)[0]}</td>
                       <td className="px-4 py-3">{getClientName(project.clientId, project)}</td>
-                      <td className="px-4 py-3">{getWorkflowName(project.jobType)}</td>
-                      <td className="px-4 py-3">{project.currentStep || project.status}</td>
+                                            <td className="px-4 py-3">{project.currentStep || project.status}</td>
                       <td className="px-4 py-3"><div className="flex items-center gap-2"><span>{progress}%</span><div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-blue-600" style={{ width: `${progress}%` }} /></div></div></td>
                       <td className="px-4 py-3">{project.assignedTo || project.picName || '-'}</td>
                       <td className="px-4 py-3">{ageDays} hari</td>
