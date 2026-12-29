@@ -72,7 +72,11 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
   const [workflows, setWorkflows] = useState<Workflow[]>(() => WorkflowService.getStaticWorkflows());
 
   // Filter States
-  const [activeTab, setActiveTab] = useState<'aktif' | 'minuta' | 'selesai'>('aktif');
+  const [activeTab, setActiveTab] = useState<'aktif' | 'minuta' | 'selesai' | 'semua'>('aktif');
+  const [filterPic, setFilterPic] = useState('');
+  const [filterDateFrom, setFilterDateFrom] = useState('');
+  const [filterDateTo, setFilterDateTo] = useState('');
+  const [statFilter, setStatFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [filterClient, setFilterClient] = useState('');
   const [filterJobType, setFilterJobType] = useState('');
@@ -565,7 +569,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
   // Arsip minuta/selesai dimuat sekali dari Firestore hanya saat tab dibuka.
   const archiveLoadedRef = useRef(false);
   useEffect(() => {
-    if (activeTab === 'aktif' || archiveLoadedRef.current) return;
+    if (activeTab === 'aktif' || archiveLoadedRef.current) return; // minuta/selesai/semua memuat arsip sekali
     archiveLoadedRef.current = true;
     const unsub = ProjectService.listenToOfficeProjects(
       (projects) => {
@@ -1037,7 +1041,24 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
     ? activeProjects
     : activeTab === 'minuta'
     ? minutaProjects
-    : completedProjects;
+    : activeTab === 'selesai'
+    ? completedProjects
+    : allProjects;
+
+  // Statistik dari data yang sudah termuat (tanpa baca database tambahan)
+  const projectDeadline = (p: Project) => getProjectTime((p.metadata as any)?.deadline || (p.metadata as any)?.dueDate || (p as any).deadline);
+  const nowTs = Date.now();
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+  const isWaiting = (p: Project) => /menunggu|review|approval|waiting/i.test(`${p.status} ${p.currentStep || ''}`);
+  const isWorking = (p: Project) => !isProjectCompleted(p.status) && !isWaiting(p);
+  const isLate = (p: Project) => !isProjectCompleted(p.status) && projectDeadline(p) > 0 && projectDeadline(p) < nowTs;
+  const statCards = [
+    { key: 'aktif', label: 'Total Proyek Aktif', value: activeProjects.length, tab: 'aktif' as const },
+    { key: 'menunggu', label: 'Menunggu Tindakan', value: activeProjects.filter(isWaiting).length, tab: 'aktif' as const },
+    { key: 'dikerjakan', label: 'Sedang Dikerjakan', value: activeProjects.filter(isWorking).length, tab: 'aktif' as const },
+    { key: 'terlambat', label: 'Terlambat', value: activeProjects.filter(isLate).length, tab: 'aktif' as const },
+    { key: 'selesaiBulan', label: 'Selesai Bulan Ini', value: allProjects.filter((p) => isProjectCompleted(p.status) && Math.max(getProjectTime(p.updatedAt), getProjectTime(p.createdAt)) >= monthStart).length, tab: 'selesai' as const },
+  ];
 
   const clientOptions = React.useMemo(() => {
     if (profiles.length > 0) return profiles;
@@ -1067,14 +1088,19 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
       const matchesClient = filterClient === '' || project.clientId === filterClient;
       const matchesJobType = filterJobType === '' || project.jobType === filterJobType;
       const matchesStatus = filterStatus === '' || project.status === filterStatus;
+      const picId = project.assignedToUid || project.assignedToUserId || project.assignedTo || '';
+      const matchesPic = filterPic === '' || picId === filterPic;
+      const projTime = Math.max(getProjectTime(project.updatedAt), getProjectTime(project.createdAt));
+      const matchesDate = (!filterDateFrom || projTime >= new Date(filterDateFrom).getTime()) && (!filterDateTo || projTime <= new Date(filterDateTo).getTime() + 86399999);
+      const matchesStat = statFilter === '' || statFilter === 'aktif' || (statFilter === 'menunggu' && isWaiting(project)) || (statFilter === 'dikerjakan' && isWorking(project)) || (statFilter === 'terlambat' && isLate(project)) || statFilter === 'selesaiBulan';
 
-      return matchesSearch && matchesClient && matchesJobType && matchesStatus;
+      return matchesSearch && matchesClient && matchesJobType && matchesStatus && matchesPic && matchesDate && matchesStat;
     }).sort((a, b) => {
       const timeA = Math.max(getProjectTime(a.updatedAt), getProjectTime(a.createdAt));
       const timeB = Math.max(getProjectTime(b.updatedAt), getProjectTime(b.createdAt));
       return timeB - timeA;
     });
-  }, [currentTabProjects, searchTerm, filterClient, filterJobType, filterStatus, modalProfiles]);
+  }, [currentTabProjects, searchTerm, filterClient, filterJobType, filterStatus, filterPic, filterDateFrom, filterDateTo, statFilter, modalProfiles]);
 
   const totalPages = Math.ceil(filteredProjects.length / PAGE_SIZE) || 1;
   const hasMore = currentPage < totalPages;
@@ -1137,7 +1163,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
         totalLabel="Proyek"
         customSummary={
           <div className="flex gap-1.5 pt-1">
-            {(['aktif', 'minuta', 'selesai'] as const).map((tab) => (
+            {(['aktif', 'minuta', 'selesai', 'semua'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -1154,6 +1180,8 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                 {tab === 'aktif' && 'Proyek Aktif'}
                 {tab === 'minuta' && 'Minuta'}
                 {tab === 'selesai' && 'Selesai'}
+              {tab === 'semua' && 'Semua Proyek'}
+                {tab === 'semua' && 'Semua Proyek'}
               </button>
             ))}
           </div>
@@ -1178,9 +1206,19 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
         />
       </div>
 
+        {/* Kartu statistik */}
+        <div className="hidden md:grid grid-cols-5 gap-3">
+          {statCards.map((c) => (
+            <button key={c.key} type="button" onClick={() => { setActiveTab(c.tab); setStatFilter(c.key === 'aktif' ? '' : c.key); setCurrentPage(1); }} className="text-left bg-white border border-slate-200/80 rounded-xl p-4 shadow-sm hover:border-blue-300 transition-colors cursor-pointer">
+              <div className="text-2xl font-bold text-slate-800">{c.value}</div>
+              <div className="text-xs text-slate-500 mt-1">{c.label}</div>
+            </button>
+          ))}
+        </div>
+
         {/* Tabs */}
         <div className="hidden md:flex space-x-1 border-b border-slate-200">
-          {(['aktif', 'minuta', 'selesai'] as const).map((tab) => (
+          {(['aktif', 'minuta', 'selesai', 'semua'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => {
@@ -1196,6 +1234,8 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
               {tab === 'aktif' && 'Proyek Aktif'}
               {tab === 'minuta' && 'Minuta'}
               {tab === 'selesai' && 'Selesai'}
+              {tab === 'semua' && 'Semua Proyek'}
+                {tab === 'semua' && 'Semua Proyek'}
             </button>
           ))}
         </div>
@@ -1250,6 +1290,14 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                 <option value="signing">Signing</option>
                 <option value="completed">Completed</option>
               </select>
+
+              <select value={filterPic} onChange={(e) => setFilterPic(e.target.value)} className="px-3 py-2.5 text-[13px] bg-slate-50 border border-slate-200 rounded-lg outline-none cursor-pointer">
+                <option value="">Semua PIC</option>
+                {staffList.map((st) => (<option key={st.uid} value={st.uid}>{st.name}</option>))}
+              </select>
+              <input type="date" value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} className="px-3 py-2.5 text-[13px] bg-slate-50 border border-slate-200 rounded-lg outline-none" />
+              <input type="date" value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} className="px-3 py-2.5 text-[13px] bg-slate-50 border border-slate-200 rounded-lg outline-none" />
+              <button type="button" onClick={() => { setSearchTerm(''); setFilterClient(''); setFilterJobType(''); setFilterStatus(''); setFilterPic(''); setFilterDateFrom(''); setFilterDateTo(''); setStatFilter(''); setCurrentPage(1); }} className="px-3 py-2.5 text-[13px] font-semibold bg-white border border-slate-200 rounded-lg cursor-pointer">Reset</button>
             </div>
           </div>
         </div>
