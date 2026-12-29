@@ -514,18 +514,33 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
     setLoading(true);
     setError(null);
 
-    const unsubscribeProjects = ProjectService.listenToOfficeProjects(
-      (projects) => {
-        const normalized = normalizeProjects(projects);
-        setAllProjects(normalized);
+    // Proyek aktif dari D1 sekali baca; listener Firestore hanya cadangan
+    // bila D1 kosong, dan untuk arsip minuta/selesai saat tab dibuka.
+    let unsubscribeProjects: (() => void) | null = null;
+    let cancelled = false;
+    const startFirestore = () => {
+      unsubscribeProjects = ProjectService.listenToOfficeProjects(
+        (projects) => {
+          const normalized = normalizeProjects(projects);
+          setAllProjects(normalized);
+          setLoading(false);
+        },
+        (err) => {
+          console.error('[ProjectList] Realtime error:', err);
+          setError('Gagal memuat daftar proyek secara realtime. Silakan periksa koneksi internet Anda.');
+          setLoading(false);
+        }
+      );
+    };
+    ProjectService.fetchActiveProjectsFromD1().then((fromD1) => {
+      if (cancelled) return;
+      if (fromD1) {
+        setAllProjects(normalizeProjects(fromD1 as any));
         setLoading(false);
-      },
-      (err) => {
-        console.error('[ProjectList] Realtime error:', err);
-        setError('Gagal memuat daftar proyek secara realtime. Silakan periksa koneksi internet Anda.');
-        setLoading(false);
+      } else {
+        startFirestore();
       }
-    );
+    });
 
     const unsubscribeUsers = ProjectService.listenToUserProfiles(
       (profiles) => {
@@ -537,7 +552,8 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
     );
 
     return () => {
-      unsubscribeProjects();
+      cancelled = true;
+      if (unsubscribeProjects) unsubscribeProjects();
       unsubscribeUsers();
     };
   }, [currentUser?.uid]);
