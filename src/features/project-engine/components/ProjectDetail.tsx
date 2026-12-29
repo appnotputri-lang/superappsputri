@@ -318,7 +318,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
 
   // Modern UI Tab & Quick Action States
   const [activeDetailTab, setActiveDetailTab] = useState<
-    'ringkasan' | 'tugas' | 'dokumen' | 'klien' | 'timeline' | 'catatan' | 'pengaturan'
+    'ringkasan' | 'tugas' | 'dokumen' | 'klien' | 'timeline' | 'catatan' | 'pengaturan' | 'komentar' | 'aktivitas' | 'tim' | 'informasi'
   >('ringkasan');
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
   const [isInfoStatusDropdownOpen, setIsInfoStatusDropdownOpen] = useState(false);
@@ -3942,11 +3942,14 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
         <div className="flex items-center gap-1 border-b border-slate-200/90 overflow-x-auto no-scrollbar pt-1 bg-white px-3 rounded-xl shadow-2xs">
           {[
             { id: 'ringkasan', label: 'Ringkasan', icon: LayoutDashboard },
-            { id: 'tugas', label: `Tugas & Checklist`, icon: CheckSquare },
-            { id: 'dokumen', label: `Dokumen (${documents.length})`, icon: FileText },
-            { id: 'klien', label: 'Data Klien', icon: Building2 },
             { id: 'timeline', label: 'Timeline', icon: Calendar },
+            { id: 'dokumen', label: `Dokumen (${documents.length})`, icon: FileText },
+            { id: 'komentar', label: 'Komentar', icon: Edit3 },
             { id: 'catatan', label: 'Catatan', icon: Edit3 },
+            { id: 'aktivitas', label: 'Aktivitas', icon: Calendar },
+            { id: 'tim', label: 'Tim', icon: Users },
+            { id: 'informasi', label: 'Informasi', icon: Building2 },
+            { id: 'tugas', label: `Tugas & Checklist`, icon: CheckSquare },
             { id: 'pengaturan', label: 'Pengaturan', icon: Settings },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -5414,7 +5417,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
           {/* ======================================================== */}
           {/* TAB 4: KLIEN & PERSONIL */}
           {/* ======================================================== */}
-          {activeDetailTab === 'klien' && (
+          {(activeDetailTab === 'klien' || activeDetailTab === 'informasi') && (
             <div className="space-y-6">
               {/* Immutable Snapshot Section */}
               {(project.clientSnapshot || project.changeSnapshot) ? (
@@ -5849,6 +5852,37 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {(activeDetailTab === 'komentar' || activeDetailTab === 'aktivitas') && (
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs">
+              <h2 className="text-[14px] font-bold text-slate-800 uppercase tracking-wide border-b border-slate-100 pb-3 mb-4">
+                {activeDetailTab === 'komentar' ? 'Komentar Proyek' : 'Aktivitas Proyek'}
+              </h2>
+              {timelines.length === 0 ? (
+                <div className="py-8 text-center text-slate-400 text-[13px]">Belum ada {activeDetailTab === 'komentar' ? 'komentar' : 'aktivitas'}.</div>
+              ) : (
+                <div className="space-y-4">
+                  {timelines.map((t: any) => (
+                    <div key={t.id} className="border-b border-slate-50 pb-3">
+                      <div className="text-[13px] font-semibold text-slate-800">{t.title || t.description || '-'}</div>
+                      {t.description && t.title ? <div className="text-[13px] text-slate-600 mt-0.5">{t.description}</div> : null}
+                      <div className="text-[11px] text-slate-400 mt-1">{t.createdByName || t.createdBy || ''}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeDetailTab === 'tim' && (
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs">
+              <h2 className="text-[14px] font-bold text-slate-800 uppercase tracking-wide border-b border-slate-100 pb-3 mb-4">Tim Proyek</h2>
+              <div className="text-[13px] text-slate-700 space-y-2">
+                <div>PIC: <span className="font-semibold">{project.assignedTo || project.picName || '-'}</span></div>
+                <div>Anggota terlibat: <span className="font-semibold">{project.participantUserIds?.length || 0} orang</span></div>
+              </div>
             </div>
           )}
 
