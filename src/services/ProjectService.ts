@@ -1071,6 +1071,8 @@ export class ProjectService {
             const timeB = getTimeVal(b.lastActivityAt) || getTimeVal(b.updatedAt) || getTimeVal(b.createdAt);
             return timeB - timeA;
           });
+          // Migrasi sekali jalan: cerminkan proyek aktif ke D1.
+          activeProjectsOnly.forEach((p) => { void ProjectService.mirrorActiveProjectToD1(p); });
           onUpdate(activeProjectsOnly);
         },
         (error) => {
