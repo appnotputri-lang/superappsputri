@@ -11,6 +11,7 @@ import {
   TabStopType,
   Footer,
   PageNumber,
+  LevelFormat,
 } from "docx";
 import { saveAs } from "file-saver";
 import JSZip from "jszip";
@@ -62,19 +63,9 @@ function getBlockLineWidth(block: Block): number {
 
 function blockTokens(block: Block): FormatToken[] {
   const tokens: FormatToken[] = [];
-  if (block.type === "numbered" || block.type === "saksi") {
-    tokens.push({ text: `${(block as any).num}.  `, bold: true });
-  } else if (block.type === "sub-numbered") {
-    tokens.push({ text: `${(block as any).num} `, bold: true });
-  } else if (block.type === "list") {
-    const bullet = (block as any).bullet;
-    tokens.push({ text: bullet ? `${bullet}  ` : `-   `, bold: true });
-  } else if (block.type === "pesero-modal") {
+  if (block.type === "pesero-modal") {
     const b = block as any;
-    return [
-      { text: `-   `, bold: true },
-      { text: `${b.name} : ${b.rpText} (${b.amountText} rupiah)` },
-    ];
+    return [{ text: `${b.name} : ${b.rpText} (${b.amountText} rupiah)` }];
   }
   if ("runs" in block && (block as any).runs) {
     for (const r of (block as any).runs) {
@@ -108,6 +99,30 @@ export async function generatePerubahanCVDocx(
 
   const blocks = buildPerubahanCVBlocks(data);
   const docChildren: Paragraph[] = [];
+  const numberingConfig: any[] = [];
+  let numberingSeq = 0;
+  const numberingFor = (block: Block): string | undefined => {
+    const indent = blockIndent(block);
+    if (!indent || !["numbered", "saksi", "sub-numbered", "list", "pesero-modal"].includes(block.type)) return undefined;
+    const reference = `akta-cv-${numberingSeq++}`;
+    const isBullet = block.type === "list" || block.type === "pesero-modal";
+    const start = parseInt(String((block as any).num || "1"), 10) || 1;
+    numberingConfig.push({
+      reference,
+      levels: [{
+        level: 0,
+        format: isBullet ? LevelFormat.BULLET : LevelFormat.DECIMAL,
+        text: isBullet ? "-" : block.type === "sub-numbered" ? "%1)" : "%1.",
+        start,
+        alignment: AlignmentType.LEFT,
+        style: {
+          paragraph: { indent: { left: indent.left, hanging: indent.hanging } },
+          run: { font: FONT, size: FONT_SIZE, bold: true },
+        },
+      }],
+    });
+    return reference;
+  };
 
   for (const block of blocks) {
     if (block.type === "br") {
@@ -167,6 +182,7 @@ export async function generatePerubahanCVDocx(
     // Blok bernomor/strip dipecah per baris: baris pertama hanging,
     // baris lanjutan indent penuh — garis pinggir mengikuti pola itu.
     if (indent && !isCentered) {
+      const numberingRef = numberingFor(block);
       const lines = parseTextRuns(tokens, getBlockLineWidth(block));
       lines.forEach((line, li) => {
         const children: TextRun[] = line.map((token) => makeTextRun(token));
@@ -177,6 +193,7 @@ export async function generatePerubahanCVDocx(
             tabStops: [HYPHEN_TAB],
             alignment: AlignmentType.LEFT,
             spacing: { before: 0, after: 0, line: 480 },
+            numbering: li === 0 && numberingRef ? { reference: numberingRef, level: 0 } : undefined,
             indent: li === 0 ? { left: indent.left, hanging: indent.hanging } : { left: indent.left - indent.hanging },
           })
         );
@@ -197,6 +214,12 @@ export async function generatePerubahanCVDocx(
   }
 
   const doc = new Document({
+    styles: {
+      default: {
+        document: { run: { font: FONT, size: FONT_SIZE } },
+      },
+    },
+    numbering: { config: numberingConfig },
     sections: [
       {
         properties: {
