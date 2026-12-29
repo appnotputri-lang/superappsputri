@@ -140,6 +140,7 @@ export class ProjectService {
       // Set document in Firestore
       await setDoc(docRef, cleanUndefined(newProject));
       ProjectService.clearCache();
+      await ProjectService.mirrorActiveProjectToD1(newProject);
 
       // Automatically generate a "Project dibuat" timeline entry
       await this.addTimeline(projectId, {
