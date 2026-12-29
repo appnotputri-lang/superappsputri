@@ -366,28 +366,29 @@ export async function generateNotulenPerubahanCVDocx(
     const bertahanMasuk = peseros.map(nama).join(" dan ");
     children.push(para([{ text: "PERUBAHAN SUSUNAN PESERO, PENGURUS, DAN MODAL PERSEROAN", bold: true }], { numbering: "keputusan" }));
     if (d.removed.length > 0) {
-      isiPara([{ text: `Menyetujui dan memutuskan pengunduran diri ${keluar}, masing-masing dalam kedudukannya selaku Pesero Pasif/Komanditer Perseroan. Sehubungan dengan pengunduran diri tersebut, telah dilakukan perhitungan sebagaimana mestinya dan ${d.removed.length > 1 ? "keduanya" : "yang bersangkutan"} menyatakan telah menerima seluruh hak bagian mereka atas modal dan kekayaan Perseroan lainnya, sehingga sejak tanggal berlakunya perubahan ini tidak lagi mempunyai sangkut paut dengan Perseroan.` }]);
-      isiPara([{ text: `Antara ${keluar} di satu pihak dengan ${bertahanMasuk} di lain pihak, menyatakan sudah tidak terdapat lagi tagihan dan/atau tuntutan dalam bentuk apa pun, sehingga para pihak saling memberikan pelunasan dan pembebasan sepenuhnya (acquit et décharge) atas segala hal yang berkaitan dengan kedudukan dan keikutsertaan mereka dalam Perseroan, dengan tetap memperhatikan tanggung jawab masing-masing pihak berdasarkan ketentuan peraturan perundang-undangan yang berlaku atas segala kewajiban Perseroan yang timbul sebelum tanggal pengunduran diri tersebut.` }]);
+      isiPara([{ text: `Rapat menyetujui pengunduran diri ${keluar}, masing-masing selaku Pesero Pasif/Komanditer Perseroan. Sehubungan dengan pengunduran diri tersebut, para pesero menyatakan bahwa hak-hak ${d.removed.length > 1 ? "kedua" : ""} pesero yang mengundurkan diri, termasuk hak atas pemasukan modal dan bagian kekayaan Perseroan lainnya, telah diperhitungkan dan diselesaikan sebagaimana mestinya.` }]);
+      isiPara([{ text: `Para pihak juga menyatakan bahwa antara ${keluar} dengan ${bertahanMasuk} tidak terdapat lagi tagihan, kewajiban pembayaran, dan/atau tuntutan dalam bentuk apa pun yang berkaitan dengan kedudukan dan keikutsertaan ${d.removed.length > 1 ? "kedua" : ""} pesero yang mengundurkan diri dalam Perseroan. Dengan demikian, para pihak sepakat untuk saling memberikan pelunasan dan pembebasan sepenuhnya (acquit et décharge), dengan tetap memperhatikan tanggung jawab masing-masing pihak berdasarkan ketentuan peraturan perundang-undangan yang berlaku atas kewajiban Perseroan yang timbul sebelum tanggal pengunduran diri.` }]);
     }
-    isiPara([{ text: `Selanjutnya, ${d.added.length ? `menyetujui dan menerima masuknya ${masuk} sebagai pesero baru Perseroan dalam kedudukannya selaku ${peran(d.added[0])} Perseroan. Sehubungan dengan hal tersebut, menyetujui` : "menyetujui"} perubahan susunan pesero dan pengurus Perseroan sebagaimana dimaksud dalam Pasal 5 ayat (1) Anggaran Dasar${d.removed.length ? `, yaitu keluarnya ${keluar} selaku Pesero Pasif/Komanditer` : ""}${d.added.length ? `${d.removed.length ? " serta" : ", yaitu"} masuknya ${masuk} sebagai pesero baru` : ""}, sehingga susunan pesero dan pengurus Perseroan selanjutnya menjadi sebagai berikut:` }]);
+    isiPara([{ text: `Selanjutnya, ${d.added.length ? `rapat menyetujui masuknya ${masuk} sebagai pesero baru Perseroan dalam kedudukannya sebagai ${peran(d.added[0])}. Dengan adanya ${d.removed.length ? "pengunduran diri tersebut dan masuknya pesero baru, " : ""}rapat menyetujui` : "rapat menyetujui"} perubahan susunan pesero dan pengurus Perseroan menjadi sebagai berikut:` }]);
     peseros.forEach((x) => {
       children.push(para([{ text: `${nama(x)}, selaku ${peran(x)} Perseroan;` }], { numbering: "huruf-susunan" }));
     });
-    isiPara([{ text: "Selanjutnya, menyetujui perubahan pemasukan modal Perseroan sebagaimana dimaksud dalam Pasal 4 ayat (2) Anggaran Dasar, yaitu:" }]);
+    isiPara([{ text: "Selanjutnya, rapat menyetujui perubahan pemasukan modal Perseroan dengan rincian sebagai berikut:" }]);
     d.removed.forEach((x) => {
-      children.push(para([{ text: `Penarikan seluruh pemasukan modal ${nama(x)} sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah), sehingga bagian modalnya menjadi nihil;` }], { numbering: "huruf-pemasukan" }));
+      children.push(para([{ text: `Pemasukan modal ${nama(x)} sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah) ditarik seluruhnya, sehingga tidak lagi memiliki bagian modal dalam Perseroan;` }], { numbering: "huruf-pemasukan" }));
     });
     d.added.forEach((x) => {
-      children.push(para([{ text: `Penyetoran pemasukan modal oleh ${nama(x)} sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);` }], { numbering: "huruf-pemasukan" }));
+      children.push(para([{ text: `${nama(x)} menyetorkan pemasukan modal sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);` }], { numbering: "huruf-pemasukan" }));
     });
     d.modalChanged.forEach((c) => {
-      children.push(para([{ text: `Perubahan pemasukan modal ${nama(c.next)} dari semula sebesar Rp${formatNumber(c.old.modalContribution || 0)},- (${terbilang(c.old.modalContribution || 0)} rupiah) menjadi sebesar Rp${formatNumber(c.next.modalContribution || 0)},- (${terbilang(c.next.modalContribution || 0)} rupiah).` }], { numbering: "huruf-pemasukan" }));
+      const selisih = (c.next.modalContribution || 0) - (c.old.modalContribution || 0);
+      children.push(para([{ text: `Pemasukan modal ${nama(c.next)} yang semula sebesar Rp${formatNumber(c.old.modalContribution || 0)},- (${terbilang(c.old.modalContribution || 0)} rupiah) ${selisih >= 0 ? `ditambah sebesar Rp${formatNumber(selisih)},- (${terbilang(selisih)} rupiah)` : `dikurangi sebesar Rp${formatNumber(-selisih)},- (${terbilang(-selisih)} rupiah)`}, sehingga menjadi Rp${formatNumber(c.next.modalContribution || 0)},- (${terbilang(c.next.modalContribution || 0)} rupiah).` }], { numbering: "huruf-pemasukan" }));
     });
-    isiPara([{ text: `Dengan demikian, setelah perubahan tersebut, jumlah seluruh pemasukan modal Perseroan ${(oldP.modalTotal || 0) === (newP.modalTotal || 0) ? "tetap " : ""}sebesar Rp${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah), dengan susunan pemasukan modal masing-masing pesero sebagai berikut:` }]);
+    isiPara([{ text: `Dengan demikian, jumlah seluruh pemasukan modal Perseroan ${(oldP.modalTotal || 0) === (newP.modalTotal || 0) ? "tetap " : ""}sebesar Rp${formatNumber(newP.modalTotal || 0)},- (${terbilang(newP.modalTotal || 0)} rupiah), dengan rincian sebagai berikut:` }]);
     peseros.forEach((x) => {
       children.push(para([{ text: `${nama(x)}, sebesar Rp${formatNumber(x.modalContribution || 0)},- (${terbilang(x.modalContribution || 0)} rupiah);` }], { numbering: "huruf-modal" }));
     });
-    isiPara([{ text: "Sehingga ketentuan Pasal 4 ayat (2) dan Pasal 5 ayat (1) Anggaran Dasar Perseroan diubah dan disesuaikan dengan keputusan tersebut." }]);
+    isiPara([{ text: "Atas keputusan tersebut, rapat menyetujui penyesuaian ketentuan Anggaran Dasar Perseroan yang berkaitan dengan pemasukan modal serta susunan pesero dan pengurus Perseroan." }]);
   }
 
   if (data.agenda?.modal && !(data.agenda?.pesero || data.agenda?.pengurus)) {
