@@ -41,6 +41,8 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                     ...(r.skDate ? { establishmentSkDate: r.skDate } : {}),
                     ...(r.companyName && !data.companyName ? { companyName: r.companyName } : {}),
                     ...(r.domicile && !data.domicile ? { domicile: r.domicile } : {}),
+                    ...(r.capitalBase && !data.originalCapitalBase ? { originalCapitalBase: r.capitalBase, targetCapitalBase: r.capitalBase } : {}),
+                    ...(r.capitalIssued && !data.originalCapitalPaid ? { originalCapitalPaid: r.capitalIssued, targetCapitalPaid: r.capitalIssued } : {}),
                   });
                 } catch { /* SK tidak terbaca, isi manual */ }
                 e.target.value = '';
@@ -397,6 +399,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                       const warnings: string[] = [];
                       if (r.companyName && data.companyName && norm(r.companyName) !== norm(data.companyName)) warnings.push(`Nama PT di dokumen (${r.companyName}) tidak sesuai nama PT di form (${data.companyName}).`);
                       if (r.deedNumber && deed.number && norm(r.deedNumber) !== norm(deed.number)) warnings.push(`Nomor akta di dokumen (${r.deedNumber}) tidak sesuai form (${deed.number}), tidak ditimpa.`);
+                      if (r.capitalBase && data.originalCapitalBase && r.capitalBase !== data.originalCapitalBase) warnings.push(`Modal dasar di dokumen (${r.capitalBase}) beda dengan form (${data.originalCapitalBase}), tidak ditimpa.`);
                       if (warnings.length) alert('Peringatan:\n' + warnings.join('\n'));
                       const newList = [...(data.amendmentDeeds || [])];
                       const docs = [...(deed.skSpDocuments || [])];
@@ -413,7 +416,11 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                         ...(!deed.notary && r.notaryName ? notaryFields(r) : {}),
                         skSpDocuments: docs,
                       };
-                      updateData({ amendmentDeeds: newList });
+                      updateData({
+                        amendmentDeeds: newList,
+                        ...(r.capitalBase && !data.originalCapitalBase ? { originalCapitalBase: r.capitalBase, targetCapitalBase: r.capitalBase } : {}),
+                        ...(r.capitalIssued && !data.originalCapitalPaid ? { originalCapitalPaid: r.capitalIssued, targetCapitalPaid: r.capitalIssued } : {}),
+                      });
                     } catch { /* tidak terbaca, isi manual */ }
                     e.target.value = '';
                   }} />
