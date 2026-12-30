@@ -282,6 +282,14 @@ export class ProjectService {
         lastTransitionComment: lastComment
       });
       ProjectService.clearCache();
+      await ProjectService.mirrorActiveProjectToD1({
+        ...project,
+        projectId,
+        status: newStatus,
+        currentStep: newStatus,
+        updatedAt: now,
+        lastTransitionComment: lastComment
+      });
 
       // Generate a milestone timeline entry
       await this.addTimeline(projectId, {
@@ -1684,7 +1692,8 @@ export class ProjectService {
    */
   static listenToOfficeProjects(
     callback: (projects: Project[]) => void,
-    onError?: (error: unknown) => void
+    onError?: (error: unknown) => void,
+    mirrorActiveProjects = true
   ): () => void {
     if (process.env.NODE_ENV !== 'production') {
       console.log('[ProjectList] office_projects listener START');
@@ -1710,14 +1719,16 @@ export class ProjectService {
 
           const items: Project[] = snapshot.docs.map((docSnap) => this.parseProjectListItem(docSnap));
           const sorted = this.sortProjectsByDate(items);
-          // Migrasi proyek aktif ke D1; selesai/minuta tetap arsip Firestore.
-          sorted.forEach((p: any) => {
-            const st = String(p.status || '').toLowerCase();
-            const cat = String(p.statusCategory || '').toLowerCase();
-            if (!p.isArchived && st !== 'selesai' && st !== 'completed' && cat !== 'completed' && st !== 'minuta' && cat !== 'minuta') {
-              void ProjectService.mirrorActiveProjectToD1(p);
-            }
-          });
+          if (mirrorActiveProjects) {
+            // Migrasi proyek aktif ke D1; selesai/minuta tetap arsip Firestore.
+            sorted.forEach((p: any) => {
+              const st = String(p.status || '').toLowerCase();
+              const cat = String(p.statusCategory || '').toLowerCase();
+              if (!p.isArchived && st !== 'selesai' && st !== 'completed' && cat !== 'completed' && st !== 'minuta' && cat !== 'minuta') {
+                void ProjectService.mirrorActiveProjectToD1(p);
+              }
+            });
+          }
           callback(sorted);
         },
         (error) => {
