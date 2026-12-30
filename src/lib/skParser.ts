@@ -47,7 +47,7 @@ export function parseSkText(raw: string): SkParseResult {
     || text.match(/Perubahan Data Perseroan\s+(PT\s+[A-Z][A-Z ]+?)\s+Sesuai/i);
   if (company) out.companyName = company[1].trim();
 
-  const deed = text.match(/Akta(?: Notaris)? Nomor\s+(\d+)\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})\s+yang dibuat oleh\s+(?:Notaris\s+)?([A-Z][A-Z. ]+?),\s*([A-Z., ]+?)(?:\s+tentang|,\s*berkedudukan)/i);
+  const deed = text.match(/Akta(?: Notaris)? Nomor\s+(\d+)\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})\s+yang dibuat oleh\s+(?:Notaris\s+)?([A-Z][A-Z. ]+?),\s*([A-Z., ]+?)(?:\s+tentang|,?\s*berkedudukan)/i);
   if (deed) {
     out.deedNumber = deed[1];
     out.deedDate = toIso(deed[2], deed[3], deed[4]);
@@ -55,11 +55,13 @@ export function parseSkText(raw: string): SkParseResult {
     out.notaryTitle = deed[6].trim();
   }
 
-  const domicile = text.match(/berkedudukan di\s+([A-Z][A-Z ]+?)\s+karena telah sesuai/i);
+  const domicile = text.match(/berkedudukan di\s+([A-Z][A-Z ]+?)\s+karena telah sesuai/i)
+    || text.match(/dengan NPWP\s+[\d.]+\s+yang berkedudukan di\s+([A-Z][A-Z ]+?)\s+karena/i);
   if (domicile) out.domicile = domicile[1].trim();
 
   const notaryDom = text.match(/yang berkedudukan di\s+([A-Z][A-Z ]+?)\.\s+KEDUA/i)
-    || text.match(/berkedudukan di\s+([A-Z][A-Z ]+?),\s+mengenai/i);
+    || text.match(/berkedudukan di\s+([A-Z][A-Z ]+?),\s+mengenai/i)
+    || text.match(/yang berkedudukan di\s+([A-Z][A-Z ]+?)\.\s+KEDUA/i);
   if (notaryDom) out.notaryDomicile = notaryDom[1].trim();
 
   const set = text.match(/Ditetapkan di Jakarta,?\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})/i)
