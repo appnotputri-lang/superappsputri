@@ -13,7 +13,6 @@ export interface KtpOcrFields {
   birthDate?: string;
   salutation?: 'Tuan' | 'Nyonya' | 'Nona';
   occupation?: string;
-  nikDateMismatch?: boolean;
   address?: {
     fullAddress?: string;
     rt?: string;
@@ -62,18 +61,6 @@ function parseBirth(line = '') {
     birthDate: date.toISOString().slice(0, 10),
     birthCity: /^[A-Z][A-Z .'’-]{1,38}$/.test(city) && !/\b(?:TGL|LAHIR|TEMPAT|NAMA)\b/.test(city) ? city : undefined,
   };
-}
-
-function matchesDate(nik: string, birthDate?: string) {
-  const encoded = Number(nik.slice(6, 8));
-  const day = encoded > 40 ? encoded - 40 : encoded;
-  const month = Number(nik.slice(8, 10));
-  const year = Number(nik.slice(10, 12));
-  const date = new Date(Date.UTC(2000 + year, month - 1, day));
-  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return false;
-  if (!birthDate) return true;
-  const [yyyy, mm, dd] = birthDate.split('-').map(Number);
-  return day === dd && month === mm && year === yyyy % 100;
 }
 
 function cleanName(text = '') {
@@ -128,7 +115,7 @@ function parseKtpText(raw: string): Read {
     gender: /^JEN[I1]S\s*KELAM[I1]N\b/,
     street: /^ALAMAT\b/,
     rt: /^RT\s*[/|.-]?\s*RW\b/,
-    village: /^(?:KE[L1I]\s*[./|F-]?\s*DESA|KELURAHAN|DESA|KEL)\b/,
+    village: /^(?:KE[L1I]?\s*[./|F-]?\s*[DO]ESA|KELURAHAN|DESA|KEL)\b/,
     district: /^(?:KECAMATAN|KEC)\b/,
     religion: /^AGAMA\b/,
     marital: /^STATUS(?:\s*PERKAWINAN)?\b/,
@@ -178,7 +165,7 @@ function parseKtpText(raw: string): Read {
       fullAddress: street && street.length <= 100 && /[A-Z]{2}/.test(street) ? street : undefined,
       province: cleanLocation(parts.province),
       city: city ? cityPrefix + city : undefined,
-      kelurahan: cleanLocation(parts.village),
+      kelurahan: cleanLocation(parts.village?.split(/\bKECAMATAN\b/)[0]),
       kecamatan: cleanLocation(parts.district),
     },
   };
@@ -190,7 +177,14 @@ function parseColumn(raw: string): Read {
   const lines = linesOf(raw);
   const birth = lines.findIndex(line => parseBirth(line).birthDate);
   const rt = lines.findIndex(line => parseRtRw(line));
-  if (birth < 1 || birth > 3 || rt < birth + 3 || rt > birth + 5) return { numbers: [] };
+  // RT/RW anchors the village independently of the name and birth rows.
+  // These candidates still have to match the district's list in the form.
+  // A missing village row can shift the district into its place.
+  const kecamatan = rt >= 0 ? cleanLocation(lines[rt + 2]) : undefined;
+  const kelurahan = kecamatan ? cleanLocation(lines[rt + 1]) : undefined;
+  if (birth < 1 || birth > 3 || rt < birth + 3 || rt > birth + 5) {
+    return { numbers: [], address: { kelurahan } };
+  }
   const status = lines.find(line => /\b(?:KAWIN|CERAI)\b/.test(line));
   return {
     numbers: [],
@@ -200,8 +194,8 @@ function parseColumn(raw: string): Read {
     occupation: lines.find(line => occupations.includes(line)),
     address: {
       ...parseRtRw(lines[rt]),
-      kelurahan: cleanLocation(lines[rt + 1]),
-      kecamatan: cleanLocation(lines[rt + 2]),
+      kelurahan,
+      kecamatan,
     },
   };
 }
@@ -214,22 +208,18 @@ function uniqueBest(values: (string | undefined)[]) {
   return ranked[0]?.[0];
 }
 
-function mergeReads(reads: Read[], numberReads: string[]) {
-  const numbers = [...reads.flatMap(r => r.numbers), ...numberReads].filter(n => matchesDate(n));
-  const dates = reads.map(r => r.birthDate).filter(Boolean);
-  const supportedDates = dates.filter(date => numbers.some(n => matchesDate(n, date)));
-  const birthDate = uniqueBest(supportedDates.length ? supportedDates : dates);
-  const eligible = numbers.filter(n => matchesDate(n, birthDate));
-  // Without the date require a second matching reading before auto-fill.
-  const candidate = uniqueBest(eligible);
-  const nik = birthDate || (!dates.length && eligible.filter(n => n === candidate).length >= 2)
-    ? candidate : undefined;
+function mergeReads(reads: Read[], numberReads: string[], sixes?: boolean[]) {
+  // Vote only among complete 16-digit readings. Birth data is independent.
+  const numbers = [...reads.flatMap(r => r.numbers), ...numberReads];
+  const nik = uniqueBest(numbers.map(n =>
+    n.replace(/5/g, (digit, index) => sixes?.[index] ? '6' : digit)
+  ));
+  const birthDate = uniqueBest(reads.map(r => r.birthDate));
   const names = reads.map(r => r.name).filter(Boolean);
   const baseName = uniqueBest(names.map(n => n.split(',')[0]));
   const name = baseName && (uniqueBest(names.filter(n => n.startsWith(baseName + ', '))) || baseName);
   const fields: KtpOcrFields = {
     nik, name, birthDate,
-    nikDateMismatch: Boolean(numbers.length && birthDate && !eligible.length),
     birthCity: uniqueBest(reads.filter(r => r.birthDate === birthDate).map(r => r.birthCity)),
     salutation: uniqueBest(reads.map(r => r.salutation)) as Read['salutation'],
     occupation: uniqueBest(reads.map(r => r.occupation)),
@@ -386,11 +376,11 @@ export const readKtpLocally = async (
       await scan(source, '11');
       if (prepared) await scan(prepared.canvas, '6');
       const score = Math.max(...reads.map(r =>
-        (r.numbers.some(n => matchesDate(n, r.birthDate)) ? 5 : 0) + (r.name ? 4 : 0) +
+        (r.numbers.length ? 5 : 0) + (r.name ? 4 : 0) +
         (r.birthDate ? 3 : 0) + (r.birthCity ? 2 : 0) + (r.occupation ? 1 : 0) +
         (r.address?.rt ? 1 : 0) + (r.address?.province ? 1 : 0) + (r.address?.city ? 1 : 0)
       ));
-      return { reads, score, number: prepared?.number, values: prepared?.values };
+      return { reads, score, number: prepared?.number, values: prepared?.values, sixes: prepared?.sixes };
     };
 
     let best = await recognizeCard(image);
@@ -417,7 +407,7 @@ export const readKtpLocally = async (
       }
     }
 
-    const { fields, regions } = mergeReads(best.reads, numberReads);
+    const { fields, regions } = mergeReads(best.reads, numberReads, best.sixes);
     return { fields, regions, imageFile: bestImage, rotation: bestRotation, convertedFromPdf, cropped: cropResult.cropped };
   } finally {
     await worker.terminate();

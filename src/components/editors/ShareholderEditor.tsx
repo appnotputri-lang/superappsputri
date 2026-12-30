@@ -208,7 +208,6 @@ const ShareholderEditor: React.FC<Props> = ({
         result.convertedFromPdf && 'Halaman pertama PDF diubah ke JPG.',
         result.cropped && 'Kartu dipotong otomatis.',
         result.rotation && `Foto diputar ${result.rotation}°.`,
-        fields.nikDateMismatch && 'NIK hasil baca tidak cocok dengan tanggal lahir.',
         missing.length ? `Periksa dan lengkapi ${missing.join(', ')} sesuai KTP.` : 'Cocokkan data dengan KTP sebelum menyimpan.',
       ].filter(Boolean).join(' '));
     } catch (error: any) {
