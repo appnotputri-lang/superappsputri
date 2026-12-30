@@ -26,7 +26,7 @@ export interface KtpOcrFields {
 
 export interface KtpOcrResult {
   fields: KtpOcrFields;
-  regions: { districts: string[]; villages: string[] };
+  regions: { provinces: string[]; cities: string[]; districts: string[]; villages: string[] };
   imageFile: File;
   rotation: 0 | 90 | 180 | 270;
   convertedFromPdf: boolean;
@@ -72,7 +72,7 @@ function cleanName(text = '') {
 }
 
 function cleanLocation(text = '') {
-  const value = text.split(/\b(?:AGAMA|ISLAM|KRISTEN|KATOLIK|HINDU|BUDDHA|KONGHUCU|STATUS|PERKAWINAN|KAWIN|CERAI|PEKERJAAN|WNI|KEWARGANEGARAAN|BERLAKU|NIK|NAMA)\b/)[0]
+  const value = text.replace(/^[^A-Z]+/, '').split(/[—―_|]|\b(?:AGAMA|ISLAM|KRISTEN|KATOLIK|HINDU|BUDDHA|KONGHUCU|STATUS|PERKAWINAN|KAWIN|CERAI|PEKERJAAN|WNI|KEWARGANEGARAAN|BERLAKU|NIK|NAMA)\b/)[0]
     .replace(/^[^A-Z]+|[.,:;\s]+$/g, '').trim();
   return /^[A-Z][A-Z0-9 .'’-]{1,48}$/.test(value) ? value : undefined;
 }
@@ -91,6 +91,7 @@ const occupations = [
 
 function parseOccupation(text = '') {
   const value = text.replace(/\s*\/\s*/g, '/').replace(/^[^A-Z]+|[^A-Z)]+$/g, '');
+  if (/^PELAJAR[ /]+MAHASISWA\b/.test(value)) return 'PELAJAR/MAHASISWA';
   return occupations.find(job => value === job || value.startsWith(job + ' ')) ||
     (/^[A-Z][A-Z /().-]{1,39}$/.test(value) && value.split(' ').length <= 4 ? value : undefined);
 }
@@ -131,6 +132,11 @@ function parseKtpText(raw: string): Read {
   for (const line of lines) {
     const label = (Object.keys(labels) as Key[]).find(k => labels[k].test(line));
     if (label) {
+      // A second city near the signature may be split across lines.
+      if (label === 'city' && parts.city) {
+        key = undefined;
+        continue;
+      }
       key = label;
       if (key === 'city') cityPrefix = line.startsWith('KOTA') ? 'Kota ' : 'Kabupaten ';
       parts[key] = line.replace(labels[key], '').replace(/^[\s.:;="'“”‘’|-]+/, '');
@@ -144,7 +150,8 @@ function parseKtpText(raw: string): Read {
     }
   }
 
-  const rt = parseRtRw(parts.rt) || lines.map(parseRtRw).find(Boolean);
+  const rt = parseRtRw(parts.rt) || lines.filter(line => /^[0-9OIL]{3}\s*[/|]\s*[0-9OIL]{3}$/.test(line))
+    .map(parseRtRw).find(Boolean);
   // Sparse layout can separate the place and date from the birth label.
   // Exclude the card's issue and expiry dates below the address.
   const end = lines.findIndex(line => labels.gender.test(line) || labels.street.test(line) || labels.rt.test(line));
@@ -153,7 +160,7 @@ function parseKtpText(raw: string): Read {
     ? lines.slice(0, end).map(parseBirth).find(row => row.birthDate && row.birthCity)
     : undefined;
   const city = cleanLocation(parts.city);
-  const street = parts.street?.split(/\b(?:RT\s*[/|]?\s*RW|KEL\/DESA|KECAMATAN|AGAMA)\b|[—―_]/)[0].trim();
+  const street = parts.street?.replace(/^[^A-Z0-9]+/, '').split(/\b(?:RT\s*[/|]?\s*RW|KEL\/DESA|KECAMATAN|AGAMA)\b|[—―_|]/)[0].replace(/[:\s]+$/, '');
   return {
     numbers: parseNumbers(parts.nik),
     name: cleanName(parts.name),
@@ -186,14 +193,20 @@ function parseColumn(raw: string): Read {
     return { numbers: [], address: { kelurahan } };
   }
   const status = lines.find(line => /\b(?:KAWIN|CERAI)\b/.test(line));
+  // A wrapped street occupies both rows between gender and RT/RW.
+  const street = lines.slice(birth + 2, rt);
+  const wrapped = street.length === 2 && street.every(line =>
+    /^[A-Z0-9][A-Z0-9.,'’ /()-]+$/.test(line) && !/\b(?:KELAMIN|DARAH|RT|RW|AGAMA)\b/.test(line)
+  ) ? street.join(' ').replace(/\s*-\s*/g, '-') : undefined;
   return {
     numbers: [],
     name: cleanName(lines.slice(0, birth).join(' ')),
     ...parseBirth(lines[birth]),
     salutation: parseSalutation(lines[birth + 1], status),
-    occupation: lines.find(line => occupations.includes(line)),
+    occupation: lines.slice(rt + 3).map(parseOccupation).find(job => occupations.includes(job)),
     address: {
       ...parseRtRw(lines[rt]),
+      fullAddress: wrapped && wrapped.length <= 100 ? wrapped : undefined,
       kelurahan,
       kecamatan,
     },
@@ -208,15 +221,24 @@ function uniqueBest(values: (string | undefined)[]) {
   return ranked[0]?.[0];
 }
 
-function mergeReads(reads: Read[], numberReads: string[], sixes?: boolean[]) {
+function mergeReads(cardReads: Read[], numberReads: string[], shapes?: string[], column?: Read) {
+  const reads = column ? [...cardReads, column] : cardReads;
   // Vote only among complete 16-digit readings. Birth data is independent.
   const numbers = [...reads.flatMap(r => r.numbers), ...numberReads];
   const nik = uniqueBest(numbers.map(n =>
-    n.replace(/5/g, (digit, index) => sixes?.[index] ? '6' : digit)
+    n.replace(/\d/g, (digit, index) => {
+      const shape = shapes?.[index];
+      if (shape === '6' && digit === '5') return shape;
+      if (shape === '1' && /[235]/.test(digit)) return shape;
+      if (shape === '4' && /[589]/.test(digit)) return shape;
+      return digit;
+    })
   ));
   const birthDate = uniqueBest(reads.map(r => r.birthDate));
   const names = reads.map(r => r.name).filter(Boolean);
-  const baseName = uniqueBest(names.map(n => n.split(',')[0]));
+  const columnName = column?.name;
+  const baseName = uniqueBest(names.map(n => n.split(',')[0])) ||
+    (columnName && cardReads.some(r => r.name?.startsWith(columnName + ' ')) ? columnName : undefined);
   const name = baseName && (uniqueBest(names.filter(n => n.startsWith(baseName + ', '))) || baseName);
   const fields: KtpOcrFields = {
     nik, name, birthDate,
@@ -225,15 +247,15 @@ function mergeReads(reads: Read[], numberReads: string[], sixes?: boolean[]) {
     occupation: uniqueBest(reads.map(r => r.occupation)),
   };
   const address: KtpOcrFields['address'] = {};
-  for (const key of ['fullAddress', 'province', 'city'] as const) {
-    const value = uniqueBest(reads.map(r => r.address?.[key]));
-    if (value) address[key] = value;
-  }
+  const street = column?.address?.fullAddress || uniqueBest(cardReads.map(r => r.address?.fullAddress));
+  if (street) address.fullAddress = street;
   const rtRw = uniqueBest(reads.map(r => r.address?.rt && r.address.rt + '/' + r.address.rw));
   if (rtRw) [address.rt, address.rw] = rtRw.split('/');
   fields.address = address;
-  // Keep unverified district/village text out of the form and persisted data.
+  // Keep unverified region text out of the form and persisted data.
   const regions = {
+    provinces: reads.map(r => r.address?.province).filter(Boolean),
+    cities: reads.map(r => r.address?.city).filter(Boolean),
     districts: reads.map(r => r.address?.kecamatan).filter(Boolean),
     villages: reads.map(r => r.address?.kelurahan).filter(Boolean),
   };
@@ -380,7 +402,8 @@ export const readKtpLocally = async (
         (r.birthDate ? 3 : 0) + (r.birthCity ? 2 : 0) + (r.occupation ? 1 : 0) +
         (r.address?.rt ? 1 : 0) + (r.address?.province ? 1 : 0) + (r.address?.city ? 1 : 0)
       ));
-      return { reads, score, number: prepared?.number, values: prepared?.values, sixes: prepared?.sixes };
+      return { reads, score, number: prepared?.number, values: prepared?.values,
+        shapes: prepared?.shapes, header: prepared?.header };
     };
 
     let best = await recognizeCard(image);
@@ -398,16 +421,22 @@ export const readKtpLocally = async (
     }
 
     const numberReads: string[] = [];
+    let column: Read | undefined;
     if (best.values && best.number) {
       await worker.setParameters({ tessedit_pageseg_mode: '6' });
-      best.reads.push(parseColumn((await worker.recognize(best.values)).data.text));
+      if (best.header && !best.reads.some(r => r.address?.province && r.address?.city)) {
+        const header = (await worker.recognize(best.header())).data.text;
+        const { province, city } = parseKtpText(header).address;
+        best.reads.push({ numbers: [], address: { province, city } });
+      }
+      column = parseColumn((await worker.recognize(best.values)).data.text);
       for (const mode of ['7', '13']) {
         await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: '0123456789' });
         numberReads.push(...parseNumbers((await worker.recognize(best.number)).data.text));
       }
     }
 
-    const { fields, regions } = mergeReads(best.reads, numberReads, best.sixes);
+    const { fields, regions } = mergeReads(best.reads, numberReads, best.shapes, column);
     return { fields, regions, imageFile: bestImage, rotation: bestRotation, convertedFromPdf, cropped: cropResult.cropped };
   } finally {
     await worker.terminate();

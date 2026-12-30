@@ -45,23 +45,23 @@ function matchReadings(options: RegionOption[], readings: string[]) {
   // Accept a short stray OCR fragment only if the remaining complete
   // place name identifies exactly one option in the selected parent.
   const matches = options.filter(option => readings.some(value => {
-    const trimmed = value.replace(/\s+[A-Z]{1,2}$/, '');
+    const trimmed = value.replace(/\s+(?:[A-Z]{1,2}|\d)$/, '');
     return trimmed.length >= 5 && normalized(trimmed) === normalized(option.name);
   }));
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-export async function resolveKtpRegions(
-  province: string, city: string, readings: { districts: string[]; villages: string[] }
-) {
+export async function resolveKtpRegions(readings: {
+  provinces: string[]; cities: string[]; districts: string[]; villages: string[];
+}) {
   const result: Partial<Record<'province' | 'city' | 'kecamatan' | 'kelurahan', string>> = {};
-  if (!province) return result;
+  if (!readings.provinces.length) return result;
   try {
-    const p = findRegion(await loadRegions('provinsi'), province);
+    const p = matchReadings(await loadRegions('provinsi'), readings.provinces);
     if (!p) return result;
     result.province = p.name;
-    if (!city) return result;
-    const r = findRegion(await loadRegions('kabupaten', p.id), city);
+    if (!readings.cities.length) return result;
+    const r = matchReadings(await loadRegions('kabupaten', p.id), readings.cities);
     if (!r) return result;
     result.city = r.name;
     if (!readings.districts.length) return result;

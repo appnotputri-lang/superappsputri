@@ -149,8 +149,8 @@ const ShareholderEditor: React.FC<Props> = ({
         return;
       }
       setKtpOcrMessage('Mencocokkan wilayah dengan daftar pilihan...');
-      const { province, city, ...street } = fields.address || {};
-      const regions = await resolveKtpRegions(province, city, result.regions);
+      const street = fields.address || {};
+      const regions = await resolveKtpRegions(result.regions);
       if (request !== scanId.current) return;
       const current = currentHolder.current;
       const previous = previousScan.current;

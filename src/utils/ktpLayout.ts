@@ -55,10 +55,9 @@ function locateNumber(image: ImageData) {
   return best;
 }
 
-// In the block font, 6 has a bare upper stem and a closed lower loop.
-// Tesseract sometimes reads it as 5, whose top bar and open lower left
-// are distinct. Require all strokes and gaps before overriding that reading.
-function isBlockSix(image: ImageData, col: Span, row: Span) {
+// Check distinctive strokes and gaps in the printed block font. Leave
+// uncertain shapes to OCR. Each box is relative to one segmented glyph.
+function blockDigit(image: ImageData, col: Span, row: Span) {
   const ink = (x: number, y: number) => image.data[(y * image.width + x) * 4] < 128;
   const w = col.end - col.start;
   let top = row.end, bottom = row.start;
@@ -71,7 +70,7 @@ function isBlockSix(image: ImageData, col: Span, row: Span) {
     }
   }
   const h = bottom - top;
-  if (w < 8 || h < 16 || h < w || h > 2.4 * w) return false;
+  if (w < 8 || h < 16 || h < w || h > 2.4 * w) return;
   function coverage(x1: number, y1: number, x2: number, y2: number) {
     let count = 0, area = 0;
     for (let y = Math.floor(y1 * h); y < y2 * h; y++) {
@@ -82,12 +81,39 @@ function isBlockSix(image: ImageData, col: Span, row: Span) {
     }
     return count / area;
   }
-  return coverage(0.45, 0, 0.95, 0.43) < 0.08 &&
+  // 1 has a central stem, blank sides above its foot and a wide base.
+  if (coverage(0.32, 0.18, 0.61, 0.8) > 0.39 &&
+      coverage(0, 0.24, 0.25, 0.8) < 0.12 &&
+      coverage(0.7, 0.12, 1, 0.45) < 0.12 &&
+      coverage(0.15, 0.9, 0.85, 0.98) > 0.65) return '1';
+  // 4 is open on top and at the lower left, with a solid crossbar.
+  if (coverage(0.33, 0.05, 0.65, 0.35) < 0.1 &&
+      coverage(0, 0.66, 0.43, 0.97) < 0.1 &&
+      coverage(0.03, 0.15, 0.2, 0.48) > 0.5 &&
+      coverage(0.7, 0.2, 0.94, 0.92) > 0.45 &&
+      coverage(0.2, 0.47, 0.8, 0.58) > 0.58) return '4';
+  // 6 has a bare upper stem and a closed lower loop.
+  if (coverage(0.45, 0, 0.95, 0.43) < 0.08 &&
     coverage(0.06, 0.08, 0.24, 0.82) > 0.75 &&
     coverage(0.3, 0.53, 0.75, 0.63) > 0.7 &&
     coverage(0.4, 0.7, 0.6, 0.79) < 0.25 &&
     coverage(0.76, 0.66, 0.94, 0.85) > 0.65 &&
-    coverage(0.25, 0.87, 0.75, 0.96) > 0.7;
+    coverage(0.25, 0.87, 0.75, 0.96) > 0.7) return '6';
+}
+
+// On photographs with prominent blue security lines, the green channel
+// merges whole rows. Average vertically over the thinner blue-channel lines.
+function suppressStripes(image: ImageData) {
+  const { width, height, data } = image;
+  const blue = new Uint8Array(width * height);
+  for (let i = 0; i < blue.length; i++) blue[i] = data[4 * i + 2];
+  const radius = Math.max(1, Math.round(width / 600));
+  for (let i = radius * width; i < blue.length - radius * width; i++) {
+    let sum = 0;
+    for (let j = -radius; j <= radius; j++) sum += blue[i + j * width];
+    const value = 128 + (sum / (2 * radius + 1) - 162) * 4;
+    data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = value;
+  }
 }
 
 // Only the local OCR copy is enhanced. The preview and Drive copy keep color.
@@ -101,7 +127,7 @@ export function prepareKtp(bitmap: ImageBitmap) {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(bitmap, 0, 0, width, height);
-  const image = ctx.getImageData(0, 0, width, height);
+  let image = ctx.getImageData(0, 0, width, height);
   const pixels = image.data;
   // Use the green channel to suppress the blue security pattern. Estimate
   // the paper brightness from the printed half, away from the portrait.
@@ -120,13 +146,20 @@ export function prepareKtp(bitmap: ImageBitmap) {
   for (let i = 0; i < pixels.length; i += 4) {
     pixels[i] = pixels[i + 1] = pixels[i + 2] = 128 + (pixels[i + 1] - threshold) * 2.6;
   }
+  let bounds = width > height ? locateNumber(image) : undefined;
+  const retry = !bounds && width > height;
+  if (retry) {
+    const filtered = ctx.getImageData(0, 0, width, height);
+    suppressStripes(filtered);
+    bounds = locateNumber(filtered);
+    if (bounds) image = filtered;
+  }
   ctx.putImageData(image, 0, 0);
-  const bounds = width > height ? locateNumber(image) : undefined;
   if (!bounds) return { canvas };
 
   const { left, right, row, pitch } = bounds;
   const { start: top, end: bottom } = row;
-  const sixes = bounds.digits.map(col => isBlockSix(image, col, row));
+  const shapes = bounds.digits.map(col => blockDigit(image, col, row));
   function crop(x: number, y: number, w: number, h: number) {
     const area = document.createElement('canvas');
     area.width = Math.ceil(w) + 32;
@@ -139,7 +172,9 @@ export function prepareKtp(bitmap: ImageBitmap) {
   }
   const pad = Math.ceil(pitch * 0.35);
   const number = crop(left - pad, top - pad, right - left + 2 * pad, bottom - top + 2 * pad);
+  const header = () => crop(0, 0, width, top - pad);
   // Preserve the whole value column including wrapped names and addresses.
-  const values = crop(left, bottom + pad, right - left + pad, height - bottom - pad);
-  return { canvas, number, values, sixes };
+  const start = retry ? left - pad : left;
+  const values = crop(start, bottom + pad, right - start + pad, height - bottom - pad);
+  return { canvas, number, values, shapes, header };
 }
