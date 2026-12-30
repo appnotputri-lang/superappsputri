@@ -41,7 +41,19 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
   const afterNik = text.slice(Math.max(0, text.search(/\bNIK\b/i)));
   const afterNikNumber = afterNik.replace(/^.*?\d{16}/, '');
   const fallbackName = afterNikNumber.match(/^\s*(?:NAMA\s*[:.]?\s*)?([A-Z][A-Z .'-]{1,70}?)(?=\s+(?:TEMPAT|JENIS\s*KELAMIN|GOL\.?\s*DARAH|ALAMAT|RT\s*[/|]?\s*RW)\b|$)/)?.[1]?.trim();
-  const resolvedName = name || fallbackName || '';
+  // OCR often interprets the dashed separators and nearby labels as part of
+  // the person's name. Keep only the first clean name segment and refuse
+  // values containing digits or OCR control characters.
+  const cleanName = (value: string) => value
+    .split(/(?:—|–|―|_{2,}|-{2,}|#|IGILAHIR|TEMPAT\s*LAHIR|TGL\s*LAHIR)/i)[0]
+    .replace(/\s+/g, ' ')
+    .replace(/^[^A-Z]+|[^A-Z.' -]+$/g, '')
+    .trim();
+  const nameCandidate = cleanName(name || fallbackName || '');
+  const resolvedName = nameCandidate.length >= 2 && nameCandidate.length <= 70 &&
+    /^[A-Z][A-Z .'’-]*$/.test(nameCandidate) && nameCandidate.split(/\s+/).length <= 8
+      ? nameCandidate
+      : '';
   const birthValue = captureField('TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', [
     'JENIS\\s*KELAMIN', 'GOL\\.?\\s*DARAH', 'ALAMAT\\b', 'RT\\s*[/|]?\\s*RW\\b',
     'AGAMA\\b', 'STATUS\\s*PERKAWINAN', 'PEKERJAAN\\b',
@@ -57,7 +69,11 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
   }
 
   const addressStops = ['RT\\s*[/|]?\\s*RW\\b', 'KEL\\s*[/|]?\\s*DESA\\b', 'KELURAHAN\\b', 'DESA\\b', 'KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b'];
-  const addressLine = captureField('ALAMAT\\b', addressStops);
+  const rawAddressLine = captureField('ALAMAT\\b', addressStops);
+  const addressCandidate = rawAddressLine.split(/(?:—|–|―|_{2,})/)[0].trim();
+  const addressLine = /\b(?:JL\.?|JALAN|GANG|GG\.?|KAMPUNG|KP\.?|DUSUN|DSN\.?|BLOK|PERUM|KOMP(?:LEK)?)\b/i.test(addressCandidate)
+    ? addressCandidate.replace(/\s+/g, ' ').trim()
+    : '';
   const rtRwText = captureField('RT\\s*[/|]?\\s*RW\\b', ['KEL\\s*[/|]?\\s*DESA\\b', 'KELURAHAN\\b', 'DESA\\b', 'KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
   const rtRw = rtRwText.match(/(\d{1,3})\s*[/|]\s*(\d{1,3})/);
   const kelurahan = captureField('(?:KEL\\s*[/|]?\\s*DESA|KELURAHAN|DESA)\\b', ['KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
@@ -66,7 +82,12 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
   const province = captureField('PROVINSI\\b', ['KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'NIK\\b', 'NAMA\\b']);
   const gender = captureField('JENIS\\s*KELAMIN', ['GOL\\.?\\s*DARAH', 'ALAMAT\\b', 'RT\\s*[/|]?\\s*RW\\b', 'AGAMA\\b']);
   const maritalStatus = captureField('STATUS\\s*PERKAWINAN', ['PEKERJAAN\\b', 'KEWARGANEGARAAN\\b', 'BERLAKU\\s*HINGGA']);
-  const occupation = captureField('PEKERJAAN\\b', ['KEWARGANEGARAAN\\b', 'BERLAKU\\s*HINGGA', 'SEUMUR\\s*HIDUP']);
+  const occupationText = captureField('PEKERJAAN\\b', ['KEWARGANEGARAAN\\b', 'BERLAKU\\s*HINGGA', 'SEUMUR\\s*HIDUP']);
+  const occupationCandidate = occupationText
+    .split(/(?:—|–|―|_{2,}|-{2,})/)
+    .map(value => value.replace(/^[^A-Z]+|[^A-Z/(). -]+$/g, '').trim())
+    .find(value => value.length >= 2 && /^[A-Z][A-Z /().-]*$/.test(value));
+  const occupation = occupationCandidate && occupationCandidate.length <= 60 ? occupationCandidate : '';
   const salutation = /LAKI[- ]LAKI/.test(gender)
     ? 'Tuan'
     : /PEREMPUAN/.test(gender)
@@ -139,7 +160,7 @@ export const readKtpLocally = async (
         address: { ...alternateFields.address, ...fields.address },
       };
     }
-    if (!fields.nik && !fields.name) throw new Error('Tulisan KTP belum terbaca. Coba foto lebih terang, lurus, dan dekat.');
+    if (!fields.nik && !fields.name) throw new Error('NIK/nama belum terbaca dengan cukup yakin. Coba foto lebih terang dan lurus, lalu periksa atau isi data secara manual.');
     return fields;
   } finally {
     await worker.terminate();
