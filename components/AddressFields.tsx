@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Search, ChevronDown, X } from 'lucide-react';
+import { findRegion, loadRegions, type RegionLevel, type RegionOption } from '../src/utils/addressRegions';
 import { Address } from '../types';
 import { toTitleCase } from '../utils/formatters';
 
@@ -346,6 +347,20 @@ export const DomicileSelector: React.FC<{
   );
 };
 
+function useRegionOptions(level: RegionLevel, parentId = '') {
+  const [list, setList] = useState<{ parentId: string; options: RegionOption[] }>();
+  const enabled = level === 'provinsi' || Boolean(parentId);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    loadRegions(level, parentId)
+      .then(options => { if (active) setList({ parentId, options }); })
+      .catch(() => { if (active) setList({ parentId, options: [] }); });
+    return () => { active = false; };
+  }, [enabled, level, parentId]);
+  return enabled && list?.parentId === parentId ? list.options : undefined;
+}
+
 // Grouped region selector for full addresses
 export const IndoRegionSelector: React.FC<{
   address: Address;
@@ -354,13 +369,14 @@ export const IndoRegionSelector: React.FC<{
   hideStreetAndRT?: boolean;
   disabled?: boolean;
 }> = ({ address, onUpdate, accentColor = 'indigo', hideStreetAndRT = false, disabled = false }) => {
-  const [provinces, setProvinces] = useState<{ id: string; name: string }[]>([]);
-  const [regencies, setRegencies] = useState<{ id: string; name: string }[]>([]);
-  const [districts, setDistricts] = useState<{ id: string; name: string }[]>([]);
-  const [villages, setVillages] = useState<{ id: string; name: string }[]>([]);
-
-  const [loading, setLoading] = useState({ p: false, r: false, d: false, v: false });
-  const [ids, setIds] = useState({ p: '', r: '', d: '' });
+  // Derive parent IDs from the current form, including a new OCR scan.
+  const provinces = useRegionOptions('provinsi');
+  const p = findRegion(provinces || [], address.province)?.id;
+  const regencies = useRegionOptions('kabupaten', p);
+  const r = findRegion(regencies || [], address.city)?.id;
+  const districts = useRegionOptions('kecamatan', r);
+  const d = findRegion(districts || [], address.kecamatan)?.id;
+  const villages = useRegionOptions('kelurahan', d);
 
   const isRegency = address.city?.toLowerCase().includes('kabupaten');
   const villageLabel = isRegency ? 'Desa' : 'Kelurahan/Desa';
@@ -373,72 +389,6 @@ export const IndoRegionSelector: React.FC<{
     blue: 'focus:ring-blue-500',
     rose: 'focus:ring-rose-500'
   };
-
-  useEffect(() => {
-    const fetchProvinces = async () => {
-      setLoading(prev => ({ ...prev, p: true }));
-      try {
-        const res = await fetch('https://ibnux.github.io/data-indonesia/provinsi.json');
-        const data = await res.json();
-        setProvinces(data.map((item: any) => ({ ...item, name: toTitleCase(item.nama) })));
-      } catch (err) { console.error(err); } 
-      finally { setLoading(prev => ({ ...prev, p: false })); }
-    };
-    fetchProvinces();
-  }, []);
-
-  useEffect(() => {
-    if (address.province && !ids.p && provinces.length > 0) {
-      const p = provinces.find(x => x.name.toUpperCase() === address.province?.toUpperCase());
-      if (p) setIds(prev => ({ ...prev, p: p.id }));
-    }
-  }, [address.province, provinces]);
-
-  useEffect(() => {
-    if (!ids.p) { setRegencies([]); return; }
-    fetch(`https://ibnux.github.io/data-indonesia/kabupaten/${ids.p}.json`)
-      .then(res => res.json())
-      .then(data => setRegencies(data.map((item: any) => ({ ...item, name: toTitleCase(item.nama) }))));
-  }, [ids.p]);
-
-  useEffect(() => {
-    if (address.city && !ids.r && regencies.length > 0) {
-      const r = regencies.find(x => x.name.toUpperCase() === address.city?.toUpperCase());
-      if (r) setIds(prev => ({ ...prev, r: r.id }));
-    }
-  }, [address.city, regencies, ids.r]);
-
-  useEffect(() => {
-    if (!ids.r) { setDistricts([]); return; }
-    fetch(`https://ibnux.github.io/data-indonesia/kecamatan/${ids.r}.json`)
-      .then(res => res.json())
-      .then(data => setDistricts(data.map((item: any) => ({ ...item, name: toTitleCase(item.nama) }))));
-  }, [ids.r]);
-
-  useEffect(() => {
-    if (address.kecamatan && !ids.d && districts.length > 0) {
-      const d = districts.find(x => x.name.toUpperCase() === address.kecamatan?.toUpperCase());
-      if (d) setIds(prev => ({ ...prev, d: d.id }));
-    }
-  }, [address.kecamatan, districts, ids.d]);
-
-  useEffect(() => {
-    if (!ids.d) { setVillages([]); return; }
-    fetch(`https://ibnux.github.io/data-indonesia/kelurahan/${ids.d}.json`)
-      .then(res => res.json())
-      .then(data => {
-         let vills = data.map((item: any) => ({ ...item, name: toTitleCase(item.nama) }));
-         // HOTFIX for missing Srengseng
-         const districtName = districts.find(d => d.id === ids.d)?.name;
-         if (districtName?.toUpperCase() === 'KEMBANGAN' || ids.d === '3174010') {
-            if (!vills.find((v: any) => v.name.toUpperCase() === 'SRENGSENG')) {
-                vills.push({ id: '3174010002', name: 'Srengseng' });
-            }
-         }
-         vills.sort((a: any, b: any) => a.name.localeCompare(b.name));
-         setVillages(vills);
-      });
-  }, [ids.d]);
 
   return (
     <div className="space-y-4">
@@ -474,13 +424,12 @@ export const IndoRegionSelector: React.FC<{
           <SearchableSelect 
             label="Provinsi"
             value={address?.province || ''}
-            options={provinces}
-            loading={loading.p}
+            options={provinces || []}
+            loading={!provinces}
             disabled={disabled}
             placeholder="Pilih Provinsi"
             accentColor={accentColor}
             onChange={(opt) => {
-              setIds({ p: opt?.id || '', r: '', d: '' });
               onUpdate({ province: opt?.name || '', city: '', kecamatan: '', kelurahan: '' });
             }}
           />
@@ -490,12 +439,11 @@ export const IndoRegionSelector: React.FC<{
           <SearchableSelect 
             label="Kabupaten/Kota"
             value={address?.city || ''}
-            disabled={disabled || !ids.p}
-            options={regencies}
+            disabled={disabled || !p}
+            options={regencies || []}
             placeholder="Pilih Kabupaten/Kota"
             accentColor={accentColor}
             onChange={(opt) => {
-              setIds(prev => ({ ...prev, r: opt?.id || '', d: '' }));
               onUpdate({ city: opt?.name || '', kecamatan: '', kelurahan: '' });
             }}
           />
@@ -505,12 +453,11 @@ export const IndoRegionSelector: React.FC<{
           <SearchableSelect 
             label="Kecamatan"
             value={address?.kecamatan || ''}
-            disabled={disabled || !ids.r}
-            options={districts}
+            disabled={disabled || !r}
+            options={districts || []}
             placeholder="Pilih Kecamatan"
             accentColor={accentColor}
             onChange={(opt) => {
-              setIds(prev => ({ ...prev, d: opt?.id || '' }));
               onUpdate({ kecamatan: opt?.name || '', kelurahan: '' });
             }}
           />
@@ -520,8 +467,8 @@ export const IndoRegionSelector: React.FC<{
           <SearchableSelect 
             label={villageLabel}
             value={address?.kelurahan || ''}
-            disabled={disabled || !ids.d}
-            options={villages}
+            disabled={disabled || !d}
+            options={villages || []}
             placeholder={`Pilih ${villageLabel}`}
             accentColor={accentColor}
             onChange={(opt) => {

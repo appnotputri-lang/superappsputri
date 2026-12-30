@@ -30,6 +30,7 @@ export const ShareholderModal: React.FC<ShareholderModalProps> = ({
   globalSharePrice
 }) => {
   const [isSaving, setIsSaving] = React.useState(false);
+  const [readingKtp, setReadingKtp] = React.useState(false);
   const [ktpFile, setKtpFile] = React.useState<File | null>(null);
   const [zoom, setZoom] = React.useState(100);
   const [rotation, setRotation] = React.useState(0);
@@ -92,7 +93,7 @@ export const ShareholderModal: React.FC<ShareholderModalProps> = ({
   };
 
   const handleSave = async () => {
-    if (!editingShareholder || isSaving) return;
+    if (!editingShareholder || isSaving || readingKtp) return;
     setIsSaving(true);
     try {
       const savedShareholder = ktpFile
@@ -126,7 +127,7 @@ export const ShareholderModal: React.FC<ShareholderModalProps> = ({
           </button>
           <button 
             type="button" 
-            disabled={isSaving} 
+            disabled={isSaving || readingKtp}
             onClick={handleSave} 
             className="px-7 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg font-bold text-xs sm:text-sm transition-all shadow-sm cursor-pointer disabled:opacity-50 flex items-center gap-2"
           >
@@ -175,6 +176,7 @@ export const ShareholderModal: React.FC<ShareholderModalProps> = ({
           isCv={data?.clientType === 'CV' || data?.companyType === 'CV'}
           excludeCompanyIdOrName={excludeCompanyIdOrName || data?.selectedProfileId || data?.id || data?.companyName}
           onKtpFileSelected={setKtpFile}
+          onReadingKtp={setReadingKtp}
           onChooseKtp={() => document.getElementById('shareholder-ktp-input')?.click()}
           selectedKtpFile={ktpFile}
           ktpRereadRef={ktpRereadRef}
@@ -185,7 +187,7 @@ export const ShareholderModal: React.FC<ShareholderModalProps> = ({
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 text-base font-bold text-slate-800"><ImageIcon className="h-5 w-5 text-blue-700" /> Preview KTP</h3>
               <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${ktpFile || editingShareholder.ktpDriveFileId ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
-                {ktpFile ? 'Foto dipilih' : editingShareholder.ktpDriveFileId ? 'Tersimpan di Drive' : 'Belum ada foto'}
+                {readingKtp ? 'Membaca KTP…' : ktpFile ? 'Foto dipilih' : editingShareholder.ktpDriveFileId ? 'Tersimpan di Drive' : 'Belum ada foto'}
               </span>
             </div>
             <div className="mb-3 flex flex-wrap items-center gap-2 border-y border-slate-100 py-2">

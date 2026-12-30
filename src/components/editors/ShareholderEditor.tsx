@@ -8,6 +8,7 @@ import { useDocumentRuntime } from '../../domain/company/useDocumentRuntime';
 import { CorporateShareholderService, CorporateStakeholderParty } from '../../services/CorporateShareholderService';
 import { CompanyService } from '../../services/CompanyService';
 import { readKtpLocally } from '../../utils/ktpOcr';
+import { resolveKtpRegions } from '../../utils/addressRegions';
 
 interface Props {
   shareholder: Shareholder;
@@ -30,6 +31,7 @@ interface Props {
   excludeCompanyIdOrName?: string;
   isCv?: boolean;
   onKtpFileSelected?: (file: File) => void;
+  onReadingKtp?: (reading: boolean) => void;
   onChooseKtp?: () => void;
   selectedKtpFile?: File | null;
   ktpRereadRef?: React.MutableRefObject<(() => void) | null>;
@@ -56,6 +58,7 @@ const ShareholderEditor: React.FC<Props> = ({
   excludeCompanyIdOrName,
   isCv = false,
   onKtpFileSelected,
+  onReadingKtp,
   onChooseKtp,
   selectedKtpFile,
   ktpRereadRef
@@ -110,49 +113,113 @@ const ShareholderEditor: React.FC<Props> = ({
   const [isReadingKtp, setIsReadingKtp] = React.useState(false);
   const [ktpOcrProgress, setKtpOcrProgress] = React.useState(0);
   const [ktpOcrMessage, setKtpOcrMessage] = React.useState('');
+  const currentHolder = React.useRef(shareholder);
+  currentHolder.current = shareholder;
+  const scanId = React.useRef(0);
+  type ScanFields = Partial<Omit<Shareholder, 'address'>> & { address?: Partial<Shareholder['address']> };
+  const previousScan = React.useRef<ScanFields>({});
+  const originalKtp = React.useRef<File | null>(null);
+  React.useEffect(() => {
+    previousScan.current = {};
+    originalKtp.current = null;
+    setIsReadingKtp(false);
+    setKtpOcrMessage('');
+    return () => { scanId.current++; onReadingKtp?.(false); };
+  }, [shareholder.id, onReadingKtp]);
 
   const handleReadKtp = async (file?: File) => {
-    if (!file) return;
-    if (file.type.startsWith('image/')) onKtpFileSelected?.(file);
+    if (!file || disabled || isReadingKtp) return;
+    const request = ++scanId.current;
+    const reread = file === selectedKtpFile;
+    const source = reread && originalKtp.current ? originalKtp.current : file;
     setIsReadingKtp(true);
+    onReadingKtp?.(true);
     setKtpOcrProgress(0);
     setKtpOcrMessage('Menyiapkan OCR lokal...');
     try {
-      const result = await readKtpLocally(file, (progress) => {
+      const result = await readKtpLocally(source, (progress) => {
+        if (request !== scanId.current) return;
         setKtpOcrProgress(progress);
         setKtpOcrMessage(`Membaca KTP di perangkat ini... ${progress}%`);
       });
-      onKtpFileSelected?.(result.imageFile);
+      if (request !== scanId.current) return;
       const fields = result.fields;
-      const updates: Partial<Shareholder> = {
-        nationalityType: 'WNI',
-        nationality: 'WNI',
-      };
-      if (fields.nikDateMismatch) updates.nik = '';
-      else if (fields.nik) updates.nik = fields.nik;
-      if (fields.name) updates.name = fields.name;
-      if (fields.birthCity) updates.birthCity = fields.birthCity;
-      if (fields.birthDate) updates.birthDate = fields.birthDate;
-      if (fields.salutation) updates.salutation = fields.salutation;
-      if (fields.occupation) updates.occupation = fields.occupation;
-      if (fields.address) {
-        updates.address = {
-          province: '', city: '', fullAddress: '', rt: '', rw: '', kelurahan: '', kecamatan: '',
-          ...shareholder.address,
-          ...fields.address,
-        };
+      if (!fields.nik && !fields.name && !fields.birthDate && !fields.address?.rt) {
+        setKtpOcrMessage('KTP belum terbaca. Data dan lampiran sebelumnya tetap dipakai. Pilih foto yang lebih jelas.');
+        return;
       }
+      setKtpOcrMessage('Mencocokkan wilayah dengan daftar pilihan...');
+      const { province, city, ...street } = fields.address || {};
+      const regions = await resolveKtpRegions(province, city, result.regions);
+      if (request !== scanId.current) return;
+      const current = currentHolder.current;
+      const previous = previousScan.current;
+      if (current.nik && fields.nik && current.nik !== fields.nik &&
+          (current.personId || current.nik !== previous.nik)) {
+        setKtpOcrMessage('NIK hasil baca berbeda dari NIK di formulir. Periksa kartu dan NIK sebelum mengganti data.');
+        return;
+      }
+      originalKtp.current = source;
+      onKtpFileSelected?.(result.imageFile);
+      const updates: Partial<Shareholder> = { nationalityType: 'WNI', nationality: 'WNI' };
+      const applied: ScanFields = {};
+      for (const key of ['nik', 'name', 'birthDate', 'birthCity', 'occupation', 'salutation'] as const) {
+        if (current[key] !== shareholder[key]) continue;
+        if (reread && current[key] && current[key] !== previous[key]) continue;
+        if (fields[key]) {
+          Object.assign(updates, { [key]: fields[key] });
+          Object.assign(applied, { [key]: fields[key] });
+        } else if (previous[key] && current[key] === previous[key]) {
+          if (reread) Object.assign(applied, { [key]: previous[key] });
+          else if (key !== 'salutation') Object.assign(updates, { [key]: '' });
+        }
+      }
+      const incoming = { fullAddress: street.fullAddress, rt: street.rt, rw: street.rw, ...regions };
+      const address = { ...current.address };
+      const appliedAddress: Partial<Shareholder['address']> = {};
+      let parentChanged = false;
+      for (const key of ['fullAddress', 'rt', 'rw', 'province', 'city', 'kecamatan', 'kelurahan'] as const) {
+        const manual = current.address?.[key] !== shareholder.address?.[key] ||
+          (reread && address[key] && address[key] !== previous.address?.[key]);
+        const region = ['province', 'city', 'kecamatan', 'kelurahan'].includes(key);
+        if (manual) {
+          if (region) break;
+          continue;
+        }
+        const oldValue = address[key];
+        if (incoming[key]) {
+          address[key] = appliedAddress[key] = incoming[key];
+        } else if (parentChanged || (!reread && oldValue && oldValue === previous.address?.[key])) {
+          address[key] = '';
+        } else if (oldValue && oldValue === previous.address?.[key]) {
+          appliedAddress[key] = oldValue;
+        }
+        if (region && oldValue !== address[key]) parentChanged = true;
+      }
+      updates.address = address;
+      previousScan.current = { ...applied, address: appliedAddress };
       onChange(updates);
-      const rotationMessage = result.rotation ? ` Foto diputar otomatis ${result.rotation}°. ` : ' ';
-      const cropMessage = result.cropped ? ' Area kartu KTP dipotong otomatis.' : '';
-      setKtpOcrMessage(fields.nikDateMismatch
-        ? 'NIK tidak cocok dengan tanggal lahir yang terbaca. NIK dikosongkan agar dapat diperiksa manual.'
-        : `${result.convertedFromPdf ? 'PDF halaman pertama diubah ke JPG.' : 'Foto KTP diproses.'}${cropMessage}${rotationMessage}Periksa kembali data sebelum menyimpan.`);
+      const missing = [
+        !fields.nik && 'NIK', !fields.name && 'nama', !fields.birthCity && 'tempat lahir',
+        !fields.birthDate && 'tanggal lahir', !fields.salutation && 'sapaan', !fields.occupation && 'pekerjaan',
+        !regions.kecamatan && 'kecamatan', !regions.kelurahan && 'desa/kelurahan',
+      ].filter(Boolean);
+      setKtpOcrMessage([
+        result.convertedFromPdf && 'Halaman pertama PDF diubah ke JPG.',
+        result.cropped && 'Kartu dipotong otomatis.',
+        result.rotation && `Foto diputar ${result.rotation}°.`,
+        fields.nikDateMismatch && 'NIK hasil baca tidak cocok dengan tanggal lahir.',
+        missing.length ? `Periksa dan lengkapi ${missing.join(', ')} sesuai KTP.` : 'Cocokkan data dengan KTP sebelum menyimpan.',
+      ].filter(Boolean).join(' '));
     } catch (error: any) {
+      if (request !== scanId.current) return;
       setKtpOcrMessage(error?.message || 'KTP gagal dibaca. Coba foto yang lebih jelas.');
     } finally {
-      setIsReadingKtp(false);
-      if (ktpFileInputRef.current) ktpFileInputRef.current.value = '';
+      if (request === scanId.current) {
+        setIsReadingKtp(false);
+        onReadingKtp?.(false);
+        if (ktpFileInputRef.current) ktpFileInputRef.current.value = '';
+      }
     }
   };
 
