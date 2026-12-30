@@ -83,7 +83,9 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
   if (birthMatch) {
     const [, , dateText] = birthMatch;
     const [day, month, year] = dateText.split(/[./-]/).map(Number);
-    if (day >= 1 && day <= 31 && month >= 1 && month <= 12) {
+    const parsedDate = new Date(Date.UTC(year, month - 1, day));
+    const validCalendarDate = parsedDate.getUTCFullYear() === year && parsedDate.getUTCMonth() === month - 1 && parsedDate.getUTCDate() === day;
+    if (year >= 1900 && year <= new Date().getFullYear() && validCalendarDate) {
       birthDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
   }
@@ -279,10 +281,36 @@ export const readKtpLocally = async (
     const score = (fields: KtpOcrFields) => (fields.nik ? 5 : 0) + (fields.name ? 4 : 0) + (fields.birthDate ? 3 : 0) + (fields.birthCity ? 2 : 0) + (fields.occupation ? 1 : 0) + (fields.address?.rt ? 1 : 0);
     const recognizeBest = async (source: File) => {
       await worker.setParameters({ tessedit_pageseg_mode: '6' });
-      const primary = parseKtpText((await worker.recognize(source)).data.text || '');
+      let primary = parseKtpText((await worker.recognize(source)).data.text || '');
       await worker.setParameters({ tessedit_pageseg_mode: '11' });
       const alternate = parseKtpText((await worker.recognize(source)).data.text || '');
-      return score(alternate) > score(primary) ? alternate : primary;
+      if (score(alternate) > score(primary)) primary = alternate;
+
+      // A larger grayscale pass helps Tesseract distinguish compact KTP print
+      // without sending the image to a remote OCR service.
+      const bitmap = await createImageBitmap(source);
+      const scale = Math.min(2.5, 2400 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (context) {
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const image = context.getImageData(0, 0, canvas.width, canvas.height);
+        for (let index = 0; index < image.data.length; index += 4) {
+          const luminance = image.data[index] * 0.299 + image.data[index + 1] * 0.587 + image.data[index + 2] * 0.114;
+          const contrasted = Math.max(0, Math.min(255, (luminance - 128) * 1.35 + 128));
+          image.data[index] = contrasted;
+          image.data[index + 1] = contrasted;
+          image.data[index + 2] = contrasted;
+        }
+        context.putImageData(image, 0, 0);
+        await worker.setParameters({ tessedit_pageseg_mode: '6' });
+        const enhanced = parseKtpText((await worker.recognize(canvas)).data.text || '');
+        if (score(enhanced) > score(primary)) primary = enhanced;
+      }
+      bitmap.close();
+      return primary;
     };
 
     let fields = await recognizeBest(image);
@@ -313,44 +341,33 @@ export const readKtpLocally = async (
     if (cardBitmap.width > cardBitmap.height) {
       const cardRegions = {
         nik: [0.22, 0.18, 0.56, 0.105],
-        name: [0.22, 0.265, 0.56, 0.12],
-        birth: [0.22, 0.35, 0.56, 0.105],
-        address: [0.22, 0.425, 0.56, 0.09],
-        rtRw: [0.27, 0.49, 0.46, 0.085],
-        village: [0.27, 0.535, 0.46, 0.085],
-        district: [0.27, 0.58, 0.46, 0.085],
-        occupation: [0.22, 0.69, 0.56, 0.09],
       } as const;
-      await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 /|.,\'-' });
+      await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789OoIl|' });
       for (const [field, [x, y, width, height]] of Object.entries(cardRegions)) {
         const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(cardBitmap.width * width));
-        canvas.height = Math.max(1, Math.round(cardBitmap.height * height));
+        const cropWidth = Math.max(1, Math.round(cardBitmap.width * width));
+        const cropHeight = Math.max(1, Math.round(cardBitmap.height * height));
+        canvas.width = cropWidth * 3;
+        canvas.height = cropHeight * 3;
         const context = canvas.getContext('2d');
         if (!context) continue;
         context.drawImage(
           cardBitmap,
-          Math.round(cardBitmap.width * x), Math.round(cardBitmap.height * y), canvas.width, canvas.height,
+          Math.round(cardBitmap.width * x), Math.round(cardBitmap.height * y), cropWidth, cropHeight,
           0, 0, canvas.width, canvas.height
         );
         regionText[field] = (await worker.recognize(canvas)).data.text || '';
       }
     }
     cardBitmap.close();
-    const zoneFields = parseKtpText(
-      `NIK ${regionText.nik || ''} NAMA ${regionText.name || ''} TEMPAT/TGL LAHIR ${regionText.birth || ''} ` +
-      `ALAMAT ${regionText.address || ''} RT/RW ${regionText.rtRw || ''} KEL/DESA ${regionText.village || ''} ` +
-      `KECAMATAN ${regionText.district || ''} PEKERJAAN ${regionText.occupation || ''}`
-    );
+    // The first fixed strips proved too sensitive to small differences in
+    // crop alignment, so they must not replace full-card name/date/address
+    // results. The NIK row is isolated because it has a strict 16-digit shape.
+    const zoneNik = parseKtpText(`NIK ${regionText.nik || ''}`);
     fields = {
       ...fields,
-      name: zoneFields.name || fields.name,
-      birthCity: zoneFields.birthCity || fields.birthCity,
-      birthDate: zoneFields.birthDate || fields.birthDate,
-      occupation: zoneFields.occupation || fields.occupation,
-      nik: zoneFields.nikDateMismatch ? undefined : (zoneFields.nik || fields.nik),
-      nikDateMismatch: Boolean(zoneFields.nikDateMismatch || fields.nikDateMismatch),
-      address: { ...fields.address, ...zoneFields.address },
+      nik: zoneNik.nik || fields.nik,
+      nikDateMismatch: zoneNik.nik ? false : fields.nikDateMismatch,
     };
     if (!fields.nik && !fields.name) throw new Error('NIK/nama belum terbaca dengan cukup yakin. Coba foto lebih terang dan lurus, lalu periksa atau isi data secara manual.');
     return { fields, imageFile: bestImage, rotation: bestRotation, convertedFromPdf, cropped: cropResult.cropped };
