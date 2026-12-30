@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { UploadSkButton } from './UploadSkButton';
 import { CompanyFormProps } from '../types/company.types';
 import { OperationType } from '../../../../src/lib/firebase';
 import {
@@ -115,6 +116,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
               Preview
             </button>
           )}
+          <UploadSkButton data={data} updateData={updateData} />
         </div>
         <button 
           disabled={isSaving}
