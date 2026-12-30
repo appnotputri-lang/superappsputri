@@ -16,6 +16,17 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
 }) => {
   const isCv = data.clientType === 'CV' || data.companyType === 'CV';
   const isSaya = (name?: string) => !!name && name.toUpperCase().includes('NUKANTINI PUTRI PARINCHA');
+  const capitalFields = (r: any) => {
+    const person = (r.people || []).find((x: any) => x.shares > 0 && x.total > 0);
+    const price = person ? Math.round(person.total / person.shares) : 0;
+    return {
+      ...(r.capitalBase ? { originalCapitalBase: r.capitalBase, targetCapitalBase: r.capitalBase } : {}),
+      ...(r.capitalIssued && !data.originalCapitalPaid ? { originalCapitalPaid: r.capitalIssued, targetCapitalPaid: r.capitalIssued } : {}),
+      ...(price > 0 && !data.originalSharePrice ? { originalSharePrice: price } : {}),
+      ...(price > 0 && r.capitalBase ? { originalAuthorizedShares: Math.floor(r.capitalBase / price) } : {}),
+      ...(price > 0 && r.capitalIssued ? { originalTotalShares: Math.floor(r.capitalIssued / price) } : {}),
+    };
+  };
   const notaryFields = (r: any) => isSaya(r.notaryName)
     ? { notary: 'Nukantini Putri Parincha', notaryTitle: 'Sarjana Hukum, Magister Kenotariatan', notaryDomicile: 'Kabupaten Bandung Barat' }
     : { notary: r.notaryName, notaryTitle: r.notaryTitle, notaryDomicile: r.notaryDomicile };
@@ -41,8 +52,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                     ...(r.skDate ? { establishmentSkDate: r.skDate } : {}),
                     ...(r.companyName && !data.companyName ? { companyName: r.companyName } : {}),
                     ...(r.domicile && !data.domicile ? { domicile: r.domicile } : {}),
-                    ...(r.capitalBase ? { originalCapitalBase: r.capitalBase, targetCapitalBase: r.capitalBase } : {}),
-                    ...(r.capitalIssued && !data.originalCapitalPaid ? { originalCapitalPaid: r.capitalIssued, targetCapitalPaid: r.capitalIssued } : {}),
+                    ...capitalFields(r),
                   });
                 } catch { /* SK tidak terbaca, isi manual */ }
                 e.target.value = '';
@@ -417,8 +427,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                       };
                       updateData({
                         amendmentDeeds: newList,
-                        ...(r.capitalBase ? { originalCapitalBase: r.capitalBase, targetCapitalBase: r.capitalBase } : {}),
-                        ...(r.capitalIssued && !data.originalCapitalPaid ? { originalCapitalPaid: r.capitalIssued, targetCapitalPaid: r.capitalIssued } : {}),
+                        ...capitalFields(r),
                       });
                     } catch { /* tidak terbaca, isi manual */ }
                     e.target.value = '';
