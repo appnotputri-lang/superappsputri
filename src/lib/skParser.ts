@@ -43,7 +43,8 @@ export function parseSkText(raw: string): SkParseResult {
     if (sp) out.skNumber = sp[1].toUpperCase();
   }
 
-  const company = text.match(/PERSEROAN TERBATAS\s+(PT\s+[A-Z][A-Z ]+?)\s+Menimbang/i);
+  const company = text.match(/PERSEROAN TERBATAS\s+(PT\s+[A-Z][A-Z ]+?)\s+Menimbang/i)
+    || text.match(/Perubahan Data Perseroan\s+(PT\s+[A-Z][A-Z ]+?)\s+Sesuai/i);
   if (company) out.companyName = company[1].trim();
 
   const deed = text.match(/Akta(?: Notaris)? Nomor\s+(\d+)\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})\s+yang dibuat oleh\s+(?:Notaris\s+)?([A-Z][A-Z. ]+?),\s*([A-Z., ]+?)(?:\s+tentang|,\s*berkedudukan)/i);

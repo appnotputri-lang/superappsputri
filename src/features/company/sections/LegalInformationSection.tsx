@@ -163,16 +163,23 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                   if (!file) return;
                   try {
                     const r = await readSkPdf(file);
+                    const norm = (v?: string) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    const warnings: string[] = [];
+                    if (r.companyName && data.companyName && norm(r.companyName) !== norm(data.companyName)) warnings.push(`Nama PT di dokumen (${r.companyName}) tidak sesuai nama PT di form (${data.companyName}).`);
+                    if (r.deedNumber && deed.number && norm(r.deedNumber) !== norm(deed.number)) warnings.push(`Nomor akta di dokumen (${r.deedNumber}) tidak sesuai form (${deed.number}), tidak ditimpa.`);
+                    if (warnings.length) alert('Peringatan:\n' + warnings.join('\n'));
                     const newList = [...(data.amendmentDeeds || [])];
                     const docs = [...(deed.skSpDocuments || [])];
-                    if (r.skNumber) docs.push({ id: crypto.randomUUID(), type: r.skNumber.includes('AH.01.03') ? 'SP' : 'SK', number: r.skNumber, date: r.skDate || '' });
+                    if (r.skNumber && !docs.some((d: any) => norm(d.number) === norm(r.skNumber))) {
+                      docs.push({ id: crypto.randomUUID(), type: r.skNumber.includes('AH.01.03') ? 'SP' : 'SK', number: r.skNumber, date: r.skDate || '' });
+                    }
                     newList[index] = {
                       ...deed,
-                      ...(r.deedNumber ? { number: r.deedNumber } : {}),
-                      ...(r.deedDate ? { date: r.deedDate } : {}),
-                      ...(r.notaryName ? { notary: r.notaryName } : {}),
-                      ...(r.notaryTitle ? { notaryTitle: r.notaryTitle } : {}),
-                      ...(r.notaryDomicile ? { notaryDomicile: r.notaryDomicile } : {}),
+                      ...(!deed.number && r.deedNumber ? { number: r.deedNumber } : {}),
+                      ...(!deed.date && r.deedDate ? { date: r.deedDate } : {}),
+                      ...(!deed.notary && r.notaryName ? { notary: r.notaryName } : {}),
+                      ...(!deed.notaryTitle && r.notaryTitle ? { notaryTitle: r.notaryTitle } : {}),
+                      ...(!deed.notaryDomicile && r.notaryDomicile ? { notaryDomicile: r.notaryDomicile } : {}),
                       skSpDocuments: docs,
                     };
                     updateData({ amendmentDeeds: newList });
