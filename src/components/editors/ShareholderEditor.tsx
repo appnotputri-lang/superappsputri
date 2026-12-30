@@ -1,12 +1,13 @@
 import React from 'react';
 import { Shareholder, CompanyProfile } from '../../../types';
-import { User, Banknote, Globe, ShieldCheck, MapPin, Coins, History, Zap, Info, Briefcase, UserPlus, ArrowRightLeft, Users, Plus, Trash2, Loader2, AlertCircle, RefreshCw, Building2, CheckCircle2, Search, X } from 'lucide-react';
+import { User, Banknote, Globe, ShieldCheck, MapPin, Coins, History, Zap, Info, Briefcase, UserPlus, ArrowRightLeft, Users, Plus, Trash2, Loader2, AlertCircle, RefreshCw, Building2, CheckCircle2, Search, X, ScanLine } from 'lucide-react';
 import { formatCurrency, numberToWords, formatInputNumber, parseFormattedNumber } from '../../../utils/formatters';
 import { IndoRegionSelector } from '../../../components/AddressFields';
 import { searchShareholderByNIKClient } from '../../lib/firebase';
 import { useDocumentRuntime } from '../../domain/company/useDocumentRuntime';
 import { CorporateShareholderService, CorporateStakeholderParty } from '../../services/CorporateShareholderService';
 import { CompanyService } from '../../services/CompanyService';
+import { readKtpLocally } from '../../utils/ktpOcr';
 
 interface Props {
   shareholder: Shareholder;
@@ -97,6 +98,45 @@ const ShareholderEditor: React.FC<Props> = ({
   const [searchStatus, setSearchStatus] = React.useState('');
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = React.useState(false);
   const [profileSearchQuery, setProfileSearchQuery] = React.useState('');
+  const ktpFileInputRef = React.useRef<HTMLInputElement>(null);
+  const [isReadingKtp, setIsReadingKtp] = React.useState(false);
+  const [ktpOcrProgress, setKtpOcrProgress] = React.useState(0);
+  const [ktpOcrMessage, setKtpOcrMessage] = React.useState('');
+
+  const handleReadKtp = async (file?: File) => {
+    if (!file) return;
+    setIsReadingKtp(true);
+    setKtpOcrProgress(0);
+    setKtpOcrMessage('Menyiapkan OCR lokal...');
+    try {
+      const fields = await readKtpLocally(file, (progress) => {
+        setKtpOcrProgress(progress);
+        setKtpOcrMessage(`Membaca KTP di perangkat ini... ${progress}%`);
+      });
+      const updates: Partial<Shareholder> = {
+        nationalityType: 'WNI',
+        nationality: 'WNI',
+      };
+      if (fields.nik) updates.nik = fields.nik;
+      if (fields.name) updates.name = fields.name;
+      if (fields.birthCity) updates.birthCity = fields.birthCity;
+      if (fields.birthDate) updates.birthDate = fields.birthDate;
+      if (fields.address) {
+        updates.address = {
+          province: '', city: '', fullAddress: '', rt: '', rw: '', kelurahan: '', kecamatan: '',
+          ...shareholder.address,
+          ...fields.address,
+        };
+      }
+      onChange(updates);
+      setKtpOcrMessage('Data terbaca. Periksa kembali NIK dan identitas sebelum menyimpan.');
+    } catch (error: any) {
+      setKtpOcrMessage(error?.message || 'KTP gagal dibaca. Coba foto yang lebih jelas.');
+    } finally {
+      setIsReadingKtp(false);
+      if (ktpFileInputRef.current) ktpFileInputRef.current.value = '';
+    }
+  };
 
   const maxPossible = totalSharesAllowed - otherAllocated;
   
@@ -733,6 +773,27 @@ const ShareholderEditor: React.FC<Props> = ({
           <div className="col-span-12 sm:col-span-5 md:col-span-4">
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-semibold text-slate-700">NIK <span className="text-red-500 font-bold">*</span></label>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={ktpFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  disabled={disabled || isReadingKtp}
+                  onChange={(event) => handleReadKtp(event.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  onClick={() => ktpFileInputRef.current?.click()}
+                  disabled={disabled || isReadingKtp}
+                  className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2 py-1 text-[10px] font-bold text-teal-800 hover:bg-teal-100 disabled:cursor-wait disabled:opacity-60"
+                  title="Baca KTP secara lokal di perangkat ini"
+                >
+                  {isReadingKtp ? <Loader2 className="h-3 w-3 animate-spin" /> : <ScanLine className="h-3 w-3" />}
+                  {isReadingKtp ? 'Membaca...' : 'Baca KTP'}
+                </button>
+              </div>
               {shareholder.personId && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                   <ShieldCheck className="w-3 h-3 text-emerald-600" />
@@ -740,6 +801,7 @@ const ShareholderEditor: React.FC<Props> = ({
                 </span>
               )}
             </div>
+            <p className="mb-2 text-[10px] text-slate-500">Foto diproses lokal di browser dan tidak disimpan.</p>
             <input 
               type="text" 
               value={shareholder.nik || ''} 
@@ -758,6 +820,12 @@ const ShareholderEditor: React.FC<Props> = ({
             />
             {searchStatus && (
               <div className="text-[10px] text-teal-600 font-bold mt-1">{searchStatus}</div>
+            )}
+            {ktpOcrMessage && (
+              <div className={`mt-1 text-[10px] font-semibold ${isReadingKtp ? 'text-teal-700' : 'text-slate-600'}`} aria-live="polite">
+                {ktpOcrMessage}
+                {isReadingKtp && <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-teal-100"><div className="h-full rounded-full bg-teal-600 transition-all" style={{ width: `${Math.max(6, ktpOcrProgress)}%` }} /></div>}
+              </div>
             )}
 
             {inCompanyDuplicate && (
