@@ -158,35 +158,6 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
           <div key={deed.id} className="border border-slate-200 rounded-sm p-4 space-y-4 bg-white/50 relative">
             <div className="flex justify-between items-center border-b border-slate-200 pb-2 mb-2">
               <h3 className="font-bold text-[13px] text-slate-800 uppercase tracking-tight">Akta Perubahan {index + 1}</h3>
-              <label className="ml-auto mr-2 inline-flex items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100 cursor-pointer">
-                <Upload size={14} /> Upload SK / SP
-                <input type="file" accept="application/pdf,.pdf" className="hidden" onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  try {
-                    const r = await readSkPdf(file);
-                    const norm = (v?: string) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    const warnings: string[] = [];
-                    if (r.companyName && data.companyName && norm(r.companyName) !== norm(data.companyName)) warnings.push(`Nama PT di dokumen (${r.companyName}) tidak sesuai nama PT di form (${data.companyName}).`);
-                    if (r.deedNumber && deed.number && norm(r.deedNumber) !== norm(deed.number)) warnings.push(`Nomor akta di dokumen (${r.deedNumber}) tidak sesuai form (${deed.number}), tidak ditimpa.`);
-                    if (warnings.length) alert('Peringatan:\n' + warnings.join('\n'));
-                    const newList = [...(data.amendmentDeeds || [])];
-                    const docs = [...(deed.skSpDocuments || [])];
-                    if (r.skNumber && !docs.some((d: any) => norm(d.number) === norm(r.skNumber))) {
-                      docs.push({ id: crypto.randomUUID(), type: r.skNumber.includes('AH.01.03') ? 'SP' : 'SK', number: r.skNumber, date: r.skDate || '' });
-                    }
-                    newList[index] = {
-                      ...deed,
-                      ...(!deed.number && r.deedNumber ? { number: r.deedNumber } : {}),
-                      ...(!deed.date && r.deedDate ? { date: r.deedDate } : {}),
-                      ...(!deed.notary && r.notaryName ? notaryFields(r) : {}),
-                      skSpDocuments: docs,
-                    };
-                    updateData({ amendmentDeeds: newList });
-                  } catch { /* tidak terbaca, isi manual */ }
-                  e.target.value = '';
-                }} />
-              </label>
               <button 
                 onClick={() => {
                   const newList = (data.amendmentDeeds || []).filter((d: any) => d.id !== deed.id);
@@ -402,6 +373,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                   <div className="text-[11px] text-slate-400 italic mb-2">Belum ada SK/SP yang ditambahkan.</div>
                 )}
 
+                <div className="flex items-center gap-2">
                 <button 
                   onClick={() => {
                     const newList = [...(data.amendmentDeeds || [])];
@@ -413,6 +385,41 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                 >
                   <Plus size={12} /> TAMBAH SK / SP
                 </button>
+                {(deed.skSpDocuments || []).length > 0 && (
+                <label className="inline-flex items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100 cursor-pointer">
+                  <Upload size={14} /> Upload SK / SP
+                  <input type="file" accept="application/pdf,.pdf" className="hidden" onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const r = await readSkPdf(file);
+                      const norm = (v?: string) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                      const warnings: string[] = [];
+                      if (r.companyName && data.companyName && norm(r.companyName) !== norm(data.companyName)) warnings.push(`Nama PT di dokumen (${r.companyName}) tidak sesuai nama PT di form (${data.companyName}).`);
+                      if (r.deedNumber && deed.number && norm(r.deedNumber) !== norm(deed.number)) warnings.push(`Nomor akta di dokumen (${r.deedNumber}) tidak sesuai form (${deed.number}), tidak ditimpa.`);
+                      if (warnings.length) alert('Peringatan:\n' + warnings.join('\n'));
+                      const newList = [...(data.amendmentDeeds || [])];
+                      const docs = [...(deed.skSpDocuments || [])];
+                      const emptyIdx = docs.findIndex((d: any) => !d.number);
+                      if (r.skNumber && emptyIdx >= 0) {
+                        docs[emptyIdx] = { ...docs[emptyIdx], type: r.skNumber.includes('AH.01.03') ? 'SP' : 'SK', number: r.skNumber, date: r.skDate || docs[emptyIdx].date || '' };
+                      } else if (r.skNumber && !docs.some((d: any) => norm(d.number) === norm(r.skNumber))) {
+                        docs.push({ id: crypto.randomUUID(), type: r.skNumber.includes('AH.01.03') ? 'SP' : 'SK', number: r.skNumber, date: r.skDate || '' });
+                      }
+                      newList[index] = {
+                        ...deed,
+                        ...(!deed.number && r.deedNumber ? { number: r.deedNumber } : {}),
+                        ...(!deed.date && r.deedDate ? { date: r.deedDate } : {}),
+                        ...(!deed.notary && r.notaryName ? notaryFields(r) : {}),
+                        skSpDocuments: docs,
+                      };
+                      updateData({ amendmentDeeds: newList });
+                    } catch { /* tidak terbaca, isi manual */ }
+                    e.target.value = '';
+                  }} />
+                </label>
+                )}
+                </div>
               </div>
             </div>
           </div>
