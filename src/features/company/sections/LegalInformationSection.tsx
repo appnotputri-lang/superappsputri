@@ -27,6 +27,17 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
       ...(price > 0 && r.capitalIssued ? { originalTotalShares: Math.floor(r.capitalIssued / price) } : {}),
     };
   };
+  const peopleFields = (r: any) => {
+    if (!r.people?.length || (data.shareholders || []).length > 0) return {};
+    return { shareholders: r.people.map((x: any) => ({
+      id: crypto.randomUUID(),
+      name: x.name,
+      sharesOwned: x.shares,
+      isManagement: !!x.position,
+      managementPosition: x.position || '',
+      shareClassification: '',
+    })) };
+  };
   const notaryFields = (r: any) => isSaya(r.notaryName)
     ? { notary: 'Nukantini Putri Parincha', notaryTitle: 'Sarjana Hukum, Magister Kenotariatan', notaryDomicile: 'Kabupaten Bandung Barat' }
     : { notary: r.notaryName, notaryTitle: r.notaryTitle, notaryDomicile: r.notaryDomicile };
@@ -54,6 +65,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                     ...(r.domicile && !data.domicile ? { domicile: r.domicile } : {}),
                     ...(r.npwp && !data.npwp ? { npwp: r.npwp } : {}),
                     ...capitalFields(r),
+                    ...peopleFields(r),
                   });
                 } catch { /* SK tidak terbaca, isi manual */ }
                 e.target.value = '';
@@ -429,6 +441,8 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                       updateData({
                         amendmentDeeds: newList,
                         ...capitalFields(r),
+                        ...peopleFields(r),
+                    ...peopleFields(r),
                         ...(r.npwp && !data.npwp ? { npwp: r.npwp } : {}),
                       });
                     } catch { /* tidak terbaca, isi manual */ }
