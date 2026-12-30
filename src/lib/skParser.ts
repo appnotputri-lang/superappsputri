@@ -77,10 +77,10 @@ export function parseSkText(raw: string): SkParseResult {
   if (issued) out.capitalIssued = money(issued[1]);
 
   // Tabel lampiran: NAMA | JABATAN | - | lembar Rp total
-  const rowRe = /([A-Z][A-Z ]{2,}?)\s+(KOMISARIS UTAMA|KOMISARIS|DIREKTUR UTAMA|DIREKTUR)\s+-?\s*([\d.]+)\s+Rp\.?\s*([\d.]+)/g;
+  const rowRe = /([A-Z][A-Z .,]{2,}?)\s+(KOMISARIS UTAMA|KOMISARIS|DIREKTUR UTAMA|DIREKTUR)\s*-?\s*([\d.]+)\s+Rp\.?\s*([\d.]+)/g;
   let m: RegExpExecArray | null;
   while ((m = rowRe.exec(text)) !== null) {
-    const name = m[1].replace(/^.*?(?:Total|Direksi)\s+/i, '').trim();
+    const name = m[1].replace(/^.*?(?:Total|Direksi)\s+/i, '').replace(/^.*Rp\.?\s*[\d.]+\s*/i, '').trim();
     if (name.length < 3) continue;
     out.people.push({ name, position: m[2], shares: money(m[3]), total: money(m[4]) });
   }
