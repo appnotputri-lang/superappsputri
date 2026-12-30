@@ -15,6 +15,10 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
   setIsAddKbliModalOpen,
 }) => {
   const isCv = data.clientType === 'CV' || data.companyType === 'CV';
+  const isSaya = (name?: string) => !!name && name.toUpperCase().includes('NUKANTINI PUTRI PARINCHA');
+  const notaryFields = (r: any) => isSaya(r.notaryName)
+    ? { notary: 'Nukantini Putri Parincha', notaryTitle: 'Sarjana Hukum, Magister Kenotariatan', notaryDomicile: 'Kabupaten Bandung Barat' }
+    : { notary: r.notaryName, notaryTitle: r.notaryTitle, notaryDomicile: r.notaryDomicile };
   return (
     <AhuSection title="INFORMASI LEGALITAS">
       <div className="space-y-6">
@@ -32,9 +36,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                   updateData({
                     ...(r.deedNumber ? { establishmentDeedNumber: r.deedNumber } : {}),
                     ...(r.deedDate ? { establishmentDeedDate: r.deedDate } : {}),
-                    ...(r.notaryName ? { establishmentNotary: r.notaryName } : {}),
-                    ...(r.notaryTitle ? { establishmentNotaryTitle: r.notaryTitle } : {}),
-                    ...(r.notaryDomicile ? { establishmentNotaryDomicile: r.notaryDomicile } : {}),
+                    ...(r.notaryName ? { establishmentNotary: notaryFields(r).notary, establishmentNotaryTitle: notaryFields(r).notaryTitle, establishmentNotaryDomicile: notaryFields(r).notaryDomicile } : {}),
                     ...(r.skNumber ? { establishmentSkNumber: r.skNumber } : {}),
                     ...(r.skDate ? { establishmentSkDate: r.skDate } : {}),
                     ...(r.companyName && !data.companyName ? { companyName: r.companyName } : {}),
@@ -177,9 +179,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                       ...deed,
                       ...(!deed.number && r.deedNumber ? { number: r.deedNumber } : {}),
                       ...(!deed.date && r.deedDate ? { date: r.deedDate } : {}),
-                      ...(!deed.notary && r.notaryName ? { notary: r.notaryName } : {}),
-                      ...(!deed.notaryTitle && r.notaryTitle ? { notaryTitle: r.notaryTitle } : {}),
-                      ...(!deed.notaryDomicile && r.notaryDomicile ? { notaryDomicile: r.notaryDomicile } : {}),
+                      ...(!deed.notary && r.notaryName ? notaryFields(r) : {}),
                       skSpDocuments: docs,
                     };
                     updateData({ amendmentDeeds: newList });
