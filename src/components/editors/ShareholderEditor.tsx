@@ -143,7 +143,8 @@ const ShareholderEditor: React.FC<Props> = ({
       }
       onChange(updates);
       const rotationMessage = result.rotation ? ` Foto diputar otomatis ${result.rotation}°. ` : ' ';
-      setKtpOcrMessage(`${result.convertedFromPdf ? 'PDF halaman pertama diubah ke JPG.' : 'Foto KTP diproses.'}${rotationMessage}Periksa kembali data sebelum menyimpan.`);
+      const cropMessage = result.cropped ? ' Area kartu KTP dipotong otomatis.' : '';
+      setKtpOcrMessage(`${result.convertedFromPdf ? 'PDF halaman pertama diubah ke JPG.' : 'Foto KTP diproses.'}${cropMessage}${rotationMessage}Periksa kembali data sebelum menyimpan.`);
     } catch (error: any) {
       setKtpOcrMessage(error?.message || 'KTP gagal dibaca. Coba foto yang lebih jelas.');
     } finally {

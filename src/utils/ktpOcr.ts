@@ -28,6 +28,7 @@ export interface KtpOcrResult {
   imageFile: File;
   rotation: 0 | 90 | 180 | 270;
   convertedFromPdf: boolean;
+  cropped: boolean;
 }
 
 type OcrWorker = {
@@ -64,7 +65,7 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
     .replace(/^[^A-Z]+|[^A-Z.' -]+$/g, '')
     .trim();
   const nameCandidate = cleanName(name || fallbackName || '');
-  const resolvedName = nameCandidate.length >= 2 && nameCandidate.length <= 70 &&
+  const resolvedName = nameCandidate.length >= 4 && nameCandidate.length <= 70 &&
     /^[A-Z][A-Z .'’-]*$/.test(nameCandidate) && nameCandidate.split(/\s+/).length <= 8
       ? nameCandidate
       : '';
@@ -101,7 +102,14 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
     .split(/(?:—|–|―|_{2,}|-{2,})/)
     .map(value => value.replace(/^[^A-Z]+|[^A-Z/(). -]+$/g, '').trim())
     .find(value => value.length >= 2 && /^[A-Z][A-Z /().-]*$/.test(value));
-  const occupation = occupationCandidate && occupationCandidate.length <= 60 ? occupationCandidate : '';
+  const occupationAliases = [
+    'PELAJAR/MAHASISWA', 'KARYAWAN SWASTA', 'KARYAWAN BUMN', 'WIRASWASTA',
+    'PEGAWAI NEGERI SIPIL', 'PNS', 'PETANI', 'BURUH', 'PEDAGANG', 'GURU',
+    'DOKTER', 'SOPIR', 'TNI', 'POLRI', 'IBU RUMAH TANGGA', 'IRT',
+    'PENSIUNAN', 'BELUM/TIDAK BEKERJA', 'BELUM BEKERJA', 'TIDAK BEKERJA',
+  ];
+  const occupation = occupationAliases.find(value => occupationCandidate?.startsWith(value))
+    || (occupationCandidate && occupationCandidate.length <= 40 && occupationCandidate.split(/\s+/).length <= 4 ? occupationCandidate : '');
   const salutation = /LAKI[- ]LAKI/.test(gender)
     ? 'Tuan'
     : /PEREMPUAN/.test(gender)
@@ -177,6 +185,55 @@ export const readKtpLocally = async (
     return new File([blob], source.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
   };
 
+  const cropKtpObject = async (source: File): Promise<{ file: File; cropped: boolean }> => {
+    const bitmap = await createImageBitmap(source);
+    const sourceWidth = bitmap.width, sourceHeight = bitmap.height;
+    const sampleScale = Math.min(1, 900 / Math.max(bitmap.width, bitmap.height));
+    const sample = document.createElement('canvas');
+    sample.width = Math.max(1, Math.round(bitmap.width * sampleScale));
+    sample.height = Math.max(1, Math.round(bitmap.height * sampleScale));
+    const sampleContext = sample.getContext('2d', { willReadFrequently: true });
+    if (!sampleContext) { bitmap.close(); return { file: source, cropped: false }; }
+    sampleContext.drawImage(bitmap, 0, 0, sample.width, sample.height);
+    const pixels = sampleContext.getImageData(0, 0, sample.width, sample.height).data;
+    let minX = sample.width, minY = sample.height, maxX = -1, maxY = -1, matching = 0;
+    for (let y = 0; y < sample.height; y += 1) {
+      for (let x = 0; x < sample.width; x += 1) {
+        const index = (y * sample.width + x) * 4;
+        const red = pixels[index], green = pixels[index + 1], blue = pixels[index + 2];
+        // Indonesian KTP cards have a broad cyan/blue security background.
+        // Ignore neutral page/paper pixels so a PDF page can be tightly cropped.
+        if (blue >= 95 && green >= 85 && blue > red * 1.12 && green > red * 1.08 && blue >= green * 0.82) {
+          matching += 1;
+          minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+        }
+      }
+    }
+    bitmap.close();
+    const boxWidth = maxX - minX + 1, boxHeight = maxY - minY + 1;
+    const ratio = boxWidth / Math.max(1, boxHeight);
+    const boxArea = boxWidth * boxHeight;
+    if (matching < sample.width * sample.height * 0.002 || boxArea < sample.width * sample.height * 0.004 || ratio < 0.38 || ratio > 2.65) {
+      return { file: source, cropped: false };
+    }
+    const padX = Math.round(boxWidth * 0.07), padY = Math.round(boxHeight * 0.07);
+    const x1 = Math.max(0, minX - padX), y1 = Math.max(0, minY - padY);
+    const x2 = Math.min(sample.width, maxX + padX + 1), y2 = Math.min(sample.height, maxY + padY + 1);
+    const cropX = Math.round(x1 / sampleScale), cropY = Math.round(y1 / sampleScale);
+    const cropWidth = Math.min(sourceWidth - cropX, Math.round((x2 - x1) / sampleScale));
+    const cropHeight = Math.min(sourceHeight - cropY, Math.round((y2 - y1) / sampleScale));
+    const cropBitmap = await createImageBitmap(source);
+    const canvas = document.createElement('canvas');
+    canvas.width = cropWidth; canvas.height = cropHeight;
+    const context = canvas.getContext('2d');
+    if (!context) { cropBitmap.close(); return { file: source, cropped: false }; }
+    context.drawImage(cropBitmap, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+    cropBitmap.close();
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Area KTP gagal dipotong.')), 'image/jpeg', 0.94));
+    return { file: new File([blob], source.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }), cropped: true };
+  };
+
   const moduleUrl = '/ocr/tesseract.esm.min.js';
   const tesseractModule = await import(/* @vite-ignore */ moduleUrl) as { default: { createWorker: (...args: any[]) => Promise<OcrWorker> } };
   const worker = await tesseractModule.default.createWorker(
@@ -197,6 +254,8 @@ export const readKtpLocally = async (
   );
 
   try {
+    const cropResult = await cropKtpObject(image);
+    image = cropResult.file;
     const score = (fields: KtpOcrFields) => (fields.nik ? 5 : 0) + (fields.name ? 4 : 0) + (fields.birthDate ? 3 : 0) + (fields.birthCity ? 2 : 0) + (fields.occupation ? 1 : 0) + (fields.address?.rt ? 1 : 0);
     const recognizeBest = async (source: File) => {
       await worker.setParameters({ tessedit_pageseg_mode: '6' });
@@ -225,7 +284,7 @@ export const readKtpLocally = async (
       }
     }
     if (!fields.nik && !fields.name) throw new Error('NIK/nama belum terbaca dengan cukup yakin. Coba foto lebih terang dan lurus, lalu periksa atau isi data secara manual.');
-    return { fields, imageFile: bestImage, rotation: bestRotation, convertedFromPdf };
+    return { fields, imageFile: bestImage, rotation: bestRotation, convertedFromPdf, cropped: cropResult.cropped };
   } finally {
     await worker.terminate();
   }
