@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus, Trash2, Upload } from 'lucide-react';
 import { readSkPdf } from '../../../lib/skParser';
+import { KbliCodeListInput } from '../../../components/KbliCodeListInput';
 import { AhuSection, AhuLabel, AhuInput, AhuSelect } from '../components/CompanyForm';
 
 interface LegalInformationSectionProps {
@@ -459,6 +460,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                 Tambah Data KBLI
               </button>
             </div>
+            <KbliCodeListInput items={data.kbliItems || []} onChange={(items) => updateData({ kbliItems: items })} />
 
             {/* Selected KBLIs List Table */}
             <div className="w-full bg-white border border-slate-200 rounded-sm overflow-hidden shadow-sm">
