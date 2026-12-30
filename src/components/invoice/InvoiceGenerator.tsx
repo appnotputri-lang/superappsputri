@@ -207,6 +207,27 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = (props) => {
   // Filter & Search State
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [dateFilterMode, setDateFilterMode] = useState<'all' | 'month' | 'custom'>('all');
+  const [selectedInvoiceMonth, setSelectedInvoiceMonth] = useState(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [customDateStart, setCustomDateStart] = useState('');
+  const [customDateEnd, setCustomDateEnd] = useState('');
+  const [appliedCustomDateRange, setAppliedCustomDateRange] = useState({ startDate: '', endDate: '' });
+
+  const [invoiceDateStart, invoiceDateEnd] = React.useMemo(() => {
+    if (dateFilterMode === 'month') {
+      const [year, month] = selectedInvoiceMonth.split('-').map(Number);
+      if (!year || !month || month < 1 || month > 12) return ['', ''];
+      const monthEnd = new Date(year, month, 0).getDate();
+      return [`${selectedInvoiceMonth}-01`, `${selectedInvoiceMonth}-${String(monthEnd).padStart(2, '0')}`];
+    }
+    if (dateFilterMode === 'custom') {
+      return [appliedCustomDateRange.startDate, appliedCustomDateRange.endDate];
+    }
+    return ['', ''];
+  }, [dateFilterMode, selectedInvoiceMonth, appliedCustomDateRange]);
 
   // Sorting State
   const [sortField, setSortField] = useState<'date' | 'number'>('number');
@@ -224,11 +245,6 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = (props) => {
   // Pagination State (Default 10 rows per page as per criteria)
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number | string>(10);
-
-  // Reset pagination when search or status filter changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, statusFilter]);
 
   // PDF Export & Language State
   const [downloadingPdf, setDownloadingPdf] = useState(false);
@@ -410,7 +426,7 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = (props) => {
 
     let active = true;
     const cleanSearch = searchTerm.trim();
-    const cacheKey = `invoices:page=${currentPage}:size=${pageSize}:search=${cleanSearch}:status=${statusFilter}`;
+    const cacheKey = `invoices:page=${currentPage}:size=${pageSize}:search=${cleanSearch}:status=${statusFilter}:from=${invoiceDateStart}:to=${invoiceDateEnd}`;
     
     const cached = invoiceCache.get(cacheKey);
     if (cached) {
@@ -430,7 +446,9 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = (props) => {
           page: currentPage,
           pageSize: pageSize,
           search: cleanSearch,
-          status: statusFilter
+          status: statusFilter,
+          startDate: invoiceDateStart || undefined,
+          endDate: invoiceDateEnd || undefined
         });
 
         if (active && res.success) {
@@ -459,7 +477,7 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = (props) => {
       active = false;
       clearTimeout(delayDebounce);
     };
-  }, [viewMode, currentPage, pageSize, searchTerm, statusFilter]);
+  }, [viewMode, currentPage, pageSize, searchTerm, statusFilter, invoiceDateStart, invoiceDateEnd]);
 
   // Listen for target invoice navigation from Quotation or URL / localStorage
   useEffect(() => {
@@ -1891,14 +1909,15 @@ Notaris/PPAT Nukantini Putri Parincha.,SH.,M.Kn`;
           />
 
           {/* Search & Filter Bar */}
-        <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col gap-3">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="relative flex-1 w-full">
             <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               placeholder="Cari nomor atau nama klien..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
               className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20"
             />
           </div>
@@ -1912,7 +1931,7 @@ Notaris/PPAT Nukantini Putri Parincha.,SH.,M.Kn`;
             ].map(tab => (
               <button
                 key={tab.value}
-                onClick={() => setStatusFilter(tab.value)}
+                onClick={() => { setStatusFilter(tab.value); setCurrentPage(1); }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   statusFilter === tab.value
                     ? 'bg-slate-900 text-white shadow-sm'
@@ -1922,6 +1941,27 @@ Notaris/PPAT Nukantini Putri Parincha.,SH.,M.Kn`;
                 {tab.label}
               </button>
             ))}
+          </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+            <label htmlFor="invoice-date-filter" className="mr-1 flex items-center gap-1.5 text-xs font-semibold text-slate-600"><Calendar size={15} />Periode invoice</label>
+            <select id="invoice-date-filter" value={dateFilterMode} onChange={(e) => { setDateFilterMode(e.target.value as 'all' | 'month' | 'custom'); setCurrentPage(1); }} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20">
+              <option value="all">Semua bulan</option>
+              <option value="month">Pilih bulan</option>
+              <option value="custom">Rentang kustom</option>
+            </select>
+
+            {dateFilterMode === 'month' && <input aria-label="Pilih bulan invoice" type="month" value={selectedInvoiceMonth} onChange={(e) => { setSelectedInvoiceMonth(e.target.value); setCurrentPage(1); }} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20" />}
+
+            {dateFilterMode === 'custom' && <>
+              <input aria-label="Tanggal awal invoice" type="date" value={customDateStart} onChange={(e) => setCustomDateStart(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20" />
+              <span className="text-xs text-slate-400">sampai</span>
+              <input aria-label="Tanggal akhir invoice" type="date" value={customDateEnd} onChange={(e) => setCustomDateEnd(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/20" />
+              <button type="button" onClick={() => { setAppliedCustomDateRange({ startDate: customDateStart, endDate: customDateEnd }); setCurrentPage(1); }} disabled={(!customDateStart && !customDateEnd) || Boolean(customDateStart && customDateEnd && customDateStart > customDateEnd)} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40">Terapkan</button>
+            </>}
+
+            {dateFilterMode !== 'all' && <button type="button" onClick={() => { setDateFilterMode('all'); setCustomDateStart(''); setCustomDateEnd(''); setAppliedCustomDateRange({ startDate: '', endDate: '' }); setCurrentPage(1); }} className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800">Reset periode</button>}
           </div>
         </div>
 

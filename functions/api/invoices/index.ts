@@ -17,8 +17,19 @@ export const onRequestGet = async (context: any) => {
     const offset = url.searchParams.get('offset') ? parseInt(url.searchParams.get('offset')!, 10) : undefined;
     const search = url.searchParams.get('search') || url.searchParams.get('q') || undefined;
     const status = url.searchParams.get('status') || undefined;
+    const startDate = url.searchParams.get('startDate') || undefined;
+    const endDate = url.searchParams.get('endDate') || undefined;
+    const isIsoDate = (value?: string) => {
+      if (!value) return true;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const parsed = new Date(`${value}T00:00:00.000Z`);
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+    };
+    if (!isIsoDate(startDate) || !isIsoDate(endDate) || (startDate && endDate && startDate > endDate)) {
+      return createErrorResponse('Rentang tanggal invoice tidak valid.', 400);
+    }
 
-    const result = await getAllInvoicesD1(db, { limit, offset, search, status });
+    const result = await getAllInvoicesD1(db, { limit, offset, search, status, startDate, endDate });
     return createJsonResponse(result);
   } catch (error: any) {
     console.error("[CF Invoices API] Error fetching invoices:", error);

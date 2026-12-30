@@ -92,14 +92,18 @@ export class InvoiceService {
     pageSize: number | string;
     search?: string;
     status?: string;
+    startDate?: string;
+    endDate?: string;
   }): Promise<{ invoices: Invoice[]; total: number; success: boolean }> {
     try {
       const limit = params.pageSize === 'Semua' || params.pageSize === 'ALL' || params.pageSize === 0 ? 500 : Number(params.pageSize);
       const offset = (params.page - 1) * limit;
       const searchParam = params.search ? `&search=${encodeURIComponent(params.search)}` : '';
       const statusParam = params.status && params.status !== 'ALL' ? `&status=${encodeURIComponent(params.status)}` : '';
+      const startDateParam = params.startDate ? `&startDate=${encodeURIComponent(params.startDate)}` : '';
+      const endDateParam = params.endDate ? `&endDate=${encodeURIComponent(params.endDate)}` : '';
       
-      const res = await fetch(getApiUrl(`/api/invoices?limit=${limit}&offset=${offset}${searchParam}${statusParam}`));
+      const res = await fetch(getApiUrl(`/api/invoices?limit=${limit}&offset=${offset}${searchParam}${statusParam}${startDateParam}${endDateParam}`));
       if (!res.ok) throw new Error('Failed to fetch invoices');
       const json = await res.json();
       if (json.success && Array.isArray(json.invoices)) {

@@ -186,6 +186,8 @@ export async function getAllInvoicesD1(db: any, params: {
   offset?: number;
   search?: string;
   status?: string;
+  startDate?: string;
+  endDate?: string;
 }) {
   await ensureD1TablesExist(db);
 
@@ -223,6 +225,16 @@ export async function getAllInvoicesD1(db: any, params: {
       conditions.push(`(LOWER(invoice_number) LIKE ? OR LOWER(client_name) LIKE ?)`);
       queryParams.push(`%${word}%`, `%${word}%`);
     }
+  }
+
+  if (params.startDate) {
+    conditions.push(`issue_date >= ?`);
+    queryParams.push(params.startDate);
+  }
+
+  if (params.endDate) {
+    conditions.push(`issue_date <= ?`);
+    queryParams.push(params.endDate);
   }
 
   if (conditions.length > 0) {
