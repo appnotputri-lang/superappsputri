@@ -6,6 +6,7 @@ import {
   getDoc,
   getDocs, 
   getDocsFromCache,
+  documentId,
   setDoc, 
   updateDoc, 
   deleteDoc, 
@@ -367,6 +368,53 @@ export class CompanyService {
       handleFirestoreError(err, OperationType.GET, `profiles/${clientId}`);
       return null;
     }
+  }
+
+  /**
+   * Loads visible client profiles together and reuses the same per-client cache
+   * as getCompanyProfile. This avoids one Firestore request per project row.
+   */
+  static async getCompanyProfilesByIds(clientIds: string[]): Promise<Map<string, CompanyProfile>> {
+    const profileMap = new Map<string, CompanyProfile>();
+    const uniqueIds = Array.from(new Set(clientIds.filter(Boolean)));
+    const missingIds: string[] = [];
+
+    uniqueIds.forEach((clientId) => {
+      const cached = CompanyService.profileDocsCache.get(clientId);
+      if (cached) profileMap.set(clientId, cached);
+      else missingIds.push(clientId);
+    });
+
+    if (missingIds.length === 0) return profileMap;
+
+    const loadProfiles = async (collectionName: string, ids: string[]) => {
+      for (let index = 0; index < ids.length; index += 30) {
+        const chunk = ids.slice(index, index + 30);
+        const snapshot = await getDocs(query(collection(db, collectionName), where(documentId(), 'in', chunk)));
+        snapshot.docs.forEach((profileDoc) => {
+          const profile = { id: profileDoc.id, ...profileDoc.data() } as CompanyProfile;
+          profileMap.set(profileDoc.id, profile);
+          CompanyService.profileDocsCache.set(profileDoc.id, profile);
+        });
+      }
+    };
+
+    try {
+      await loadProfiles('profiles', missingIds);
+    } catch (error) {
+      console.warn('[CompanyService] Batch profile lookup failed:', error);
+    }
+
+    const unresolvedIds = missingIds.filter((clientId) => !profileMap.has(clientId));
+    if (unresolvedIds.length > 0) {
+      try {
+        await loadProfiles('company_profiles', unresolvedIds);
+      } catch (error) {
+        console.warn('[CompanyService] Legacy batch profile lookup failed:', error);
+      }
+    }
+
+    return profileMap;
   }
 
   /**

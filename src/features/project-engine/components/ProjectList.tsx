@@ -10,7 +10,7 @@ import { Workflow } from '../../../domain/project/Workflow';
 import { WorkflowService } from '../../../services/WorkflowService';
 import { CompanyService } from '../../../services/CompanyService';
 import { getApiUrl, getAuthHeaders } from '../../../lib/api';
-import { Plus, Search, Filter, Briefcase, User, Calendar, ExternalLink, Loader2, ArrowRight, Trash2, AlertCircle, CheckSquare, Layers3, Clock3, CircleCheck, KanbanSquare, RotateCcw, Eye, CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Search, Filter, Briefcase, Calendar, ExternalLink, Loader2, ArrowRight, Trash2, AlertCircle, CheckSquare, Layers3, Clock3, CircleCheck, KanbanSquare, RotateCcw, Eye, CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AppLoader } from '../../../components/ui/AppLoader';
 import { SearchableClientSelect } from '../../../components/common/SearchableClientSelect';
 import { ProjectCategory, PROJECT_TYPES, MEETING_SUBJECTS, RUPS_LB_AGENDAS } from '../../../constants/appConstants';
@@ -76,6 +76,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
 
   const [profiles, setProfiles] = useState<CompanyProfile[]>([]);
   const [modalProfiles, setModalProfiles] = useState<CompanyProfile[]>([]);
+  const [clientPicNames, setClientPicNames] = useState<Record<string, string>>({});
   const [workflows, setWorkflows] = useState<Workflow[]>(() => WorkflowService.getStaticWorkflows());
 
   // Filter States
@@ -1118,6 +1119,36 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
   const totalPages = Math.ceil(filteredProjects.length / PAGE_SIZE) || 1;
   const hasMore = currentPage < totalPages;
   const paginatedProjects = filteredProjects.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pagePicLookupKey = paginatedProjects
+    .filter((project) => {
+      const hasPicName = project.picName || project.clientSnapshot?.picName || project.metadata?.picName || project.clientPic;
+      const hasPhone = project.picPhone || project.clientSnapshot?.picPhone || project.clientSnapshot?.phoneNumber || project.metadata?.picPhone || project.clientContact;
+      return !hasPicName && hasPhone && (project.clientId || project.clientSnapshot?.id);
+    })
+    .map((project) => project.clientId || project.clientSnapshot?.id || '')
+    .filter(Boolean)
+    .filter((clientId, index, ids) => ids.indexOf(clientId) === index)
+    .join('|');
+
+  useEffect(() => {
+    if (!pagePicLookupKey) return;
+    let active = true;
+    const clientIds = pagePicLookupKey.split('|');
+    CompanyService.getCompanyProfilesByIds(clientIds).then((companyProfiles) => {
+      if (!active) return;
+      const resolvedNames: Record<string, string> = {};
+      companyProfiles.forEach((profile, clientId) => {
+        const name = String(profile.picName || (profile as any).pic || '').trim();
+        if (name) resolvedNames[clientId] = name;
+      });
+      if (Object.keys(resolvedNames).length) {
+        setClientPicNames((current) => ({ ...current, ...resolvedNames }));
+      }
+    }).catch((error) => {
+      console.warn('[ProjectList] Could not resolve client PIC names:', error);
+    });
+    return () => { active = false; };
+  }, [pagePicLookupKey]);
   const pageWindowStart = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
   const visiblePageNumbers = Array.from({ length: Math.min(5, totalPages) }, (_, index) => pageWindowStart + index);
 
@@ -1320,7 +1351,8 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                     : 0;
                   const progress = isProjectCompleted(project.status) ? 100 : Math.max(stageProgress, workflowProgress);
                   const ageDays = Math.max(0, Math.floor((Date.now() - getProjectTime(project.createdAt)) / 86400000));
-                  const picDisplay = project.picName || project.clientSnapshot?.picName || project.metadata?.picName || project.clientPic || '—';
+                  const picClientId = project.clientId || project.clientSnapshot?.id || '';
+                  const picDisplay = project.picName || project.clientSnapshot?.picName || project.metadata?.picName || project.clientPic || clientPicNames[picClientId] || '—';
                   const phone = String(project.picPhone || project.clientSnapshot?.picPhone || project.clientSnapshot?.phoneNumber || project.metadata?.picPhone || project.clientContact || '').replace(/[^\d+]/g, '');
                   const normalizedPhone = phone.startsWith('0') ? `62${phone.slice(1)}` : phone.replace(/^\+/, '');
                   const jobLabel = project.projectType || project.title.split(/\s[—-]\s/)[0];
@@ -1329,7 +1361,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                     <td className="px-4 py-3"><span className={`inline-flex whitespace-nowrap rounded-full border px-3 py-1 text-xs font-bold ${jobColor(project.jobType)}`}>{jobLabel}</span></td>
                     <td className="px-4 py-3 font-bold leading-snug text-slate-900" title={getClientName(project.clientId, project)}><span className="line-clamp-2">{getClientName(project.clientId, project)}</span></td>
                     <td className="px-4 py-3"><div className="mb-1.5 flex items-center justify-between gap-3"><span className="min-w-0 truncate font-medium text-slate-800">{project.currentStep || project.status}</span><span className="shrink-0 text-xs text-slate-600">{progress}%</span></div><div className="h-2 w-full overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${progress}%` }} /></div></td>
-                    <td className="px-4 py-3"><div className="flex flex-col items-start gap-1.5">{picDisplay !== '—' && <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800"><User className="h-3.5 w-3.5 shrink-0" /><span className="truncate">PIC: {picDisplay}</span></span>}{normalizedPhone && <a href={`https://wa.me/${normalizedPhone}`} target="_blank" rel="noreferrer" aria-label={`Chat WhatsApp dengan ${picDisplay}`} title={`Chat WhatsApp dengan ${picDisplay}`} className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[#00a884] px-2.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#008f70]"><WhatsAppIcon /><span className="max-w-[130px] truncate">{picDisplay !== '—' ? picDisplay : phone}</span></a>}</div></td>
+                    <td className="px-4 py-3">{normalizedPhone && picDisplay !== '—' && <a href={`https://wa.me/${normalizedPhone}`} target="_blank" rel="noreferrer" aria-label={`Chat WhatsApp dengan ${picDisplay}`} title={`Chat WhatsApp dengan ${picDisplay}`} className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[#00a884] px-2.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#008f70]"><WhatsAppIcon /><span className="max-w-[130px] truncate">{picDisplay}</span></a>}</td>
                     <td className="px-4 py-3"><span className={`whitespace-nowrap font-bold ${ageDays < 7 ? 'text-emerald-600' : ageDays <= 30 ? 'text-amber-600' : 'text-red-600'}`}>{ageDays} hari</span></td>
                     <td className="px-4 py-3 text-right"><button type="button" onClick={() => onSelectProject(project.projectId)} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 shadow-sm hover:bg-slate-50"><Eye className="h-4 w-4" />Detail</button></td>
                   </tr>;
