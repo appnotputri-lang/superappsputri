@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { PageContainer, PageHeader } from '../../../components/ui/PageLayout';
+import { PageContainer } from '../../../components/ui/PageLayout';
 import { MobileHeader, MobileEmptyState } from '../../../components/ui/MobileHeader';
 import { Project, ClientSnapshot } from '../../../domain/project/Project';
 import { ProjectService, isProjectCompletedStatus } from '../../../services/ProjectService';
@@ -9,7 +9,7 @@ import { Workflow } from '../../../domain/project/Workflow';
 import { WorkflowService } from '../../../services/WorkflowService';
 import { CompanyService } from '../../../services/CompanyService';
 import { getApiUrl, getAuthHeaders } from '../../../lib/api';
-import { Plus, Search, Filter, Briefcase, User, Calendar, ExternalLink, Loader2, ArrowRight, Trash2, AlertCircle, MessageSquare, CheckSquare } from 'lucide-react';
+import { Plus, Search, Filter, Briefcase, User, Calendar, ExternalLink, Loader2, ArrowRight, Trash2, AlertCircle, MessageSquare, CheckSquare, Layers3, Clock3, CircleCheck, KanbanSquare, RotateCcw, Eye, CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AppLoader } from '../../../components/ui/AppLoader';
 import { SearchableClientSelect } from '../../../components/common/SearchableClientSelect';
 import { ProjectCategory, PROJECT_TYPES, MEETING_SUBJECTS, RUPS_LB_AGENDAS } from '../../../constants/appConstants';
@@ -81,6 +81,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
   const [filterClient, setFilterClient] = useState('');
   const [filterJobType, setFilterJobType] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
+  const [projectView, setProjectView] = useState<'table' | 'kanban'>('table');
 
   // Pagination States (20 items per page limit)
   const PAGE_SIZE = 20;
@@ -1053,12 +1054,19 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
   const isWorking = (p: Project) => !isProjectCompleted(p.status) && !isWaiting(p);
   const isLate = (p: Project) => !isProjectCompleted(p.status) && projectDeadline(p) > 0 && projectDeadline(p) < nowTs;
   const statCards = [
-    { key: 'aktif', label: 'Total Proyek Aktif', value: activeProjects.length, tab: 'aktif' as const },
-    { key: 'menunggu', label: 'Menunggu Tindakan', value: activeProjects.filter(isWaiting).length, tab: 'aktif' as const },
-    { key: 'dikerjakan', label: 'Sedang Dikerjakan', value: activeProjects.filter(isWorking).length, tab: 'aktif' as const },
-    { key: 'umur', label: 'Umur Proyek Terlama (hari)', value: activeProjects.length ? Math.max(...activeProjects.map((p) => Math.floor((nowTs - getProjectTime(p.createdAt)) / 86400000))) : 0, tab: 'aktif' as const },
-    { key: 'selesaiBulan', label: 'Selesai Bulan Ini', value: allProjects.filter((p) => isProjectCompleted(p.status) && Math.max(getProjectTime(p.updatedAt), getProjectTime(p.createdAt)) >= monthStart).length, tab: 'selesai' as const },
+    { key: 'aktif', label: 'Proyek Aktif', value: activeProjects.length, tab: 'aktif' as const, icon: Briefcase, tone: 'blue' },
+    { key: 'dikerjakan', label: 'Dalam Proses', value: activeProjects.filter(isWorking).length, tab: 'aktif' as const, icon: Layers3, tone: 'green' },
+    { key: 'menunggu', label: 'Perlu Tindakan', value: activeProjects.filter(isWaiting).length, tab: 'aktif' as const, icon: Clock3, tone: 'amber' },
+    { key: 'selesaiBulan', label: 'Selesai Bulan Ini', value: allProjects.filter((p) => isProjectCompleted(p.status) && Math.max(getProjectTime(p.updatedAt), getProjectTime(p.createdAt)) >= monthStart).length, tab: 'selesai' as const, icon: CircleCheck, tone: 'violet' },
   ];
+
+  const oldestActiveProject = activeProjects.reduce<Project | null>((oldest, project) => {
+    if (!oldest || getProjectTime(project.createdAt) < getProjectTime(oldest.createdAt)) return project;
+    return oldest;
+  }, null);
+  const oldestProjectAge = oldestActiveProject
+    ? Math.max(0, Math.floor((nowTs - getProjectTime(oldestActiveProject.createdAt)) / 86400000))
+    : 0;
 
   const clientOptions = React.useMemo(() => {
     if (profiles.length > 0) return profiles;
@@ -1105,6 +1113,8 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
   const totalPages = Math.ceil(filteredProjects.length / PAGE_SIZE) || 1;
   const hasMore = currentPage < totalPages;
   const paginatedProjects = filteredProjects.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageWindowStart = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
+  const visiblePageNumbers = Array.from({ length: Math.min(5, totalPages) }, (_, index) => pageWindowStart + index);
 
   const jobColor = (jobType: string) => {
     const map: Record<string, string> = {
@@ -1208,118 +1218,59 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
         }
       />
 
-      {/* DESKTOP PAGE HEADER */}
-      <div className="hidden md:block">
-        <PageHeader
-          icon={<Briefcase className="w-5 h-5 text-white" />}
-          title="Manajemen Proyek"
-          description="Pantau kemajuan alur kerja akta dan proses administrasi hukum di satu tempat."
-          actions={
-            <button
-              onClick={handleOpenCreateModal}
-              className="px-4 py-2 bg-[#0c2444] hover:bg-[#16365f] text-white font-bold rounded-lg text-xs transition-all flex items-center gap-2 shadow-sm shrink-0 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Buat Proyek Baru</span>
-            </button>
-          }
-        />
-      </div>
-
-        {/* Kartu statistik */}
-        <div className="hidden md:grid grid-cols-5 gap-3">
-          {statCards.map((c) => (
-            <button key={c.key} type="button" onClick={() => { setActiveTab(c.tab); setStatFilter(c.key === 'aktif' ? '' : c.key); setCurrentPage(1); }} className="text-left bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer">
-              <div className="flex items-center gap-2"><span className={`w-2.5 h-2.5 rounded-full ${c.key==='aktif'?'bg-blue-600':c.key==='menunggu'?'bg-amber-500':c.key==='dikerjakan'?'bg-emerald-500':c.key==='umur'?'bg-red-500':'bg-purple-500'}`} /><span className="text-3xl font-extrabold text-slate-900">{c.value}</span></div>
-              <div className="text-xs text-slate-500 mt-1">{c.label}</div>
-            </button>
-          ))}
-        </div>
-
-        {/* Tabs */}
-        <div className="hidden md:flex space-x-1 border-b border-slate-200">
-          {(['aktif', 'minuta', 'selesai', 'semua'] as const).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => {
-                setActiveTab(tab);
-                setCurrentPage(1);
-              }}
-              className={`px-4 py-2 text-sm font-medium transition-colors border-b-2 ${
-                activeTab === tab
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-              }`}
-            >
-              {tab === 'aktif' && 'Proyek Aktif'}
-              {tab === 'minuta' && 'Minuta'}
-              {tab === 'selesai' && 'Selesai'}
-              {tab === 'semua' && 'Semua Proyek'}
-            </button>
-          ))}
-        </div>
-
-        {/* Filters Panel */}
-        <div className="hidden md:block bg-white border border-slate-200/80 rounded-xl p-5 shadow-sm space-y-4">
-          <div className="flex flex-col md:flex-row gap-3">
-            {/* Search */}
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Cari proyek, klien, atau ID..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 text-[13px] bg-slate-50 border border-slate-200 hover:border-slate-300 focus:bg-white focus:ring-1 focus:ring-blue-500 focus:border-blue-500 rounded-lg outline-none transition-all"
-              />
+      {/* Desktop project workspace */}
+      <section className="hidden md:block space-y-4">
+        <div className="flex items-center justify-between gap-6">
+          <div>
+            <h1 className="text-[30px] leading-tight font-extrabold tracking-tight text-slate-900">Manajemen Proyek</h1>
+            <p className="mt-1 text-sm text-slate-600">Monitor pekerjaan dan administrasi hukum kantor Notaris Putri.</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center rounded-xl border border-slate-300 bg-white p-1 shadow-sm">
+              <button type="button" onClick={() => setProjectView('table')} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${projectView === 'table' ? 'bg-[#0c2444] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}><Briefcase className="h-4 w-4" />Tabel</button>
+              <button type="button" onClick={() => setProjectView('kanban')} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${projectView === 'kanban' ? 'bg-[#0c2444] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}><KanbanSquare className="h-4 w-4" />Kanban</button>
             </div>
-
-            {/* Filter buttons */}
-            <div className="grid grid-cols-2 sm:flex gap-2">
-              <SearchableClientSelect
-                value={filterClient}
-                onChange={setFilterClient}
-                options={clientOptions}
-                placeholder="Semua Klien"
-                className="w-full sm:w-48"
-                selectClassName="w-full px-3 py-2.5 text-[13px] bg-slate-50 border border-slate-200 rounded-lg outline-none cursor-pointer hover:bg-slate-100/50 transition-colors flex items-center justify-between"
-                allowClear={true}
-              />
-
-              <select
-                value={filterJobType}
-                onChange={(e) => setFilterJobType(e.target.value)}
-                className="px-3 py-2.5 text-[13px] bg-slate-50 border border-slate-200 rounded-lg outline-none cursor-pointer hover:bg-slate-100/50 transition-colors"
-              >
-                <option value="">Semua Jenis Pekerjaan</option>
-                {workflows.map((w) => (
-                  <option key={w.id} value={w.id}>{w.name}</option>
-                ))}
-              </select>
-
-              <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="px-3 py-2.5 text-[13px] bg-slate-50 border border-slate-200 rounded-lg outline-none cursor-pointer hover:bg-slate-100/50 transition-colors"
-              >
-                <option value="">Semua Status</option>
-                <option value="draft">Draft</option>
-                <option value="review">Review</option>
-                <option value="approval">Approval</option>
-                <option value="signing">Signing</option>
-                <option value="completed">Completed</option>
-              </select>
-
-              <select value={filterPic} onChange={(e) => setFilterPic(e.target.value)} className="px-3 py-2.5 text-[13px] bg-slate-50 border border-slate-200 rounded-lg outline-none cursor-pointer">
-                <option value="">Semua PIC</option>
-                {staffList.map((st) => (<option key={st.uid} value={st.uid}>{st.name}</option>))}
-              </select>
-              <input type="date" value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} className="px-3 py-2.5 text-[13px] bg-slate-50 border border-slate-200 rounded-lg outline-none" />
-              <input type="date" value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} className="px-3 py-2.5 text-[13px] bg-slate-50 border border-slate-200 rounded-lg outline-none" />
-              <button type="button" onClick={() => { setSearchTerm(''); setFilterClient(''); setFilterJobType(''); setFilterStatus(''); setFilterPic(''); setFilterDateFrom(''); setFilterDateTo(''); setStatFilter(''); setCurrentPage(1); }} className="px-3 py-2.5 text-[13px] font-semibold bg-white border border-slate-200 rounded-lg cursor-pointer">Reset</button>
-            </div>
+            <button onClick={handleOpenCreateModal} className="flex items-center gap-2 rounded-xl bg-[#0c2444] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#16365f]"><Plus className="h-5 w-5" />Proyek Baru</button>
           </div>
         </div>
+
+        <div className="grid grid-cols-4 gap-3">
+          {statCards.map((card) => {
+            const Icon = card.icon;
+            const tone = card.tone === 'blue' ? 'bg-blue-50 text-blue-600 ring-blue-100' : card.tone === 'green' ? 'bg-emerald-50 text-emerald-600 ring-emerald-100' : card.tone === 'amber' ? 'bg-amber-50 text-amber-600 ring-amber-100' : 'bg-violet-50 text-violet-600 ring-violet-100';
+            return <button key={card.key} type="button" onClick={() => { setActiveTab(card.tab); setStatFilter(card.key === 'aktif' ? '' : card.key); setCurrentPage(1); }} className="group rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+              <div className="flex items-center gap-3"><span className={`flex h-12 w-12 items-center justify-center rounded-2xl ring-1 ${tone}`}><Icon className="h-6 w-6" /></span><div><div className="text-3xl font-extrabold leading-none text-slate-900">{card.value}</div><div className="mt-1 text-sm font-medium text-slate-600">{card.label}</div></div></div>
+            </button>;
+          })}
+        </div>
+
+        {oldestActiveProject && <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-900">
+          <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-rose-100 text-rose-700"><Clock3 className="h-5 w-5" /></span><div><div className="font-bold">Perhatian Proyek</div><div className="text-sm">Proyek tertua berjalan selama {oldestProjectAge} hari · {getClientName(oldestActiveProject.clientId, oldestActiveProject)}</div></div></div>
+          <button type="button" onClick={() => onSelectProject(oldestActiveProject.projectId)} className="flex items-center gap-2 rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-800 hover:bg-rose-100">Tinjau Proyek<ArrowRight className="h-4 w-4" /></button>
+        </div>}
+
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-200 px-2 py-2">
+            <div className="flex items-center gap-1">
+              {(['aktif', 'minuta', 'selesai', 'semua'] as const).map((tab) => {
+                const label = tab === 'aktif' ? `Aktif (${activeProjects.length})` : tab === 'minuta' ? 'Minuta' : tab === 'selesai' ? 'Selesai' : 'Semua Proyek';
+                const Icon = tab === 'aktif' ? Layers3 : tab === 'minuta' ? CalendarDays : tab === 'selesai' ? CircleCheck : Briefcase;
+                return <button key={tab} type="button" onClick={() => { setActiveTab(tab); setCurrentPage(1); }} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${activeTab === tab ? 'bg-[#0c2444] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}><Icon className="h-4 w-4" />{label}</button>;
+              })}
+            </div>
+            <span className="pr-3 text-xs text-slate-500">{filteredProjects.length} proyek</span>
+          </div>
+
+          <div className="grid grid-cols-[minmax(220px,1fr)_repeat(4,minmax(120px,auto))_auto] gap-2 border-b border-slate-200 bg-slate-50/70 p-3">
+            <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input type="text" placeholder="Cari proyek, klien, atau ID..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-[13px] outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" /></div>
+            <select value={filterJobType} onChange={(e) => setFilterJobType(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[13px] text-slate-700 outline-none"><option value="">Jenis Pekerjaan</option>{workflows.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[13px] text-slate-700 outline-none"><option value="">Status</option><option value="draft">Draft</option><option value="review">Review</option><option value="approval">Approval</option><option value="signing">Signing</option><option value="completed">Completed</option></select>
+            <select value={filterPic} onChange={(e) => setFilterPic(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[13px] text-slate-700 outline-none"><option value="">PIC Klien</option>{staffList.map((staff) => <option key={staff.uid} value={staff.uid}>{staff.name}</option>)}</select>
+            <div className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2"><CalendarDays className="h-4 w-4 shrink-0 text-slate-500" /><input aria-label="Tanggal mulai" type="date" value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} className="min-w-0 bg-transparent py-2 text-xs outline-none" /><span className="text-slate-300">–</span><input aria-label="Tanggal akhir" type="date" value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} className="min-w-0 bg-transparent py-2 text-xs outline-none" /></div>
+            <button type="button" onClick={() => { setSearchTerm(''); setFilterClient(''); setFilterJobType(''); setFilterStatus(''); setFilterPic(''); setFilterDateFrom(''); setFilterDateTo(''); setStatFilter(''); setCurrentPage(1); }} className="flex items-center gap-1.5 px-2 text-sm font-semibold text-slate-600 hover:text-slate-900"><RotateCcw className="h-4 w-4" />Reset</button>
+          </div>
+        </div>
+      </section>
 
         {/* Project List / Cards */}
         {loading ? (
@@ -1344,34 +1295,40 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
           </div>
         ) : (
           <>
-          <div className="hidden md:block bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
-            <table className="w-full text-[13px] border-collapse table-fixed">
-              <colgroup><col className="w-[36px]" /><col className="w-[130px]" /><col /><col className="w-[190px]" /><col className="w-[170px]" /><col className="w-[90px]" /><col className="w-[76px]" /></colgroup><thead><tr className="text-left text-[11px] uppercase tracking-wider text-slate-400 bg-slate-50 border-b border-slate-100">
-                <th className="px-3 py-2.5 font-semibold whitespace-nowrap">No</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Nama Proyek</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Klien</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Tahapan</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">PIC</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Umur</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Aksi</th>
+          {projectView === 'table' ? <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table className="w-full min-w-[1050px] border-collapse text-[13px]">
+              <thead><tr className="border-b border-slate-200 bg-slate-50 text-left text-xs font-bold text-slate-700">
+                <th className="px-4 py-3">No</th><th className="px-4 py-3">Pekerjaan</th><th className="px-4 py-3">Klien</th><th className="px-4 py-3">Tahapan / Progres</th><th className="px-4 py-3">PIC Klien</th><th className="px-4 py-3">Umur</th><th className="px-4 py-3 text-right">Aksi</th>
               </tr></thead>
               <tbody>
                 {paginatedProjects.map((project, index) => {
                   const stageState: Record<string, any> = (project.metadata as any)?.stageState || {};
                   const stageVals = Object.values(stageState);
-                  const progress = stageVals.length ? Math.round((stageVals.filter((v: any) => v?.status === 'selesai').length / stageVals.length) * 100) : 0;
+                  const progress = stageVals.length ? Math.round((stageVals.filter((v: any) => v?.status === 'selesai').length / stageVals.length) * 100) : (isProjectCompleted(project.status) ? 100 : 0);
                   const ageDays = Math.max(0, Math.floor((Date.now() - getProjectTime(project.createdAt)) / 86400000));
-                  const assignedStaff = staffList.find((st: any) => st.uid === project.assignedTo || st.uid === (project as any).assignedToUid || st.name === project.assignedTo);
-                  const picDisplay = assignedStaff ? assignedStaff.name : (project.assignedTo && project.assignedTo !== 'Unassigned' ? project.assignedTo : (project.picName || project.clientSnapshot?.picName || project.metadata?.picName || project.clientPic || '-'));
-                  return (
-                    <tr key={project.projectId} className="border-b border-slate-50 hover:bg-blue-50/40 transition-colors">
-                      <td className="px-3 py-2 whitespace-nowrap">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
-                      <td className="px-3 py-2 whitespace-nowrap"><span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold border ${jobColor(project.jobType)}`}>{project.title.split(/\s[—-]\s/)[0]}</span></td>
-                      <td className="px-3 py-2 font-semibold text-slate-800 max-w-[260px] truncate" title={getClientName(project.clientId, project)}>{getClientName(project.clientId, project)}</td>
-                                            <td className="px-3 py-2 whitespace-nowrap"><span className="inline-block px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">{project.currentStep || project.status}</span></td>
-                                            <td className="px-3 py-2 whitespace-nowrap"><span className="inline-flex items-center gap-2"><span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-[11px] font-bold flex items-center justify-center">{picDisplay.slice(0,2).toUpperCase()}</span>{picDisplay}</span></td>
-                      <td className="px-3 py-2 whitespace-nowrap"><span className={`font-bold ${ageDays < 7 ? 'text-emerald-600' : ageDays <= 30 ? 'text-amber-600' : 'text-red-600'}`}>{ageDays} hari</span></td>
-                                            <td className="px-3 py-2 whitespace-nowrap"><button type="button" onClick={() => onSelectProject(project.projectId)} className="px-3 py-1.5 border border-blue-200 text-blue-700 font-semibold rounded-lg cursor-pointer">Detail</button></td>
-                    </tr>
-                  );
+                  const picDisplay = project.picName || project.clientSnapshot?.picName || project.metadata?.picName || project.clientPic || '—';
+                  const phone = String(project.picPhone || project.clientSnapshot?.picPhone || project.clientSnapshot?.phoneNumber || project.metadata?.picPhone || project.clientContact || '').replace(/[^\d+]/g, '');
+                  const normalizedPhone = phone.startsWith('0') ? `62${phone.slice(1)}` : phone.replace(/^\+/, '');
+                  const jobLabel = project.projectType || project.title.split(/\s[—-]\s/)[0];
+                  return <tr key={project.projectId} className="border-b border-slate-100 last:border-0 hover:bg-blue-50/40">
+                    <td className="px-4 py-3 text-slate-500">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
+                    <td className="px-4 py-3"><span className={`inline-flex whitespace-nowrap rounded-full border px-3 py-1 text-xs font-bold ${jobColor(project.jobType)}`}>{jobLabel}</span></td>
+                    <td className="max-w-[250px] px-4 py-3 font-bold leading-tight text-slate-900">{getClientName(project.clientId, project)}</td>
+                    <td className="px-4 py-3"><div className="mb-1.5 flex items-center justify-between gap-3"><span className="max-w-[185px] truncate font-medium text-slate-800">{project.currentStep || project.status}</span><span className="text-xs text-slate-600">{progress}%</span></div><div className="h-2 w-full max-w-[210px] overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${progress}%` }} /></div></td>
+                    <td className="px-4 py-3"><div className="flex items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700">{picDisplay.slice(0, 2).toUpperCase()}</span><span className="max-w-[120px] truncate font-medium text-slate-800">{picDisplay}</span>{normalizedPhone && <a href={`https://wa.me/${normalizedPhone}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${picDisplay}`} className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100"><MessageSquare className="h-4 w-4" /></a>}</div></td>
+                    <td className="px-4 py-3"><span className={`whitespace-nowrap font-bold ${ageDays < 7 ? 'text-emerald-600' : ageDays <= 30 ? 'text-amber-600' : 'text-red-600'}`}>{ageDays} hari</span></td>
+                    <td className="px-4 py-3 text-right"><button type="button" onClick={() => onSelectProject(project.projectId)} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 shadow-sm hover:bg-slate-50"><Eye className="h-4 w-4" />Detail</button></td>
+                  </tr>;
                 })}
               </tbody>
             </table>
-          </div>
+          </div> : <div className="hidden md:grid grid-cols-3 gap-3">
+            {[
+              { title: 'Dalam Proses', projects: filteredProjects.filter(isWorking), color: 'border-blue-200 bg-blue-50/40' },
+              { title: 'Perlu Tindakan', projects: filteredProjects.filter(isWaiting), color: 'border-amber-200 bg-amber-50/40' },
+              { title: 'Selesai', projects: filteredProjects.filter((project) => isProjectCompleted(project.status)), color: 'border-emerald-200 bg-emerald-50/40' },
+            ].map((column) => <section key={column.title} className={`min-h-64 rounded-2xl border p-3 ${column.color}`}><h3 className="mb-3 flex items-center justify-between font-bold text-slate-800">{column.title}<span className="rounded-full bg-white px-2.5 py-1 text-xs text-slate-600">{column.projects.length}</span></h3><div className="space-y-2">{column.projects.map((project) => <button key={project.projectId} type="button" onClick={() => onSelectProject(project.projectId)} className="block w-full rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm hover:border-blue-300 hover:shadow"><span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold ${jobColor(project.jobType)}`}>{project.projectType || project.jobType}</span><span className="mt-2 block font-bold text-slate-900">{getClientName(project.clientId, project)}</span><span className="mt-1 block text-xs text-slate-500">{project.currentStep || project.status}</span><span className="mt-3 flex items-center justify-between text-xs text-slate-500"><span>{project.picName || project.clientSnapshot?.picName || 'PIC belum diisi'}</span><span>{Math.max(0, Math.floor((Date.now() - getProjectTime(project.createdAt)) / 86400000))} hari</span></span></button>)}</div></section>)}
+          </div>}
           <div className="space-y-3 md:hidden">
             {paginatedProjects.map((project, index) => (
               <ProjectHorizontalCard
@@ -1391,25 +1348,12 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
         )}
 
         {/* Pagination Controls */}
-        <div className="flex items-center justify-between px-4 py-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-600 mt-3">
-          <div className="flex items-center gap-2">
-            <span>Halaman <strong className="text-slate-800">{currentPage}</strong></span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              disabled={currentPage === 1 || loading}
-              className="px-3 py-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium cursor-pointer"
-            >
-              Sebelumnya
-            </button>
-            <button
-              onClick={() => setCurrentPage(p => p + 1)}
-              disabled={!hasMore || loading}
-              className="px-3 py-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium cursor-pointer"
-            >
-              Selanjutnya
-            </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 shadow-sm">
+          <span>Menampilkan {filteredProjects.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0}–{Math.min(currentPage * PAGE_SIZE, filteredProjects.length)} dari {filteredProjects.length} proyek</span>
+          <div className="flex items-center gap-1.5">
+            <button type="button" aria-label="Halaman sebelumnya" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={currentPage === 1 || loading} className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft className="h-4 w-4" /></button>
+            {visiblePageNumbers.map((pageNumber) => <button key={pageNumber} type="button" onClick={() => setCurrentPage(pageNumber)} disabled={loading} aria-current={currentPage === pageNumber ? 'page' : undefined} className={`h-9 min-w-9 rounded-lg border px-3 font-semibold ${currentPage === pageNumber ? 'border-[#0c2444] bg-[#0c2444] text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>{pageNumber}</button>)}
+            <button type="button" aria-label="Halaman berikutnya" onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} disabled={!hasMore || loading} className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button>
           </div>
         </div>
 
