@@ -154,6 +154,30 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
           <div key={deed.id} className="border border-slate-200 rounded-sm p-4 space-y-4 bg-white/50 relative">
             <div className="flex justify-between items-center border-b border-slate-200 pb-2 mb-2">
               <h3 className="font-bold text-[13px] text-slate-800 uppercase tracking-tight">Akta Perubahan {index + 1}</h3>
+              <label className="ml-auto mr-2 inline-flex items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100 cursor-pointer">
+                <Upload size={14} /> Upload SK / SP
+                <input type="file" accept="application/pdf,.pdf" className="hidden" onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const r = await readSkPdf(file);
+                    const newList = [...(data.amendmentDeeds || [])];
+                    const docs = [...(deed.skSpDocuments || [])];
+                    if (r.skNumber) docs.push({ id: crypto.randomUUID(), type: r.skNumber.includes('AH.01.03') ? 'SP' : 'SK', number: r.skNumber, date: r.skDate || '' });
+                    newList[index] = {
+                      ...deed,
+                      ...(r.deedNumber ? { number: r.deedNumber } : {}),
+                      ...(r.deedDate ? { date: r.deedDate } : {}),
+                      ...(r.notaryName ? { notary: r.notaryName } : {}),
+                      ...(r.notaryTitle ? { notaryTitle: r.notaryTitle } : {}),
+                      ...(r.notaryDomicile ? { notaryDomicile: r.notaryDomicile } : {}),
+                      skSpDocuments: docs,
+                    };
+                    updateData({ amendmentDeeds: newList });
+                  } catch { /* tidak terbaca, isi manual */ }
+                  e.target.value = '';
+                }} />
+              </label>
               <button 
                 onClick={() => {
                   const newList = (data.amendmentDeeds || []).filter((d: any) => d.id !== deed.id);

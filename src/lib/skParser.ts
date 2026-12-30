@@ -37,11 +37,16 @@ export function parseSkText(raw: string): SkParseResult {
 
   const sk = text.match(/NOMOR\s+(AHU-[\d.]+AH\.\d+\.\d+\.TAHUN\s+\d{4})/i);
   if (sk) out.skNumber = sk[1].replace(/\s+/g, ' ').toUpperCase();
+  // SP penerimaan pemberitahuan: Nomor : AHU-AH.01.03-0409831
+  if (!out.skNumber) {
+    const sp = text.match(/Nomor\s*:?\s*(AHU-AH\.[\d.-]+)/i);
+    if (sp) out.skNumber = sp[1].toUpperCase();
+  }
 
   const company = text.match(/PERSEROAN TERBATAS\s+(PT\s+[A-Z][A-Z ]+?)\s+Menimbang/i);
   if (company) out.companyName = company[1].trim();
 
-  const deed = text.match(/Akta Nomor\s+(\d+)\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})\s+yang dibuat oleh\s+([A-Z][A-Z ]+?),\s*([A-Z., ]+?)\s+tentang/i);
+  const deed = text.match(/Akta(?: Notaris)? Nomor\s+(\d+)\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})\s+yang dibuat oleh\s+(?:Notaris\s+)?([A-Z][A-Z. ]+?),\s*([A-Z., ]+?)(?:\s+tentang|,\s*berkedudukan)/i);
   if (deed) {
     out.deedNumber = deed[1];
     out.deedDate = toIso(deed[2], deed[3], deed[4]);
@@ -52,10 +57,12 @@ export function parseSkText(raw: string): SkParseResult {
   const domicile = text.match(/berkedudukan di\s+([A-Z][A-Z ]+?)\s+karena telah sesuai/i);
   if (domicile) out.domicile = domicile[1].trim();
 
-  const notaryDom = text.match(/yang berkedudukan di\s+([A-Z][A-Z ]+?)\.\s+KEDUA/i);
+  const notaryDom = text.match(/yang berkedudukan di\s+([A-Z][A-Z ]+?)\.\s+KEDUA/i)
+    || text.match(/berkedudukan di\s+([A-Z][A-Z ]+?),\s+mengenai/i);
   if (notaryDom) out.notaryDomicile = notaryDom[1].trim();
 
-  const set = text.match(/Ditetapkan di Jakarta,?\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})/i);
+  const set = text.match(/Ditetapkan di Jakarta,?\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})/i)
+    || text.match(/Diterbitkan di Jakarta,?\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})/i);
   if (set) out.skDate = toIso(set[1], set[2], set[3]);
 
   const base = text.match(/Modal Dasar\s*:\s*Rp\.?\s*([\d.]+)/i);
