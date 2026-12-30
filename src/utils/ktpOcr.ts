@@ -342,9 +342,10 @@ export const readKtpLocally = async (
     if (cardBitmap.width > cardBitmap.height) {
       const cardRegions = {
         nik: [0.22, 0.18, 0.56, 0.105],
+        name: [0.25, 0.265, 0.56, 0.075],
         birthDate: [0.39, 0.345, 0.38, 0.07],
-        village: [0.27, 0.525, 0.50, 0.045],
-        district: [0.27, 0.575, 0.50, 0.045],
+        village: [0.27, 0.552, 0.50, 0.045],
+        district: [0.27, 0.595, 0.50, 0.045],
       } as const;
       for (const [field, [x, y, width, height]] of Object.entries(cardRegions)) {
         const numericField = field === 'nik';
@@ -369,13 +370,32 @@ export const readKtpLocally = async (
           0, 0, canvas.width, canvas.height
         );
         regionText[field] = (await worker.recognize(canvas)).data.text || '';
+        if (numericField) {
+          const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+          for (let index = 0; index < pixels.data.length; index += 4) {
+            const luminance = pixels.data[index] * 0.299 + pixels.data[index + 1] * 0.587 + pixels.data[index + 2] * 0.114;
+            const ink = luminance < 165 ? 0 : 255;
+            pixels.data[index] = ink;
+            pixels.data[index + 1] = ink;
+            pixels.data[index + 2] = ink;
+          }
+          context.putImageData(pixels, 0, 0);
+          await worker.setParameters({ tessedit_pageseg_mode: '13', tessedit_char_whitelist: '0123456789OoIl|' });
+          regionText.nikBinary = (await worker.recognize(canvas)).data.text || '';
+        }
       }
     }
     cardBitmap.close();
     // Keep fixed strips limited to numeric and geographic rows. Full-card OCR
     // remains the source for names and other fields whose lines can shift.
     const zoneDateText = (regionText.birthDate || '').replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
-    const numericFields = parseKtpText(`NIK ${regionText.nik || ''} TEMPAT/TGL LAHIR X, ${zoneDateText}`);
+    const numericReads = [regionText.nik, regionText.nikBinary].map(value =>
+      parseKtpText(`NIK ${value || ''} TEMPAT/TGL LAHIR X, ${zoneDateText}`)
+    );
+    const numericFields = numericReads.find(value => value.nik && !value.nikDateMismatch)
+      || numericReads.find(value => value.nikDateMismatch)
+      || numericReads[0];
+    const nameFields = parseKtpText(`NAMA ${regionText.name || ''} TEMPAT/TGL LAHIR X, 01/01/2000`);
     const cleanLocation = (raw: string | undefined) => {
       const value = (raw || '')
         .toUpperCase()
@@ -383,6 +403,7 @@ export const readKtpLocally = async (
         .split(/\b(?:AGAMA|STATUS|PERKAWINAN|PEKERJAAN|KEWARGANEGARAAN|BERLAKU|SEUMUR)\b/)[0]
         .replace(/[^A-Z .'-]/g, ' ')
         .replace(/\s+/g, ' ')
+        .replace(/\s+[A-Z]{1,2}$/, '')
         .trim();
       const banned = /\b(?:ISLAM|KRISTEN|KATOLIK|HINDU|BUDDHA|KONGHUCU|STATUS|PERKAWINAN|CERAI|HIDUP|PEKERJAAN|WIRASWASTA|WNI)\b/;
       return value.length >= 2 && value.length <= 40 && value.split(' ').length <= 4 && !banned.test(value) ? value : '';
@@ -391,6 +412,7 @@ export const readKtpLocally = async (
     const district = cleanLocation(regionText.district) || cleanLocation(fields.address?.kecamatan);
     fields = {
       ...fields,
+      name: nameFields.name || fields.name,
       nik: numericFields.nikDateMismatch ? undefined : (numericFields.nik || fields.nik),
       nikDateMismatch: numericFields.nik ? false : Boolean(numericFields.nikDateMismatch || fields.nikDateMismatch),
       birthDate: numericFields.birthDate || fields.birthDate,
