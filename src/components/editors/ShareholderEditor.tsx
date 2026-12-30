@@ -113,15 +113,17 @@ const ShareholderEditor: React.FC<Props> = ({
 
   const handleReadKtp = async (file?: File) => {
     if (!file) return;
-    onKtpFileSelected?.(file);
+    if (file.type.startsWith('image/')) onKtpFileSelected?.(file);
     setIsReadingKtp(true);
     setKtpOcrProgress(0);
     setKtpOcrMessage('Menyiapkan OCR lokal...');
     try {
-      const fields = await readKtpLocally(file, (progress) => {
+      const result = await readKtpLocally(file, (progress) => {
         setKtpOcrProgress(progress);
         setKtpOcrMessage(`Membaca KTP di perangkat ini... ${progress}%`);
       });
+      onKtpFileSelected?.(result.imageFile);
+      const fields = result.fields;
       const updates: Partial<Shareholder> = {
         nationalityType: 'WNI',
         nationality: 'WNI',
@@ -140,7 +142,8 @@ const ShareholderEditor: React.FC<Props> = ({
         };
       }
       onChange(updates);
-      setKtpOcrMessage('Data terbaca. Periksa kembali NIK dan identitas sebelum menyimpan.');
+      const rotationMessage = result.rotation ? ` Foto diputar otomatis ${result.rotation}°. ` : ' ';
+      setKtpOcrMessage(`${result.convertedFromPdf ? 'PDF halaman pertama diubah ke JPG.' : 'Foto KTP diproses.'}${rotationMessage}Periksa kembali data sebelum menyimpan.`);
     } catch (error: any) {
       setKtpOcrMessage(error?.message || 'KTP gagal dibaca. Coba foto yang lebih jelas.');
     } finally {
@@ -793,7 +796,7 @@ const ShareholderEditor: React.FC<Props> = ({
                   ref={ktpFileInputRef}
                   id="shareholder-ktp-input"
                   type="file"
-                  accept="image/*"
+                  accept="image/*,application/pdf,.pdf"
                   capture="environment"
                   className="hidden"
                   disabled={disabled || isReadingKtp}

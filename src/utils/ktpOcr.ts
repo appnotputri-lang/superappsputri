@@ -1,3 +1,10 @@
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+}
+
 export interface KtpOcrFields {
   nik?: string;
   name?: string;
@@ -14,6 +21,13 @@ export interface KtpOcrFields {
     city?: string;
     province?: string;
   };
+}
+
+export interface KtpOcrResult {
+  fields: KtpOcrFields;
+  imageFile: File;
+  rotation: 0 | 90 | 180 | 270;
+  convertedFromPdf: boolean;
 }
 
 type OcrWorker = {
@@ -117,11 +131,51 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
 };
 
 export const readKtpLocally = async (
-  image: File,
+  input: File,
   onProgress?: (progress: number) => void
-): Promise<KtpOcrFields> => {
-  if (!image.type.startsWith('image/')) throw new Error('Pilih foto KTP dalam format gambar.');
-  if (image.size > 15 * 1024 * 1024) throw new Error('Ukuran foto KTP maksimal 15 MB.');
+): Promise<KtpOcrResult> => {
+  const convertedFromPdf = input.type === 'application/pdf' || input.name.toLowerCase().endsWith('.pdf');
+  if (!convertedFromPdf && !input.type.startsWith('image/')) throw new Error('Pilih foto KTP atau file PDF.');
+  if (input.size > 15 * 1024 * 1024) throw new Error('Ukuran file KTP maksimal 15 MB.');
+
+  let image = input;
+  if (convertedFromPdf) {
+    const pdf = await pdfjsLib.getDocument({ data: await input.arrayBuffer() }).promise;
+    try {
+      const page = await pdf.getPage(1);
+      const viewport = page.getViewport({ scale: 2 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Browser tidak dapat mengolah halaman PDF.');
+      await page.render({ canvasContext: context, viewport }).promise;
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('PDF gagal diubah menjadi JPG.')), 'image/jpeg', 0.92));
+      image = new File([blob], input.name.replace(/\.pdf$/i, '') + '.jpg', { type: 'image/jpeg' });
+    } finally {
+      await pdf.destroy();
+    }
+  }
+  if (image.size > 15 * 1024 * 1024) throw new Error('Hasil JPG lebih dari 15 MB. Gunakan file KTP yang lebih kecil.');
+
+  const rotateImage = async (source: File, degrees: 90 | 180 | 270): Promise<File> => {
+    const bitmap = await createImageBitmap(source);
+    const sideways = degrees === 90 || degrees === 270;
+    const scale = Math.min(1, 3000 / Math.max(bitmap.width, bitmap.height));
+    const sourceWidth = Math.round(bitmap.width * scale);
+    const sourceHeight = Math.round(bitmap.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = sideways ? sourceHeight : sourceWidth;
+    canvas.height = sideways ? sourceWidth : sourceHeight;
+    const context = canvas.getContext('2d');
+    if (!context) { bitmap.close(); throw new Error('Browser tidak dapat memutar foto KTP.'); }
+    context.translate(canvas.width / 2, canvas.height / 2);
+    context.rotate(degrees * Math.PI / 180);
+    context.drawImage(bitmap, -sourceWidth / 2, -sourceHeight / 2, sourceWidth, sourceHeight);
+    bitmap.close();
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Foto KTP gagal diproses.')), 'image/jpeg', 0.92));
+    return new File([blob], source.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  };
 
   const moduleUrl = '/ocr/tesseract.esm.min.js';
   const tesseractModule = await import(/* @vite-ignore */ moduleUrl) as { default: { createWorker: (...args: any[]) => Promise<OcrWorker> } };
@@ -143,25 +197,35 @@ export const readKtpLocally = async (
   );
 
   try {
-    await worker.setParameters({ tessedit_pageseg_mode: '6' });
-    const result = await worker.recognize(image);
-    let recognizedText = result.data.text || '';
-    let fields = parseKtpText(recognizedText);
-    if (!fields.name || !fields.birthDate || !fields.birthCity) {
+    const score = (fields: KtpOcrFields) => (fields.nik ? 5 : 0) + (fields.name ? 4 : 0) + (fields.birthDate ? 3 : 0) + (fields.birthCity ? 2 : 0) + (fields.occupation ? 1 : 0) + (fields.address?.rt ? 1 : 0);
+    const recognizeBest = async (source: File) => {
+      await worker.setParameters({ tessedit_pageseg_mode: '6' });
+      const primary = parseKtpText((await worker.recognize(source)).data.text || '');
       await worker.setParameters({ tessedit_pageseg_mode: '11' });
-      const alternateLayout = await worker.recognize(image);
-      const alternateFields = parseKtpText(alternateLayout.data.text || '');
-      fields = {
-        ...alternateFields,
-        ...fields,
-        name: fields.name || alternateFields.name,
-        birthCity: fields.birthCity || alternateFields.birthCity,
-        birthDate: fields.birthDate || alternateFields.birthDate,
-        address: { ...alternateFields.address, ...fields.address },
-      };
+      const alternate = parseKtpText((await worker.recognize(source)).data.text || '');
+      return score(alternate) > score(primary) ? alternate : primary;
+    };
+
+    let fields = await recognizeBest(image);
+    let bestImage = image;
+    let bestRotation: KtpOcrResult['rotation'] = 0;
+    // Retry rotated variants only when the upright pass did not find enough
+    // reliable identity fields. This keeps normal photos fast while handling
+    // sideways or upside-down KTP photos automatically.
+    if (score(fields) < 9) {
+      for (const degrees of [90, 270, 180] as const) {
+        const rotated = await rotateImage(image, degrees);
+        const rotatedFields = await recognizeBest(rotated);
+        if (score(rotatedFields) > score(fields)) {
+          fields = rotatedFields;
+          bestImage = rotated;
+          bestRotation = degrees;
+        }
+        if (score(fields) >= 9) break;
+      }
     }
     if (!fields.nik && !fields.name) throw new Error('NIK/nama belum terbaca dengan cukup yakin. Coba foto lebih terang dan lurus, lalu periksa atau isi data secara manual.');
-    return fields;
+    return { fields, imageFile: bestImage, rotation: bestRotation, convertedFromPdf };
   } finally {
     await worker.terminate();
   }
