@@ -1344,9 +1344,9 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
           </div>
         ) : (
           <>
-          <div className="hidden md:block bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-x-auto">
-            <table className="w-full text-[13px] border-collapse">
-              <thead><tr className="text-left text-[11px] uppercase tracking-wider text-slate-400 bg-slate-50 border-b border-slate-100">
+          <div className="hidden md:block bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+            <table className="w-full text-[13px] border-collapse table-fixed">
+              <colgroup><col className="w-[36px]" /><col className="w-[130px]" /><col /><col className="w-[190px]" /><col className="w-[110px]" /><col className="w-[130px]" /><col className="w-[76px]" /><col className="w-[110px]" /><col className="w-[76px]" /></colgroup><thead><tr className="text-left text-[11px] uppercase tracking-wider text-slate-400 bg-slate-50 border-b border-slate-100">
                 <th className="px-3 py-2.5 font-semibold whitespace-nowrap">No</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Nama Proyek</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Klien</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Tahapan</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Progress</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">PIC</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Umur</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Update Terakhir</th><th className="px-3 py-2.5 font-semibold whitespace-nowrap">Aksi</th>
               </tr></thead>
               <tbody>
