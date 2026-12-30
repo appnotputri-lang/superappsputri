@@ -247,6 +247,7 @@ export class ProjectService {
 
       const project = projectSnap.data() as Project;
       const oldStatus = project.status;
+      const isCancellationStatus = /batal|cancelled|canceled|cancel/i.test(newStatus || '');
 
       // Detect AJB projects specifically to apply AJB workflow guard
       const isAJB = 
@@ -261,7 +262,7 @@ export class ProjectService {
       // Try fetching the Workflow definition dynamically
       const workflow = await WorkflowService.getWorkflow(effectiveJobType, project.projectType, project.title);
       
-      if (workflow) {
+      if (workflow && !isCancellationStatus) {
         // Run validations via status engine
         const isAllowed = StatusEngine.canMove(project, newStatus, workflow, strict);
         if (!isAllowed) {

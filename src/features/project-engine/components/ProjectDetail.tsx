@@ -5090,6 +5090,14 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
                                 </button>
                               );
                             })}
+                            <div className="my-1 border-t border-slate-100" />
+                            <button
+                              type="button"
+                              onClick={() => handleQuickStatusChange('Batal')}
+                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 transition-colors"
+                            >
+                              BATALKAN PROYEK
+                            </button>
                           </div>
                         )}
                       </div>
@@ -7005,10 +7013,17 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
                             {step.toUpperCase()}
                           </option>
                         ))}
+                        <option value="Batal" className="text-rose-700 normal-case">BATAL</option>
                       </select>
                     </div>
                   </div>
                 </div>
+
+                {/batal|cancel/i.test(targetStatusToChange) && (
+                  <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800">
+                    Proyek akan dipindahkan ke tab Batal. Catatan alasan pembatalan bisa ditulis di bawah.
+                  </p>
+                )}
 
                 {/* Form Data Akta & SK/SP Penyelesaian Proyek */}
                 {isTargetStatusNeedsDeed && (
