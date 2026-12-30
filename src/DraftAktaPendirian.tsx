@@ -14,6 +14,7 @@ import { CompanyService } from './services/CompanyService';
 import { useProjectSession } from './domain/project/useProjectSession';
 import { SearchableClientSelect } from './components/common/SearchableClientSelect';
 import { KbliPickerModal } from './components/modals/KbliPickerModal';
+import { KbliCodeListInput } from './components/KbliCodeListInput';
 
 const AhuSection = ({ title, children, isOpen = true }: { title: string, children: React.ReactNode, isOpen?: boolean }) => {
   const [open, setOpen] = useState(isOpen);
@@ -584,6 +585,7 @@ export default function DraftAktaPendirian({
                   selectedCodes={data.kbliItems.map(k => k.code)}
                   onAdd={handleAddKbliBatch}
                 />
+                <KbliCodeListInput items={data.kbliItems} onChange={(items) => updateData('kbliItems', items)} />
                 <p className="mt-2 text-[10px] text-slate-500">Klik Tambah Data untuk mencari dan memilih KBLI.</p>
               </div>
 

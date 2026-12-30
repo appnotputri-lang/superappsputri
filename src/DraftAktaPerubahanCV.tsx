@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { searchShareholderByNIKClient } from './lib/firebase';
 import { KbliPickerModal } from './components/modals/KbliPickerModal';
+import { KbliCodeListInput } from './components/KbliCodeListInput';
 import { formatInputNumber, parseFormattedNumber, formatCurrency } from '../utils/formatters';
 import { mapCompanyProfileToCV } from './domain/company/mappers/companyProfileToCV';
 
@@ -695,6 +696,7 @@ export default function DraftAktaPerubahanCV({
                 selectedCodes={(data.kbliItems || []).map(k => k.code)}
                 onAdd={handleAddKbliBatch}
               />
+                <KbliCodeListInput items={data.kbliItems || []} onChange={(items) => updateNew({ kbliItems: items }, 'kbli')} />
               <p className="mt-2 text-[11px] text-slate-500">Klik Tambah Data untuk mencari dan memilih KBLI baru.</p>
             </div>
             <div className="mt-4">
