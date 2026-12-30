@@ -880,7 +880,6 @@ const ShareholderEditor: React.FC<Props> = ({
                 </span>
               )}
             </div>
-            <p className="mb-2 text-[10px] text-slate-500">Foto diproses lokal untuk OCR, lalu disimpan ke Google Drive saat data disimpan.</p>
             <input 
               type="text" 
               value={shareholder.nik || ''} 
