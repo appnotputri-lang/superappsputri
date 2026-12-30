@@ -102,16 +102,17 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
   const nik = structurallyValidNik[0];
   const nikDateMismatch = Boolean(birthDate && nikCandidates.size && !structurallyValidNik.length);
 
-  const addressStops = ['RT\\s*[/|]?\\s*RW\\b', 'KEL\\s*[/|]?\\s*DESA\\b', 'KELURAHAN\\b', 'DESA\\b', 'KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b'];
+  const trailingIdentityStops = ['AGAMA\\b', 'STATUS\\s*PERKAWINAN', 'PEKERJAAN\\b', 'KEWARGANEGARAAN\\b', 'BERLAKU\\s*HINGGA', 'SEUMUR\\s*HIDUP'];
+  const addressStops = ['RT\\s*[/|]?\\s*RW\\b', 'KEL\\s*[/|]?\\s*DESA\\b', 'KELURAHAN\\b', 'DESA\\b', 'KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', ...trailingIdentityStops];
   const rawAddressLine = captureField('ALAMAT\\b', [...addressStops, 'NIK\\b', 'NAMA\\b', 'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'PEKERJAAN\\b']);
   const addressCandidate = rawAddressLine.split(/(?:—|–|―|_{2,})/)[0].replace(/^[\s"'“”‘’`]+|[\s"'“”‘’`]+$/g, '').trim();
   const addressLine = /\b(?:JL\.?|JALAN|GANG|GG\.?|KAMPUNG|KP\.?|DUSUN|DSN\.?|BLOK|PERUM|KOMP(?:LEK)?)\b/i.test(addressCandidate)
     ? addressCandidate.replace(/\s+/g, ' ').trim()
     : '';
-  const rtRwText = captureField('RT\\s*[/|]?\\s*RW\\b', ['KEL\\s*[/|]?\\s*DESA\\b', 'KELURAHAN\\b', 'DESA\\b', 'KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
+  const rtRwText = captureField('RT\\s*[/|]?\\s*RW\\b', ['KEL\\s*[/|]?\\s*DESA\\b', 'KELURAHAN\\b', 'DESA\\b', 'KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', ...trailingIdentityStops]);
   const rtRw = rtRwText.match(/(\d{1,3})\s*[/|]\s*(\d{1,3})/);
-  const kelurahan = captureField('(?:KEL\\s*[/|]?\\s*DESA|KELURAHAN|DESA)\\b', ['KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
-  const kecamatan = captureField('KECAMATAN\\b', ['KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
+  const kelurahan = captureField('(?:KEL\\s*[/|]?\\s*DESA|KELURAHAN|DESA)\\b', ['KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', ...trailingIdentityStops]);
+  const kecamatan = captureField('KECAMATAN\\b', ['KEL\\s*[/|]?\\s*DESA\\b', 'KELURAHAN\\b', 'DESA\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', ...trailingIdentityStops]);
   const cityLabel = text.match(/(?:^|\\s)(KABUPATEN|KAB\\.?|KOTA)\\s+([A-Z][A-Z .'-]*?)(?=\\s+(?:PROVINSI|AGAMA|STATUS\\s*PERKAWINAN|PEKERJAAN|NIK|NAMA|TEMPAT|JENIS\\s*KELAMIN|ALAMAT)\\b|$)/);
   const cityValue = captureField('(?:KABUPATEN|KAB\\.?|KOTA)\\b', ['PROVINSI\\b', 'AGAMA\\b', 'STATUS\\s*PERKAWINAN', 'PEKERJAAN\\b', 'NIK\\b', 'NAMA\\b', 'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'ALAMAT\\b']);
   const city = cityValue ? `${cityLabel?.[1]?.startsWith('KOTA') ? 'Kota' : 'Kabupaten'} ${cityValue.replace(/\s+/g, ' ').trim()}` : '';
@@ -341,9 +342,20 @@ export const readKtpLocally = async (
     if (cardBitmap.width > cardBitmap.height) {
       const cardRegions = {
         nik: [0.22, 0.18, 0.56, 0.105],
+        birthDate: [0.39, 0.345, 0.38, 0.07],
+        village: [0.27, 0.525, 0.50, 0.045],
+        district: [0.27, 0.575, 0.50, 0.045],
       } as const;
-      await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789OoIl|' });
       for (const [field, [x, y, width, height]] of Object.entries(cardRegions)) {
+        const numericField = field === 'nik';
+        await worker.setParameters({
+          tessedit_pageseg_mode: '7',
+          tessedit_char_whitelist: numericField
+            ? '0123456789OoIl|'
+            : field === 'birthDate'
+              ? '0123456789OoIl|./-'
+              : 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz .\'-/',
+        });
         const canvas = document.createElement('canvas');
         const cropWidth = Math.max(1, Math.round(cardBitmap.width * width));
         const cropHeight = Math.max(1, Math.round(cardBitmap.height * height));
@@ -360,14 +372,33 @@ export const readKtpLocally = async (
       }
     }
     cardBitmap.close();
-    // The first fixed strips proved too sensitive to small differences in
-    // crop alignment, so they must not replace full-card name/date/address
-    // results. The NIK row is isolated because it has a strict 16-digit shape.
-    const zoneNik = parseKtpText(`NIK ${regionText.nik || ''}`);
+    // Keep fixed strips limited to numeric and geographic rows. Full-card OCR
+    // remains the source for names and other fields whose lines can shift.
+    const zoneDateText = (regionText.birthDate || '').replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
+    const numericFields = parseKtpText(`NIK ${regionText.nik || ''} TEMPAT/TGL LAHIR X, ${zoneDateText}`);
+    const cleanLocation = (raw: string | undefined) => {
+      const value = (raw || '')
+        .toUpperCase()
+        .replace(/(?:KEL\s*[/|]?\s*DESA|KELURAHAN|DESA|KECAMATAN)\s*[:.]?/g, ' ')
+        .split(/\b(?:AGAMA|STATUS|PERKAWINAN|PEKERJAAN|KEWARGANEGARAAN|BERLAKU|SEUMUR)\b/)[0]
+        .replace(/[^A-Z .'-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const banned = /\b(?:ISLAM|KRISTEN|KATOLIK|HINDU|BUDDHA|KONGHUCU|STATUS|PERKAWINAN|CERAI|HIDUP|PEKERJAAN|WIRASWASTA|WNI)\b/;
+      return value.length >= 2 && value.length <= 40 && value.split(' ').length <= 4 && !banned.test(value) ? value : '';
+    };
+    const village = cleanLocation(regionText.village) || cleanLocation(fields.address?.kelurahan);
+    const district = cleanLocation(regionText.district) || cleanLocation(fields.address?.kecamatan);
     fields = {
       ...fields,
-      nik: zoneNik.nik || fields.nik,
-      nikDateMismatch: zoneNik.nik ? false : fields.nikDateMismatch,
+      nik: numericFields.nikDateMismatch ? undefined : (numericFields.nik || fields.nik),
+      nikDateMismatch: numericFields.nik ? false : Boolean(numericFields.nikDateMismatch || fields.nikDateMismatch),
+      birthDate: numericFields.birthDate || fields.birthDate,
+      address: {
+        ...fields.address,
+        ...(village ? { kelurahan: village } : {}),
+        ...(district ? { kecamatan: district } : {}),
+      },
     };
     if (!fields.nik && !fields.name) throw new Error('NIK/nama belum terbaca dengan cukup yakin. Coba foto lebih terang dan lurus, lalu periksa atau isi data secara manual.');
     return { fields, imageFile: bestImage, rotation: bestRotation, convertedFromPdf, cropped: cropResult.cropped };
