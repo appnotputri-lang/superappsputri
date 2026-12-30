@@ -37,6 +37,8 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                     ...(r.notaryDomicile ? { establishmentNotaryDomicile: r.notaryDomicile } : {}),
                     ...(r.skNumber ? { establishmentSkNumber: r.skNumber } : {}),
                     ...(r.skDate ? { establishmentSkDate: r.skDate } : {}),
+                    ...(r.companyName && !data.companyName ? { companyName: r.companyName } : {}),
+                    ...(r.domicile && !data.domicile ? { domicile: r.domicile } : {}),
                   });
                 } catch { /* SK tidak terbaca, isi manual */ }
                 e.target.value = '';
