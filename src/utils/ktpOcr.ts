@@ -12,6 +12,7 @@ export interface KtpOcrFields {
   birthDate?: string;
   salutation?: 'Tuan' | 'Nyonya' | 'Nona';
   occupation?: string;
+  nikDateMismatch?: boolean;
   address?: {
     fullAddress?: string;
     rt?: string;
@@ -46,7 +47,8 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
   };
 
   const nikText = captureField('NIK\\b', ['NAMA\\b', 'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'ALAMAT\\b']);
-  const nik = nikText.replace(/\D/g, '').match(/\d{16}/)?.[0]
+  const normalizedNikText = nikText.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
+  let nik = normalizedNikText.replace(/\D/g, '').match(/\d{16}/)?.[0]
     || text.match(/\b\d{16}\b/)?.[0];
 
   const name = captureField('NAMA\\b', [
@@ -55,7 +57,7 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
   ]);
   const afterNik = text.slice(Math.max(0, text.search(/\bNIK\b/i)));
   const afterNikNumber = afterNik.replace(/^.*?\d{16}/, '');
-  const fallbackName = afterNikNumber.match(/^\s*(?:NAMA\s*[:.]?\s*)?([A-Z][A-Z .'-]{1,70}?)(?=\s+(?:TEMPAT|JENIS\s*KELAMIN|GOL\.?\s*DARAH|ALAMAT|RT\s*[/|]?\s*RW)\b|$)/)?.[1]?.trim();
+  const fallbackName = afterNikNumber.match(/^\s*(?:NAMA\s*[:.]?\s*)?([A-Z][A-Z ,.'-]{1,90}?)(?=\s+(?:TEMPAT|JENIS\s*KELAMIN|GOL\.?\s*DARAH|ALAMAT|RT\s*[/|]?\s*RW)\b|$)/)?.[1]?.trim();
   // OCR often interprets the dashed separators and nearby labels as part of
   // the person's name. Keep only the first clean name segment and refuse
   // values containing digits or OCR control characters.
@@ -84,10 +86,20 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
       birthDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
   }
+  let nikDateMismatch = false;
+  if (nik && birthDate) {
+    const encodedDay = Number(nik.slice(6, 8));
+    const day = encodedDay > 40 ? encodedDay - 40 : encodedDay;
+    const month = Number(nik.slice(8, 10));
+    const year = Number(nik.slice(10, 12));
+    const [actualYear, actualMonth, actualDay] = birthDate.split('-').map(Number);
+    nikDateMismatch = day !== actualDay || month !== actualMonth || year !== actualYear % 100;
+    if (nikDateMismatch) nik = undefined;
+  }
 
   const addressStops = ['RT\\s*[/|]?\\s*RW\\b', 'KEL\\s*[/|]?\\s*DESA\\b', 'KELURAHAN\\b', 'DESA\\b', 'KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b'];
-  const rawAddressLine = captureField('ALAMAT\\b', addressStops);
-  const addressCandidate = rawAddressLine.split(/(?:—|–|―|_{2,})/)[0].trim();
+  const rawAddressLine = captureField('ALAMAT\\b', [...addressStops, 'NIK\\b', 'NAMA\\b', 'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'PEKERJAAN\\b']);
+  const addressCandidate = rawAddressLine.split(/(?:—|–|―|_{2,})/)[0].replace(/^[\s"'“”‘’`]+|[\s"'“”‘’`]+$/g, '').trim();
   const addressLine = /\b(?:JL\.?|JALAN|GANG|GG\.?|KAMPUNG|KP\.?|DUSUN|DSN\.?|BLOK|PERUM|KOMP(?:LEK)?)\b/i.test(addressCandidate)
     ? addressCandidate.replace(/\s+/g, ' ').trim()
     : '';
@@ -95,7 +107,9 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
   const rtRw = rtRwText.match(/(\d{1,3})\s*[/|]\s*(\d{1,3})/);
   const kelurahan = captureField('(?:KEL\\s*[/|]?\\s*DESA|KELURAHAN|DESA)\\b', ['KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
   const kecamatan = captureField('KECAMATAN\\b', ['KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
-  const city = captureField('(?:KABUPATEN|KAB\\.?|KOTA)\\b', ['PROVINSI\\b', 'AGAMA\\b', 'STATUS\\s*PERKAWINAN', 'PEKERJAAN\\b', 'NIK\\b', 'NAMA\\b', 'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'ALAMAT\\b']);
+  const cityLabel = text.match(/(?:^|\\s)(KABUPATEN|KAB\\.?|KOTA)\\s+([A-Z][A-Z .'-]*?)(?=\\s+(?:PROVINSI|AGAMA|STATUS\\s*PERKAWINAN|PEKERJAAN|NIK|NAMA|TEMPAT|JENIS\\s*KELAMIN|ALAMAT)\\b|$)/);
+  const cityValue = captureField('(?:KABUPATEN|KAB\\.?|KOTA)\\b', ['PROVINSI\\b', 'AGAMA\\b', 'STATUS\\s*PERKAWINAN', 'PEKERJAAN\\b', 'NIK\\b', 'NAMA\\b', 'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'ALAMAT\\b']);
+  const city = cityValue ? `${cityLabel?.[1]?.startsWith('KOTA') ? 'Kota' : 'Kabupaten'} ${cityValue.replace(/\s+/g, ' ').trim()}` : '';
   const province = captureField('PROVINSI\\b', ['KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'NIK\\b', 'NAMA\\b']);
   const gender = captureField('JENIS\\s*KELAMIN', ['GOL\\.?\\s*DARAH', 'ALAMAT\\b', 'RT\\s*[/|]?\\s*RW\\b', 'AGAMA\\b']);
   const maritalStatus = captureField('STATUS\\s*PERKAWINAN', ['PEKERJAAN\\b', 'KEWARGANEGARAAN\\b', 'BERLAKU\\s*HINGGA']);
@@ -125,6 +139,7 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
     ...(birthDate ? { birthDate } : {}),
     ...(salutation ? { salutation } : {}),
     ...(occupation ? { occupation } : {}),
+    ...(nikDateMismatch ? { nikDateMismatch: true } : {}),
     ...(addressLine || rtRw || kelurahan || kecamatan || city || province
       ? {
           address: {

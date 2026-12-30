@@ -128,7 +128,8 @@ const ShareholderEditor: React.FC<Props> = ({
         nationalityType: 'WNI',
         nationality: 'WNI',
       };
-      if (fields.nik) updates.nik = fields.nik;
+      if (fields.nikDateMismatch) updates.nik = '';
+      else if (fields.nik) updates.nik = fields.nik;
       if (fields.name) updates.name = fields.name;
       if (fields.birthCity) updates.birthCity = fields.birthCity;
       if (fields.birthDate) updates.birthDate = fields.birthDate;
@@ -144,7 +145,9 @@ const ShareholderEditor: React.FC<Props> = ({
       onChange(updates);
       const rotationMessage = result.rotation ? ` Foto diputar otomatis ${result.rotation}°. ` : ' ';
       const cropMessage = result.cropped ? ' Area kartu KTP dipotong otomatis.' : '';
-      setKtpOcrMessage(`${result.convertedFromPdf ? 'PDF halaman pertama diubah ke JPG.' : 'Foto KTP diproses.'}${cropMessage}${rotationMessage}Periksa kembali data sebelum menyimpan.`);
+      setKtpOcrMessage(fields.nikDateMismatch
+        ? 'NIK tidak cocok dengan tanggal lahir yang terbaca. NIK dikosongkan agar dapat diperiksa manual.'
+        : `${result.convertedFromPdf ? 'PDF halaman pertama diubah ke JPG.' : 'Foto KTP diproses.'}${cropMessage}${rotationMessage}Periksa kembali data sebelum menyimpan.`);
     } catch (error: any) {
       setKtpOcrMessage(error?.message || 'KTP gagal dibaca. Coba foto yang lebih jelas.');
     } finally {
