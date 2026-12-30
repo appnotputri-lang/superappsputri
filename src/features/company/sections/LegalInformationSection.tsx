@@ -52,6 +52,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                     ...(r.skDate ? { establishmentSkDate: r.skDate } : {}),
                     ...(r.companyName && !data.companyName ? { companyName: r.companyName } : {}),
                     ...(r.domicile && !data.domicile ? { domicile: r.domicile } : {}),
+                    ...(r.npwp && !data.npwp ? { npwp: r.npwp } : {}),
                     ...capitalFields(r),
                   });
                 } catch { /* SK tidak terbaca, isi manual */ }
@@ -428,6 +429,7 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
                       updateData({
                         amendmentDeeds: newList,
                         ...capitalFields(r),
+                        ...(r.npwp && !data.npwp ? { npwp: r.npwp } : {}),
                       });
                     } catch { /* tidak terbaca, isi manual */ }
                     e.target.value = '';

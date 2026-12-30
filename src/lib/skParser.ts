@@ -12,6 +12,7 @@ export interface SkParseResult {
   notaryTitle?: string;
   notaryDomicile?: string;
   capitalBase?: number;
+  npwp?: string;
   capitalIssued?: number;
   people: { name: string; position: string; shares: number; total: number }[];
 }
@@ -68,6 +69,8 @@ export function parseSkText(raw: string): SkParseResult {
     || text.match(/Diterbitkan di Jakarta,?\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})/i);
   if (set) out.skDate = toIso(set[1], set[2], set[3]);
 
+  const npwp = text.match(/NPWP\s*:?\s*([\d.]{15,20})/i);
+  if (npwp) out.npwp = npwp[1].replace(/\D/g, '');
   const base = text.match(/Modal Dasar\s*:\s*Rp\.?\s*([\d.]+)/i);
   if (base) out.capitalBase = money(base[1]);
   const issued = text.match(/Modal Ditempatkan\s*:\s*Rp\.?\s*([\d.]+)/i);
