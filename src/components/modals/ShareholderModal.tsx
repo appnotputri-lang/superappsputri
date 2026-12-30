@@ -198,7 +198,7 @@ export const ShareholderModal: React.FC<ShareholderModalProps> = ({
               </div>
               <button type="button" onClick={() => setRotation(v => (v + 90) % 360)} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50" title="Putar"><RotateCw size={15}/></button>
               <button type="button" onClick={() => setIsFullscreen(true)} className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50" title="Layar penuh"><Maximize2 size={15}/></button>
-              <button type="button" onClick={() => document.getElementById('shareholder-ktp-input')?.click()} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"><ImageIcon size={14}/> Ganti Foto</button>
+              <button type="button" onClick={() => document.getElementById('shareholder-ktp-input')?.click()} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"><ImageIcon size={14}/> Upload KTP</button>
               <button type="button" onClick={() => ktpRereadRef.current ? ktpRereadRef.current() : document.getElementById('shareholder-ktp-input')?.click()} className="inline-flex items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800 hover:bg-teal-100"><ScanLine size={14}/> Baca Ulang OCR</button>
             </div>
             <div className="flex min-h-[300px] items-center justify-center overflow-auto rounded-xl border border-blue-100 bg-gradient-to-br from-sky-100 via-blue-50 to-cyan-100 p-3 sm:min-h-[420px]">

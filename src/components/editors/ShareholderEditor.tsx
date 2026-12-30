@@ -872,16 +872,6 @@ const ShareholderEditor: React.FC<Props> = ({
                   disabled={disabled || isReadingKtp}
                   onChange={(event) => handleReadKtp(event.target.files?.[0])}
                 />
-                <button
-                  type="button"
-                  onClick={() => (onChooseKtp || (() => ktpFileInputRef.current?.click()))()}
-                  disabled={disabled || isReadingKtp}
-                  className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2 py-1 text-[10px] font-bold text-teal-800 hover:bg-teal-100 disabled:cursor-wait disabled:opacity-60"
-                  title="Baca KTP secara lokal di perangkat ini"
-                >
-                  {isReadingKtp ? <Loader2 className="h-3 w-3 animate-spin" /> : <ScanLine className="h-3 w-3" />}
-                  {isReadingKtp ? 'Membaca...' : 'Baca KTP'}
-                </button>
               </div>
               {shareholder.personId && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
