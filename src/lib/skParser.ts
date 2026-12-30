@@ -1,0 +1,91 @@
+// Baca SK Pengesahan Pendirian PT (PDF teks AHU) dan petakan ke form klien.
+// Struktur SK tetap: Keputusan halaman 1, Lampiran modal + tabel susunan halaman 2.
+
+export interface SkParseResult {
+  skNumber?: string;
+  skDate?: string; // yyyy-mm-dd
+  companyName?: string;
+  domicile?: string;
+  deedNumber?: string;
+  deedDate?: string;
+  notaryName?: string;
+  notaryTitle?: string;
+  notaryDomicile?: string;
+  capitalBase?: number;
+  capitalIssued?: number;
+  people: { name: string; position: string; shares: number; total: number }[];
+}
+
+const MONTHS: Record<string, string> = {
+  januari: '01', februari: '02', maret: '03', april: '04', mei: '05', juni: '06',
+  juli: '07', agustus: '08', september: '09', oktober: '10', november: '11', desember: '12',
+};
+
+function toIso(day: string, monthName: string, year: string): string | undefined {
+  const m = MONTHS[monthName.toLowerCase()];
+  if (!m) return undefined;
+  return `${year}-${m}-${day.padStart(2, '0')}`;
+}
+
+function money(s: string): number {
+  return Number(s.replace(/[^\d]/g, '')) || 0;
+}
+
+export function parseSkText(raw: string): SkParseResult {
+  const text = raw.replace(/\s+/g, ' ');
+  const out: SkParseResult = { people: [] };
+
+  const sk = text.match(/NOMOR\s+(AHU-[\d.]+AH\.\d+\.\d+\.TAHUN\s+\d{4})/i);
+  if (sk) out.skNumber = sk[1].replace(/\s+/g, ' ').toUpperCase();
+
+  const company = text.match(/PERSEROAN TERBATAS\s+(PT\s+[A-Z][A-Z ]+?)\s+Menimbang/i);
+  if (company) out.companyName = company[1].trim();
+
+  const deed = text.match(/Akta Nomor\s+(\d+)\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})\s+yang dibuat oleh\s+([A-Z][A-Z ]+?),\s*([A-Z., ]+?)\s+tentang/i);
+  if (deed) {
+    out.deedNumber = deed[1];
+    out.deedDate = toIso(deed[2], deed[3], deed[4]);
+    out.notaryName = deed[5].trim();
+    out.notaryTitle = deed[6].trim();
+  }
+
+  const domicile = text.match(/berkedudukan di\s+([A-Z][A-Z ]+?)\s+karena telah sesuai/i);
+  if (domicile) out.domicile = domicile[1].trim();
+
+  const notaryDom = text.match(/yang berkedudukan di\s+([A-Z][A-Z ]+?)\.\s+KEDUA/i);
+  if (notaryDom) out.notaryDomicile = notaryDom[1].trim();
+
+  const set = text.match(/Ditetapkan di Jakarta,?\s+Tanggal\s+(\d{1,2})\s+(\w+)\s+(\d{4})/i);
+  if (set) out.skDate = toIso(set[1], set[2], set[3]);
+
+  const base = text.match(/Modal Dasar\s*:\s*Rp\.?\s*([\d.]+)/i);
+  if (base) out.capitalBase = money(base[1]);
+  const issued = text.match(/Modal Ditempatkan\s*:\s*Rp\.?\s*([\d.]+)/i);
+  if (issued) out.capitalIssued = money(issued[1]);
+
+  // Tabel lampiran: NAMA | JABATAN | - | lembar Rp total
+  const rowRe = /([A-Z][A-Z ]{2,}?)\s+(KOMISARIS UTAMA|KOMISARIS|DIREKTUR UTAMA|DIREKTUR)\s+-?\s*([\d.]+)\s+Rp\.?\s*([\d.]+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = rowRe.exec(text)) !== null) {
+    const name = m[1].replace(/^.*?(?:Total|Direksi)\s+/i, '').trim();
+    if (name.length < 3) continue;
+    out.people.push({ name, position: m[2], shares: money(m[3]), total: money(m[4]) });
+  }
+
+  return out;
+}
+
+export async function readSkPdf(file: File): Promise<SkParseResult> {
+  const pdfjsLib = await import('pdfjs-dist');
+  const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+  if (!pdfjsLib.GlobalWorkerOptions.workerSrc) pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  let text = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += ' ' + content.items.map((it: any) => it.str || '').join(' ');
+  }
+  return parseSkText(text);
+}

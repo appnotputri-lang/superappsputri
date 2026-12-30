@@ -1,5 +1,6 @@
 import React from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Upload } from 'lucide-react';
+import { readSkPdf } from '../../../lib/skParser';
 import { AhuSection, AhuLabel, AhuInput, AhuSelect } from '../components/CompanyForm';
 
 interface LegalInformationSectionProps {
@@ -19,7 +20,29 @@ export const LegalInformationSection: React.FC<LegalInformationSectionProps> = (
       <div className="space-y-6">
         {/* AKTA PENDIRIAN */}
         <div className="border border-slate-200 rounded-sm p-4 space-y-4 bg-white/50">
-          <h3 className="font-bold text-[13px] text-slate-800">Akta Pendirian</h3>
+          <div className="flex items-center justify-between">
+            <h3 className="font-bold text-[13px] text-slate-800">Akta Pendirian</h3>
+            <label className="inline-flex items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100 cursor-pointer">
+              <Upload size={14} /> Upload SK
+              <input type="file" accept="application/pdf,.pdf" className="hidden" onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                  const r = await readSkPdf(file);
+                  updateData({
+                    ...(r.deedNumber ? { establishmentDeedNumber: r.deedNumber } : {}),
+                    ...(r.deedDate ? { establishmentDeedDate: r.deedDate } : {}),
+                    ...(r.notaryName ? { establishmentNotary: r.notaryName } : {}),
+                    ...(r.notaryTitle ? { establishmentNotaryTitle: r.notaryTitle } : {}),
+                    ...(r.notaryDomicile ? { establishmentNotaryDomicile: r.notaryDomicile } : {}),
+                    ...(r.skNumber ? { establishmentSkNumber: r.skNumber } : {}),
+                    ...(r.skDate ? { establishmentSkDate: r.skDate } : {}),
+                  });
+                } catch { /* SK tidak terbaca, isi manual */ }
+                e.target.value = '';
+              }} />
+            </label>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
             <AhuLabel label="Nomor Akta" />
             <div className="md:col-span-3">
