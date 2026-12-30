@@ -100,5 +100,34 @@ export async function readSkPdf(file: File): Promise<SkParseResult> {
     const content = await page.getTextContent();
     text += ' ' + content.items.map((it: any) => it.str || '').join(' ');
   }
+  // Backup hasil scan: teks kosong/sedikit, OCR tiap halaman pakai Tesseract lokal yang sama dengan KTP.
+  if (text.replace(/\s/g, '').length < 100) {
+    const moduleUrl = '/ocr/tesseract.esm.min.js';
+    const tesseractModule = await import(/* @vite-ignore */ moduleUrl) as any;
+    const worker = await tesseractModule.default.createWorker('ind', 1, {
+      workerPath: '/ocr/core/worker.min.js',
+      langPath: '/ocr/lang',
+      corePath: '/ocr/core',
+      workerBlobURL: false,
+      gzip: true,
+    });
+    try {
+      text = '';
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const viewport = page.getViewport({ scale: 2 });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) continue;
+        await page.render({ canvasContext: ctx, viewport } as any).promise;
+        const { data } = await worker.recognize(canvas);
+        text += ' ' + (data.text || '');
+      }
+    } finally {
+      await worker.terminate();
+    }
+  }
   return parseSkText(text);
 }
