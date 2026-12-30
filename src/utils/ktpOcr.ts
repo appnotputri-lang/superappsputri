@@ -33,7 +33,7 @@ export interface KtpOcrResult {
 }
 
 type OcrWorker = {
-  recognize: (image: File) => Promise<{ data: { text: string } }>;
+  recognize: (image: File | HTMLCanvasElement) => Promise<{ data: { text: string } }>;
   setParameters: (params: Record<string, string>) => Promise<unknown>;
   terminate: () => Promise<unknown>;
 };
@@ -48,8 +48,11 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
 
   const nikText = captureField('NIK\\b', ['NAMA\\b', 'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'ALAMAT\\b']);
   const normalizedNikText = nikText.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
-  let nik = normalizedNikText.replace(/\D/g, '').match(/\d{16}/)?.[0]
-    || text.match(/\b\d{16}\b/)?.[0];
+  const nikDigits = normalizedNikText.replace(/\D/g, '');
+  const nikCandidates = new Set<string>();
+  for (const run of nikDigits.match(/\d{16,}/g) || []) {
+    for (let start = 0; start <= run.length - 16; start += 1) nikCandidates.add(run.slice(start, start + 16));
+  }
 
   const name = captureField('NAMA\\b', [
     'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'GOL\\.?\\s*DARAH',
@@ -58,19 +61,17 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
   const afterNik = text.slice(Math.max(0, text.search(/\bNIK\b/i)));
   const afterNikNumber = afterNik.replace(/^.*?\d{16}/, '');
   const fallbackName = afterNikNumber.match(/^\s*(?:NAMA\s*[:.]?\s*)?([A-Z][A-Z ,.'-]{1,90}?)(?=\s+(?:TEMPAT|JENIS\s*KELAMIN|GOL\.?\s*DARAH|ALAMAT|RT\s*[/|]?\s*RW)\b|$)/)?.[1]?.trim();
-  // OCR often interprets the dashed separators and nearby labels as part of
-  // the person's name. Keep only the first clean name segment and refuse
-  // values containing digits or OCR control characters.
+  // OCR can append separators or nearby labels to a name. Keep the readable
+  // name and its academic suffix while dropping obvious field bleed.
   const cleanName = (value: string) => value
     .split(/(?:—|–|―|_{2,}|-{2,}|#|IGILAHIR|TEMPAT\s*[/|]?\s*(?:TGL|TANGGAL)?\s*LAHIR|TEMPAT|TGL\s*LAHIR|JENIS\s*KELAMIN|ALAMAT)/i)[0]
-    .replace(/,?\s*(?:(?:S\.?H\.?|M\.?K\.?N\.?|S\.?E\.?|M\.?M\.?|S\.?T\.?|S\.?Pd\.?|M\.?Si\.?|DR\.?|DRS\.?|DRA\.?)\s*)+$/i, '')
-    .replace(/[,\s.]+$/g, '')
+    .replace(/[\s'“”‘’`]+$/g, '')
     .replace(/\s+/g, ' ')
-    .replace(/^[^A-Z]+|[^A-Z.' -]+$/g, '')
+    .replace(/^[^A-Z]+|[^A-Z,.' -]+$/g, '')
     .trim();
   const nameCandidate = cleanName(name || fallbackName || '');
-  const resolvedName = nameCandidate.length >= 4 && nameCandidate.length <= 70 &&
-    /^[A-Z][A-Z .'’-]*$/.test(nameCandidate) && nameCandidate.split(/\s+/).length <= 8
+  const resolvedName = nameCandidate.length >= 4 && nameCandidate.length <= 90 &&
+    /^[A-Z][A-Z ,.'’-]*$/.test(nameCandidate) && nameCandidate.split(/\s+/).length <= 10
       ? nameCandidate
       : '';
   const birthValue = captureField('TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', [
@@ -86,16 +87,18 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
       birthDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
   }
-  let nikDateMismatch = false;
-  if (nik && birthDate) {
-    const encodedDay = Number(nik.slice(6, 8));
+  const validNikCandidate = (candidate: string) => {
+    const encodedDay = Number(candidate.slice(6, 8));
     const day = encodedDay > 40 ? encodedDay - 40 : encodedDay;
-    const month = Number(nik.slice(8, 10));
-    const year = Number(nik.slice(10, 12));
+    const month = Number(candidate.slice(8, 10));
+    if (day < 1 || day > 31 || month < 1 || month > 12) return false;
+    if (!birthDate) return true;
     const [actualYear, actualMonth, actualDay] = birthDate.split('-').map(Number);
-    nikDateMismatch = day !== actualDay || month !== actualMonth || year !== actualYear % 100;
-    if (nikDateMismatch) nik = undefined;
-  }
+    return day === actualDay && month === actualMonth && Number(candidate.slice(10, 12)) === actualYear % 100;
+  };
+  const structurallyValidNik = [...nikCandidates].filter(validNikCandidate);
+  const nik = structurallyValidNik[0];
+  const nikDateMismatch = Boolean(birthDate && nikCandidates.size && !structurallyValidNik.length);
 
   const addressStops = ['RT\\s*[/|]?\\s*RW\\b', 'KEL\\s*[/|]?\\s*DESA\\b', 'KELURAHAN\\b', 'DESA\\b', 'KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b'];
   const rawAddressLine = captureField('ALAMAT\\b', [...addressStops, 'NIK\\b', 'NAMA\\b', 'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'PEKERJAAN\\b']);
@@ -300,6 +303,55 @@ export const readKtpLocally = async (
         if (score(fields) >= 9) break;
       }
     }
+
+    // KTP text uses a stable layout. Read value-only strips individually after
+    // rotation/cropping so neighboring labels and city names cannot bleed into
+    // the name, NIK, or address fields. The whole-card pass remains the fallback
+    // for older or unusually composed scans.
+    const cardBitmap = await createImageBitmap(bestImage);
+    const regionText: Record<string, string> = {};
+    if (cardBitmap.width > cardBitmap.height) {
+      const cardRegions = {
+        nik: [0.22, 0.18, 0.56, 0.105],
+        name: [0.22, 0.265, 0.56, 0.12],
+        birth: [0.22, 0.35, 0.56, 0.105],
+        address: [0.22, 0.425, 0.56, 0.09],
+        rtRw: [0.27, 0.49, 0.46, 0.085],
+        village: [0.27, 0.535, 0.46, 0.085],
+        district: [0.27, 0.58, 0.46, 0.085],
+        occupation: [0.22, 0.69, 0.56, 0.09],
+      } as const;
+      await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 /|.,\'-' });
+      for (const [field, [x, y, width, height]] of Object.entries(cardRegions)) {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(cardBitmap.width * width));
+        canvas.height = Math.max(1, Math.round(cardBitmap.height * height));
+        const context = canvas.getContext('2d');
+        if (!context) continue;
+        context.drawImage(
+          cardBitmap,
+          Math.round(cardBitmap.width * x), Math.round(cardBitmap.height * y), canvas.width, canvas.height,
+          0, 0, canvas.width, canvas.height
+        );
+        regionText[field] = (await worker.recognize(canvas)).data.text || '';
+      }
+    }
+    cardBitmap.close();
+    const zoneFields = parseKtpText(
+      `NIK ${regionText.nik || ''} NAMA ${regionText.name || ''} TEMPAT/TGL LAHIR ${regionText.birth || ''} ` +
+      `ALAMAT ${regionText.address || ''} RT/RW ${regionText.rtRw || ''} KEL/DESA ${regionText.village || ''} ` +
+      `KECAMATAN ${regionText.district || ''} PEKERJAAN ${regionText.occupation || ''}`
+    );
+    fields = {
+      ...fields,
+      name: zoneFields.name || fields.name,
+      birthCity: zoneFields.birthCity || fields.birthCity,
+      birthDate: zoneFields.birthDate || fields.birthDate,
+      occupation: zoneFields.occupation || fields.occupation,
+      nik: zoneFields.nikDateMismatch ? undefined : (zoneFields.nik || fields.nik),
+      nikDateMismatch: Boolean(zoneFields.nikDateMismatch || fields.nikDateMismatch),
+      address: { ...fields.address, ...zoneFields.address },
+    };
     if (!fields.nik && !fields.name) throw new Error('NIK/nama belum terbaca dengan cukup yakin. Coba foto lebih terang dan lurus, lalu periksa atau isi data secara manual.');
     return { fields, imageFile: bestImage, rotation: bestRotation, convertedFromPdf, cropped: cropResult.cropped };
   } finally {
