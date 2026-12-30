@@ -60,7 +60,9 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
   // the person's name. Keep only the first clean name segment and refuse
   // values containing digits or OCR control characters.
   const cleanName = (value: string) => value
-    .split(/(?:—|–|―|_{2,}|-{2,}|#|IGILAHIR|TEMPAT\s*LAHIR|TGL\s*LAHIR)/i)[0]
+    .split(/(?:—|–|―|_{2,}|-{2,}|#|IGILAHIR|TEMPAT\s*[/|]?\s*(?:TGL|TANGGAL)?\s*LAHIR|TEMPAT|TGL\s*LAHIR|JENIS\s*KELAMIN|ALAMAT)/i)[0]
+    .replace(/,?\s*(?:(?:S\.?H\.?|M\.?K\.?N\.?|S\.?E\.?|M\.?M\.?|S\.?T\.?|S\.?Pd\.?|M\.?Si\.?|DR\.?|DRS\.?|DRA\.?)\s*)+$/i, '')
+    .replace(/[,\s.]+$/g, '')
     .replace(/\s+/g, ' ')
     .replace(/^[^A-Z]+|[^A-Z.' -]+$/g, '')
     .trim();
@@ -73,7 +75,7 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
     'JENIS\\s*KELAMIN', 'GOL\\.?\\s*DARAH', 'ALAMAT\\b', 'RT\\s*[/|]?\\s*RW\\b',
     'AGAMA\\b', 'STATUS\\s*PERKAWINAN', 'PEKERJAAN\\b',
   ]);
-  const birthMatch = birthValue.match(/^(.*?)\s*,?\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4})\s*$/);
+  const birthMatch = birthValue.match(/^(.*?)\s*,?\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4})/);
   let birthDate: string | undefined;
   if (birthMatch) {
     const [, , dateText] = birthMatch;
@@ -93,7 +95,7 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
   const rtRw = rtRwText.match(/(\d{1,3})\s*[/|]\s*(\d{1,3})/);
   const kelurahan = captureField('(?:KEL\\s*[/|]?\\s*DESA|KELURAHAN|DESA)\\b', ['KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
   const kecamatan = captureField('KECAMATAN\\b', ['KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
-  const city = captureField('(?:KABUPATEN|KAB\\.?|KOTA)\\b', ['PROVINSI\\b', 'AGAMA\\b', 'STATUS\\s*PERKAWINAN', 'PEKERJAAN\\b']);
+  const city = captureField('(?:KABUPATEN|KAB\\.?|KOTA)\\b', ['PROVINSI\\b', 'AGAMA\\b', 'STATUS\\s*PERKAWINAN', 'PEKERJAAN\\b', 'NIK\\b', 'NAMA\\b', 'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'ALAMAT\\b']);
   const province = captureField('PROVINSI\\b', ['KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'NIK\\b', 'NAMA\\b']);
   const gender = captureField('JENIS\\s*KELAMIN', ['GOL\\.?\\s*DARAH', 'ALAMAT\\b', 'RT\\s*[/|]?\\s*RW\\b', 'AGAMA\\b']);
   const maritalStatus = captureField('STATUS\\s*PERKAWINAN', ['PEKERJAAN\\b', 'KEWARGANEGARAAN\\b', 'BERLAKU\\s*HINGGA']);
