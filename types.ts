@@ -125,6 +125,9 @@ export interface Shareholder {
   occupation: string;
   address: Address;
   nik: string;
+  ktpDriveFileId?: string;
+  ktpDriveFileName?: string;
+  ktpDriveWebViewLink?: string;
   passportNumber?: string;
   hasKitas?: boolean;
   kitasType?: 'KITAS' | 'KITAP' | 'NONE';

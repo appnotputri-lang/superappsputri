@@ -29,6 +29,10 @@ interface Props {
   disabled?: boolean;
   excludeCompanyIdOrName?: string;
   isCv?: boolean;
+  onKtpFileSelected?: (file: File) => void;
+  onChooseKtp?: () => void;
+  selectedKtpFile?: File | null;
+  ktpRereadRef?: React.MutableRefObject<(() => void) | null>;
 }
 
 const ShareholderEditor: React.FC<Props> = ({ 
@@ -50,7 +54,11 @@ const ShareholderEditor: React.FC<Props> = ({
   availableParties,
   disabled = false,
   excludeCompanyIdOrName,
-  isCv = false
+  isCv = false,
+  onKtpFileSelected,
+  onChooseKtp,
+  selectedKtpFile,
+  ktpRereadRef
 }) => {
   const runtime = useDocumentRuntime();
   const { data: runtimeData, profiles: contextProfiles } = runtime;
@@ -105,6 +113,7 @@ const ShareholderEditor: React.FC<Props> = ({
 
   const handleReadKtp = async (file?: File) => {
     if (!file) return;
+    onKtpFileSelected?.(file);
     setIsReadingKtp(true);
     setKtpOcrProgress(0);
     setKtpOcrMessage('Menyiapkan OCR lokal...');
@@ -139,6 +148,10 @@ const ShareholderEditor: React.FC<Props> = ({
       if (ktpFileInputRef.current) ktpFileInputRef.current.value = '';
     }
   };
+
+  if (ktpRereadRef) {
+    ktpRereadRef.current = selectedKtpFile ? () => { void handleReadKtp(selectedKtpFile); } : null;
+  }
 
   const maxPossible = totalSharesAllowed - otherAllocated;
   
@@ -778,6 +791,7 @@ const ShareholderEditor: React.FC<Props> = ({
               <div className="flex items-center gap-2">
                 <input
                   ref={ktpFileInputRef}
+                  id="shareholder-ktp-input"
                   type="file"
                   accept="image/*"
                   capture="environment"
@@ -787,7 +801,7 @@ const ShareholderEditor: React.FC<Props> = ({
                 />
                 <button
                   type="button"
-                  onClick={() => ktpFileInputRef.current?.click()}
+                  onClick={() => (onChooseKtp || (() => ktpFileInputRef.current?.click()))()}
                   disabled={disabled || isReadingKtp}
                   className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2 py-1 text-[10px] font-bold text-teal-800 hover:bg-teal-100 disabled:cursor-wait disabled:opacity-60"
                   title="Baca KTP secara lokal di perangkat ini"
@@ -803,7 +817,7 @@ const ShareholderEditor: React.FC<Props> = ({
                 </span>
               )}
             </div>
-            <p className="mb-2 text-[10px] text-slate-500">Foto diproses lokal di browser dan tidak disimpan.</p>
+            <p className="mb-2 text-[10px] text-slate-500">Foto diproses lokal untuk OCR, lalu disimpan ke Google Drive saat data disimpan.</p>
             <input 
               type="text" 
               value={shareholder.nik || ''} 
