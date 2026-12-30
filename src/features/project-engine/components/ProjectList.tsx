@@ -10,7 +10,7 @@ import { Workflow } from '../../../domain/project/Workflow';
 import { WorkflowService } from '../../../services/WorkflowService';
 import { CompanyService } from '../../../services/CompanyService';
 import { getApiUrl, getAuthHeaders } from '../../../lib/api';
-import { Plus, Search, Filter, Briefcase, Calendar, ExternalLink, Loader2, ArrowRight, Trash2, AlertCircle, CheckSquare, Layers3, Clock3, CircleCheck, KanbanSquare, RotateCcw, Eye, CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Search, Filter, Briefcase, Calendar, ExternalLink, Loader2, ArrowRight, Trash2, AlertCircle, CheckSquare, Layers3, Clock3, CircleCheck, CircleX, KanbanSquare, RotateCcw, Eye, CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AppLoader } from '../../../components/ui/AppLoader';
 import { SearchableClientSelect } from '../../../components/common/SearchableClientSelect';
 import { ProjectCategory, PROJECT_TYPES, MEETING_SUBJECTS, RUPS_LB_AGENDAS } from '../../../constants/appConstants';
@@ -80,7 +80,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
   const [workflows, setWorkflows] = useState<Workflow[]>(() => WorkflowService.getStaticWorkflows());
 
   // Filter States
-  const [activeTab, setActiveTab] = useState<'aktif' | 'minuta' | 'selesai' | 'semua'>('aktif');
+  const [activeTab, setActiveTab] = useState<'aktif' | 'minuta' | 'selesai' | 'batal' | 'semua'>('aktif');
   const [filterPic, setFilterPic] = useState('');
   const [filterDateFrom, setFilterDateFrom] = useState('');
   const [filterDateTo, setFilterDateTo] = useState('');
@@ -575,7 +575,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
   // Arsip minuta/selesai dimuat sekali dari Firestore hanya saat tab dibuka.
   const archiveLoadedRef = useRef(false);
   useEffect(() => {
-    if (activeTab === 'aktif' || archiveLoadedRef.current) return; // minuta/selesai/semua memuat arsip sekali
+    if (activeTab === 'aktif' || archiveLoadedRef.current) return; // arsip/minuta/selesai/batal/semua dimuat sekali
     archiveLoadedRef.current = true;
     const unsub = ProjectService.listenToOfficeProjects(
       (projects) => {
@@ -987,8 +987,14 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
     return isProjectCompletedStatus(status);
   };
 
+  const isProjectCancelled = (status: string) => /batal|cancelled|canceled|cancel/i.test(status || '');
+
   const activeProjects = React.useMemo(() => {
-    return allProjects.filter((p) => !isProjectCompleted(p.status));
+    return allProjects.filter((p) => !isProjectCompleted(p.status) && !isProjectCancelled(p.status));
+  }, [allProjects]);
+
+  const cancelledProjects = React.useMemo(() => {
+    return allProjects.filter((p) => isProjectCancelled(p.status));
   }, [allProjects]);
 
   const minutaProjects = React.useMemo(() => {
@@ -1050,6 +1056,8 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
     ? minutaProjects
     : activeTab === 'selesai'
     ? completedProjects
+    : activeTab === 'batal'
+    ? cancelledProjects
     : allProjects;
 
   // Statistik dari data yang sudah termuat (tanpa baca database tambahan)
@@ -1101,7 +1109,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
 
       const matchesClient = filterClient === '' || project.clientId === filterClient;
       const matchesJobType = filterJobType === '' || project.jobType === filterJobType;
-      const matchesStatus = filterStatus === '' || project.status === filterStatus;
+      const matchesStatus = filterStatus === '' || (filterStatus.toLowerCase() === 'batal' ? isProjectCancelled(project.status) : project.status.toLowerCase() === filterStatus.toLowerCase());
       const picId = project.assignedToUid || project.assignedToUserId || project.assignedTo || '';
       const matchesPic = filterPic === '' || picId === filterPic;
       const projTime = Math.max(getProjectTime(project.updatedAt), getProjectTime(project.createdAt));
@@ -1230,7 +1238,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
         totalLabel="Proyek"
         customSummary={
           <div className="flex gap-1.5 pt-1">
-            {(['aktif', 'minuta', 'selesai', 'semua'] as const).map((tab) => (
+            {(['aktif', 'minuta', 'selesai', 'batal', 'semua'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -1247,6 +1255,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                 {tab === 'aktif' && 'Proyek Aktif'}
                 {tab === 'minuta' && 'Minuta'}
                 {tab === 'selesai' && 'Selesai'}
+                {tab === 'batal' && 'Batal'}
               {tab === 'semua' && 'Semua Proyek'}
               </button>
             ))}
@@ -1288,9 +1297,9 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-200 px-2 py-2">
             <div className="flex items-center gap-1">
-              {(['aktif', 'minuta', 'selesai', 'semua'] as const).map((tab) => {
-                const label = tab === 'aktif' ? `Aktif (${activeProjects.length})` : tab === 'minuta' ? 'Minuta' : tab === 'selesai' ? 'Selesai' : 'Semua Proyek';
-                const Icon = tab === 'aktif' ? Layers3 : tab === 'minuta' ? CalendarDays : tab === 'selesai' ? CircleCheck : Briefcase;
+              {(['aktif', 'minuta', 'selesai', 'batal', 'semua'] as const).map((tab) => {
+                const label = tab === 'aktif' ? `Aktif (${activeProjects.length})` : tab === 'minuta' ? 'Minuta' : tab === 'selesai' ? 'Selesai' : tab === 'batal' ? `Batal (${cancelledProjects.length})` : 'Semua Proyek';
+                const Icon = tab === 'aktif' ? Layers3 : tab === 'minuta' ? CalendarDays : tab === 'selesai' ? CircleCheck : tab === 'batal' ? CircleX : Briefcase;
                 return <button key={tab} type="button" onClick={() => { setActiveTab(tab); setCurrentPage(1); }} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${activeTab === tab ? 'bg-[#0c2444] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}><Icon className="h-4 w-4" />{label}</button>;
               })}
             </div>
@@ -1300,7 +1309,7 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
           <div className="grid grid-cols-[minmax(220px,1fr)_repeat(4,minmax(120px,auto))_auto] gap-2 border-b border-slate-200 bg-slate-50/70 p-3">
             <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input type="text" placeholder="Cari proyek, klien, atau ID..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-[13px] outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" /></div>
             <select value={filterJobType} onChange={(e) => setFilterJobType(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[13px] text-slate-700 outline-none"><option value="">Jenis Pekerjaan</option>{workflows.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
-            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[13px] text-slate-700 outline-none"><option value="">Status</option><option value="draft">Draft</option><option value="review">Review</option><option value="approval">Approval</option><option value="signing">Signing</option><option value="completed">Completed</option></select>
+            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[13px] text-slate-700 outline-none"><option value="">Status</option><option value="draft">Draft</option><option value="review">Review</option><option value="approval">Approval</option><option value="signing">Signing</option><option value="completed">Completed</option><option value="batal">Batal</option></select>
             <select value={filterPic} onChange={(e) => setFilterPic(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[13px] text-slate-700 outline-none"><option value="">PIC Klien</option>{staffList.map((staff) => <option key={staff.uid} value={staff.uid}>{staff.name}</option>)}</select>
             <div className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2"><CalendarDays className="h-4 w-4 shrink-0 text-slate-500" /><input aria-label="Tanggal mulai" type="date" value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} className="min-w-0 bg-transparent py-2 text-xs outline-none" /><span className="text-slate-300">–</span><input aria-label="Tanggal akhir" type="date" value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} className="min-w-0 bg-transparent py-2 text-xs outline-none" /></div>
             <button type="button" onClick={() => { setSearchTerm(''); setFilterClient(''); setFilterJobType(''); setFilterStatus(''); setFilterPic(''); setFilterDateFrom(''); setFilterDateTo(''); setStatFilter(''); setCurrentPage(1); }} className="flex items-center gap-1.5 px-2 text-sm font-semibold text-slate-600 hover:text-slate-900"><RotateCcw className="h-4 w-4" />Reset</button>
@@ -1368,11 +1377,12 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                 })}
               </tbody>
             </table>
-          </div> : <div className="hidden md:grid grid-cols-3 gap-3">
+          </div> : <div className="hidden md:grid grid-cols-4 gap-3">
             {[
               { title: 'Dalam Proses', projects: filteredProjects.filter(isWorking), color: 'border-blue-200 bg-blue-50/40' },
               { title: 'Perlu Tindakan', projects: filteredProjects.filter(isWaiting), color: 'border-amber-200 bg-amber-50/40' },
               { title: 'Selesai', projects: filteredProjects.filter((project) => isProjectCompleted(project.status)), color: 'border-emerald-200 bg-emerald-50/40' },
+              { title: 'Batal', projects: filteredProjects.filter((project) => isProjectCancelled(project.status)), color: 'border-rose-200 bg-rose-50/40' },
             ].map((column) => <section key={column.title} className={`min-h-64 rounded-2xl border p-3 ${column.color}`}><h3 className="mb-3 flex items-center justify-between font-bold text-slate-800">{column.title}<span className="rounded-full bg-white px-2.5 py-1 text-xs text-slate-600">{column.projects.length}</span></h3><div className="space-y-2">{column.projects.map((project) => <button key={project.projectId} type="button" onClick={() => onSelectProject(project.projectId)} className="block w-full rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm hover:border-blue-300 hover:shadow"><span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold ${jobColor(project.jobType)}`}>{project.projectType || project.jobType}</span><span className="mt-2 block font-bold text-slate-900">{getClientName(project.clientId, project)}</span><span className="mt-1 block text-xs text-slate-500">{project.currentStep || project.status}</span><span className="mt-3 flex items-center justify-between text-xs text-slate-500"><span>{project.picName || project.clientSnapshot?.picName || 'PIC belum diisi'}</span><span>{Math.max(0, Math.floor((Date.now() - getProjectTime(project.createdAt)) / 86400000))} hari</span></span></button>)}</div></section>)}
           </div>}
           <div className="space-y-3 md:hidden">
