@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { PageContainer } from '../../../components/ui/PageLayout';
 import { MobileHeader, MobileEmptyState } from '../../../components/ui/MobileHeader';
 import { Project, ClientSnapshot } from '../../../domain/project/Project';
+import { StatusEngine } from '../../../domain/project/ProjectStatus';
 import { ProjectService, isProjectCompletedStatus } from '../../../services/ProjectService';
 import { UserProfile, CompanyProfile } from '../../../../types';
 import { Workflow } from '../../../domain/project/Workflow';
@@ -1296,7 +1297,8 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
         ) : (
           <>
           {projectView === 'table' ? <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="w-full min-w-[1050px] border-collapse text-[13px]">
+            <table className="w-full min-w-[1050px] table-fixed border-collapse text-[13px]">
+              <colgroup><col className="w-[4%]" /><col className="w-[15%]" /><col className="w-[22%]" /><col className="w-[26%]" /><col className="w-[16%]" /><col className="w-[8%]" /><col className="w-[9%]" /></colgroup>
               <thead><tr className="border-b border-slate-200 bg-slate-50 text-left text-xs font-bold text-slate-700">
                 <th className="px-4 py-3">No</th><th className="px-4 py-3">Pekerjaan</th><th className="px-4 py-3">Klien</th><th className="px-4 py-3">Tahapan / Progres</th><th className="px-4 py-3">PIC Klien</th><th className="px-4 py-3">Umur</th><th className="px-4 py-3 text-right">Aksi</th>
               </tr></thead>
@@ -1304,7 +1306,15 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                 {paginatedProjects.map((project, index) => {
                   const stageState: Record<string, any> = (project.metadata as any)?.stageState || {};
                   const stageVals = Object.values(stageState);
-                  const progress = stageVals.length ? Math.round((stageVals.filter((v: any) => v?.status === 'selesai').length / stageVals.length) * 100) : (isProjectCompleted(project.status) ? 100 : 0);
+                  const workflowSteps = WorkflowService.getStaticWorkflow(project.jobType, project.projectType, project.title)?.steps || [];
+                  const currentStepIndex = StatusEngine.findStepIndex(workflowSteps, project.currentStep || project.status);
+                  const workflowProgress = workflowSteps.length > 0 && currentStepIndex >= 0
+                    ? Math.min(100, Math.max(10, Math.round(((currentStepIndex + 1) / workflowSteps.length) * 100)))
+                    : 0;
+                  const stageProgress = stageVals.length
+                    ? Math.round((stageVals.filter((v: any) => v?.status === 'selesai').length / stageVals.length) * 100)
+                    : 0;
+                  const progress = isProjectCompleted(project.status) ? 100 : Math.max(stageProgress, workflowProgress);
                   const ageDays = Math.max(0, Math.floor((Date.now() - getProjectTime(project.createdAt)) / 86400000));
                   const picDisplay = project.picName || project.clientSnapshot?.picName || project.metadata?.picName || project.clientPic || '—';
                   const phone = String(project.picPhone || project.clientSnapshot?.picPhone || project.clientSnapshot?.phoneNumber || project.metadata?.picPhone || project.clientContact || '').replace(/[^\d+]/g, '');
@@ -1313,8 +1323,8 @@ export default function ProjectList({ onSelectProject, currentUser }: ProjectLis
                   return <tr key={project.projectId} className="border-b border-slate-100 last:border-0 hover:bg-blue-50/40">
                     <td className="px-4 py-3 text-slate-500">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
                     <td className="px-4 py-3"><span className={`inline-flex whitespace-nowrap rounded-full border px-3 py-1 text-xs font-bold ${jobColor(project.jobType)}`}>{jobLabel}</span></td>
-                    <td className="max-w-[250px] px-4 py-3 font-bold leading-tight text-slate-900">{getClientName(project.clientId, project)}</td>
-                    <td className="px-4 py-3"><div className="mb-1.5 flex items-center justify-between gap-3"><span className="max-w-[185px] truncate font-medium text-slate-800">{project.currentStep || project.status}</span><span className="text-xs text-slate-600">{progress}%</span></div><div className="h-2 w-full max-w-[210px] overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${progress}%` }} /></div></td>
+                    <td className="px-4 py-3 font-bold leading-snug text-slate-900" title={getClientName(project.clientId, project)}><span className="line-clamp-2">{getClientName(project.clientId, project)}</span></td>
+                    <td className="px-4 py-3"><div className="mb-1.5 flex items-center justify-between gap-3"><span className="min-w-0 truncate font-medium text-slate-800">{project.currentStep || project.status}</span><span className="shrink-0 text-xs text-slate-600">{progress}%</span></div><div className="h-2 w-full overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${progress}%` }} /></div></td>
                     <td className="px-4 py-3"><div className="flex items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700">{picDisplay.slice(0, 2).toUpperCase()}</span><span className="max-w-[120px] truncate font-medium text-slate-800">{picDisplay}</span>{normalizedPhone && <a href={`https://wa.me/${normalizedPhone}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${picDisplay}`} className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100"><MessageSquare className="h-4 w-4" /></a>}</div></td>
                     <td className="px-4 py-3"><span className={`whitespace-nowrap font-bold ${ageDays < 7 ? 'text-emerald-600' : ageDays <= 30 ? 'text-amber-600' : 'text-red-600'}`}>{ageDays} hari</span></td>
                     <td className="px-4 py-3 text-right"><button type="button" onClick={() => onSelectProject(project.projectId)} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 shadow-sm hover:bg-slate-50"><Eye className="h-4 w-4" />Detail</button></td>
