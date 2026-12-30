@@ -121,6 +121,8 @@ const ShareholderEditor: React.FC<Props> = ({
       if (fields.name) updates.name = fields.name;
       if (fields.birthCity) updates.birthCity = fields.birthCity;
       if (fields.birthDate) updates.birthDate = fields.birthDate;
+      if (fields.salutation) updates.salutation = fields.salutation;
+      if (fields.occupation) updates.occupation = fields.occupation;
       if (fields.address) {
         updates.address = {
           province: '', city: '', fullAddress: '', rt: '', rw: '', kelurahan: '', kecamatan: '',

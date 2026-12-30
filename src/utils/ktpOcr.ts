@@ -3,6 +3,8 @@ export interface KtpOcrFields {
   name?: string;
   birthCity?: string;
   birthDate?: string;
+  salutation?: 'Tuan' | 'Nyonya' | 'Nona';
+  occupation?: string;
   address?: {
     fullAddress?: string;
     rt?: string;
@@ -20,27 +22,30 @@ type OcrWorker = {
   terminate: () => Promise<unknown>;
 };
 
-const fieldValue = (lines: string[], pattern: RegExp): string => {
-  const line = lines.find((value) => pattern.test(value));
-  if (!line) return '';
-  return line.replace(pattern, '').replace(/^\s*[:.\-]?\s*/, '').trim();
-};
-
 const parseKtpText = (rawText: string): KtpOcrFields => {
-  const lines = rawText
-    .split(/\r?\n/)
-    .map((line) => line.replace(/\s+/g, ' ').trim().toUpperCase())
-    .filter(Boolean);
+  const text = rawText.replace(/\s+/g, ' ').trim().toUpperCase();
+  const captureField = (label: string, stops: string[]) => {
+    const stopLabels = stops.join('|');
+    const match = text.match(new RegExp(`(?:^|\\s)(?:${label})\\s*[:.]?\\s*([\\s\\S]*?)(?=\\s+(?:${stopLabels})\\s*[:.]?|$)`, 'i'));
+    return (match?.[1] || '').replace(/^[:.\-\s]+|[:.\-\s]+$/g, '').trim();
+  };
 
-  const nikLine = lines.find((line) => /\bNIK\b/.test(line));
-  const nikDigits = nikLine?.replace(/.*?\bNIK\b/i, '').replace(/\D/g, '') || '';
-  const nik = nikDigits.length >= 16
-    ? nikDigits.slice(0, 16)
-    : rawText.replace(/\D/g, '').match(/\d{16}/)?.[0];
+  const nikText = captureField('NIK\\b', ['NAMA\\b', 'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'ALAMAT\\b']);
+  const nik = nikText.replace(/\D/g, '').match(/\d{16}/)?.[0]
+    || text.match(/\b\d{16}\b/)?.[0];
 
-  const name = fieldValue(lines, /^NAMA\b\s*/).replace(/\s+(TEMPAT|JENIS KELAMIN|ALAMAT)\b.*$/, '').trim();
-  const birthLine = lines.find((line) => /TEMPAT\s*[/|]?\s*(TGL|TANGGAL)\s*LAHIR/.test(line)) || '';
-  const birthValue = birthLine.replace(/^.*?(TEMPAT\s*[/|]?\s*(TGL|TANGGAL)\s*LAHIR)\s*[:.]?\s*/i, '').trim();
+  const name = captureField('NAMA\\b', [
+    'TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', 'JENIS\\s*KELAMIN', 'GOL\\.?\\s*DARAH',
+    'ALAMAT\\b', 'RT\\s*[/|]?\\s*RW\\b', 'AGAMA\\b', 'STATUS\\s*PERKAWINAN', 'PEKERJAAN\\b',
+  ]);
+  const afterNik = text.slice(Math.max(0, text.search(/\bNIK\b/i)));
+  const afterNikNumber = afterNik.replace(/^.*?\d{16}/, '');
+  const fallbackName = afterNikNumber.match(/^\s*(?:NAMA\s*[:.]?\s*)?([A-Z][A-Z .'-]{1,70}?)(?=\s+(?:TEMPAT|JENIS\s*KELAMIN|GOL\.?\s*DARAH|ALAMAT|RT\s*[/|]?\s*RW)\b|$)/)?.[1]?.trim();
+  const resolvedName = name || fallbackName || '';
+  const birthValue = captureField('TEMPAT\\s*[/|]?\\s*(?:TGL|TANGGAL)\\s*LAHIR', [
+    'JENIS\\s*KELAMIN', 'GOL\\.?\\s*DARAH', 'ALAMAT\\b', 'RT\\s*[/|]?\\s*RW\\b',
+    'AGAMA\\b', 'STATUS\\s*PERKAWINAN', 'PEKERJAAN\\b',
+  ]);
   const birthMatch = birthValue.match(/^(.*?)\s*,?\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4})\s*$/);
   let birthDate: string | undefined;
   if (birthMatch) {
@@ -51,18 +56,30 @@ const parseKtpText = (rawText: string): KtpOcrFields => {
     }
   }
 
-  const addressLine = fieldValue(lines, /^ALAMAT\b\s*/);
-  const rtRw = fieldValue(lines, /^RT\s*[/|]?\s*RW\b\s*/).match(/(\d{1,3})\s*[/|]\s*(\d{1,3})/);
-  const kelurahan = fieldValue(lines, /^(KEL\s*[/|]?\s*DESA|KELURAHAN|DESA)\b\s*/);
-  const kecamatan = fieldValue(lines, /^KECAMATAN\b\s*/);
-  const city = fieldValue(lines, /^(KABUPATEN|KAB\.?|KOTA)\b\s*/);
-  const province = fieldValue(lines, /^PROVINSI\b\s*/);
+  const addressStops = ['RT\\s*[/|]?\\s*RW\\b', 'KEL\\s*[/|]?\\s*DESA\\b', 'KELURAHAN\\b', 'DESA\\b', 'KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b'];
+  const addressLine = captureField('ALAMAT\\b', addressStops);
+  const rtRwText = captureField('RT\\s*[/|]?\\s*RW\\b', ['KEL\\s*[/|]?\\s*DESA\\b', 'KELURAHAN\\b', 'DESA\\b', 'KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
+  const rtRw = rtRwText.match(/(\d{1,3})\s*[/|]\s*(\d{1,3})/);
+  const kelurahan = captureField('(?:KEL\\s*[/|]?\\s*DESA|KELURAHAN|DESA)\\b', ['KECAMATAN\\b', 'KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
+  const kecamatan = captureField('KECAMATAN\\b', ['KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'PROVINSI\\b', 'AGAMA\\b']);
+  const city = captureField('(?:KABUPATEN|KAB\\.?|KOTA)\\b', ['PROVINSI\\b', 'AGAMA\\b', 'STATUS\\s*PERKAWINAN', 'PEKERJAAN\\b']);
+  const province = captureField('PROVINSI\\b', ['KABUPATEN\\b', 'KAB\\.?\\b', 'KOTA\\b', 'NIK\\b', 'NAMA\\b']);
+  const gender = captureField('JENIS\\s*KELAMIN', ['GOL\\.?\\s*DARAH', 'ALAMAT\\b', 'RT\\s*[/|]?\\s*RW\\b', 'AGAMA\\b']);
+  const maritalStatus = captureField('STATUS\\s*PERKAWINAN', ['PEKERJAAN\\b', 'KEWARGANEGARAAN\\b', 'BERLAKU\\s*HINGGA']);
+  const occupation = captureField('PEKERJAAN\\b', ['KEWARGANEGARAAN\\b', 'BERLAKU\\s*HINGGA', 'SEUMUR\\s*HIDUP']);
+  const salutation = /LAKI[- ]LAKI/.test(gender)
+    ? 'Tuan'
+    : /PEREMPUAN/.test(gender)
+      ? (/BELUM\s*KAWIN/.test(maritalStatus) ? 'Nona' : 'Nyonya')
+      : undefined;
 
   return {
     ...(nik ? { nik } : {}),
-    ...(name ? { name } : {}),
+    ...(resolvedName ? { name: resolvedName } : {}),
     ...(birthMatch?.[1]?.trim() ? { birthCity: birthMatch[1].trim() } : {}),
     ...(birthDate ? { birthDate } : {}),
+    ...(salutation ? { salutation } : {}),
+    ...(occupation ? { occupation } : {}),
     ...(addressLine || rtRw || kelurahan || kecamatan || city || province
       ? {
           address: {
@@ -107,7 +124,21 @@ export const readKtpLocally = async (
   try {
     await worker.setParameters({ tessedit_pageseg_mode: '6' });
     const result = await worker.recognize(image);
-    const fields = parseKtpText(result.data.text || '');
+    let recognizedText = result.data.text || '';
+    let fields = parseKtpText(recognizedText);
+    if (!fields.name || !fields.birthDate || !fields.birthCity) {
+      await worker.setParameters({ tessedit_pageseg_mode: '11' });
+      const alternateLayout = await worker.recognize(image);
+      const alternateFields = parseKtpText(alternateLayout.data.text || '');
+      fields = {
+        ...alternateFields,
+        ...fields,
+        name: fields.name || alternateFields.name,
+        birthCity: fields.birthCity || alternateFields.birthCity,
+        birthDate: fields.birthDate || alternateFields.birthDate,
+        address: { ...alternateFields.address, ...fields.address },
+      };
+    }
     if (!fields.nik && !fields.name) throw new Error('Tulisan KTP belum terbaca. Coba foto lebih terang, lurus, dan dekat.');
     return fields;
   } finally {
