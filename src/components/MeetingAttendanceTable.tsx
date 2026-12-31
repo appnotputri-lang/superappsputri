@@ -366,6 +366,7 @@ export const MeetingAttendanceTable: React.FC<MeetingAttendanceTableProps> = ({
                           updateData({ shareholders: newList });
                         }}
                       />
+                      <span className="sm:hidden ml-2 text-[12px] font-semibold text-slate-600">{presentLabel}</span>
                     </td>
                   )}
                   <td className="p-2 text-center border-r border-slate-200">
