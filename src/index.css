@@ -414,4 +414,10 @@ html, body { overflow-x: hidden; max-width: 100vw; }
   input, select, textarea { max-width: 100%; box-sizing: border-box; }
   table { max-width: 100%; }
   fieldset { min-width: 0; }
+  /* Tabel form dokumen jadi kartu per baris di HP, desktop tetap tabel */
+  fieldset table { min-width: 0 !important; width: 100%; display: block; }
+  fieldset thead { display: none; }
+  fieldset tbody { display: block; }
+  fieldset tbody tr { display: block; border: 1px solid #e2e8f0; border-radius: 10px; margin: 10px; padding: 6px 4px; background: #fff; }
+  fieldset tbody td { display: block; border: none !important; padding: 4px 10px !important; white-space: normal !important; word-break: break-word; text-align: left !important; }
 }
