@@ -753,10 +753,10 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
       <div className="bg-white border border-slate-200/90 rounded-xl p-3 shadow-xs mb-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* LEFT GROUP */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5">
             <button
               type="button"
-              className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-[12.5px] uppercase h-10 px-4 rounded-lg shadow-xs transition-colors flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+              className="w-full sm:w-auto bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-[12.5px] uppercase h-10 px-4 rounded-lg shadow-xs transition-colors flex items-center justify-center gap-2 shrink-0 cursor-pointer"
               onClick={() => {
                 const returnToProjectId = activeProjectContext;
                 setIsRupslbDocDropdownOpen(false);
@@ -778,13 +778,13 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
           </div>
 
           {/* RIGHT GROUP */}
-          <div className="flex flex-wrap items-center gap-2.5 justify-start lg:justify-end">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 justify-start lg:justify-end">
             {/* Tarik Data Klien */}
             <button
               type="button"
               onClick={handleOpenPullClientModal}
               disabled={isPullingClient}
-              className="h-10 px-4 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold border border-blue-200 rounded-lg text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0 shadow-xs uppercase tracking-wide"
+              className="w-full sm:w-auto h-10 px-4 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold border border-blue-200 rounded-lg text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0 shadow-xs uppercase tracking-wide"
               title="Tarik data terbaru dari Master Client ke Form ini"
             >
               <RefreshCw className={`w-4 h-4 ${isPullingClient ? 'animate-spin' : ''}`} />
@@ -796,7 +796,7 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
               type="button"
               disabled={isSaving}
               onClick={handleOpenSaveModal}
-              className="bg-[#1b449c] hover:bg-[#13327d] text-white font-bold text-[12.5px] uppercase h-10 px-5 rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 shrink-0 disabled:opacity-50 cursor-pointer"
+              className="w-full sm:w-auto bg-[#1b449c] hover:bg-[#13327d] text-white font-bold text-[12.5px] uppercase h-10 px-5 rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 shrink-0 disabled:opacity-50 cursor-pointer"
             >
               {isSaving ? (
                 <>
