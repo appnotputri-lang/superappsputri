@@ -748,7 +748,7 @@ const RUPSLBPageInternal: React.FC<RUPSLBPageProps> = ({
   // 2. FORM VIEW (Create or Edit Draft)
 
   return (
-    <div className="w-[94%] xl:w-[92%] max-w-none mx-auto space-y-6 px-2 sm:px-4 py-4 pb-12">
+    <div className="w-[94%] xl:w-[92%] max-w-none mx-auto space-y-6 px-2 sm:px-4 py-4 pb-12" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}>
       {/* UNIFIED ACTION BAR */}
       <div className="bg-white border border-slate-200/90 rounded-xl p-3 shadow-xs mb-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
