@@ -378,6 +378,7 @@ export const MeetingAttendanceTable: React.FC<MeetingAttendanceTableProps> = ({
                           Diwakili
                         </span>
                       ) : (
+                        <>
                         <input
                           type="checkbox"
                           className="w-4 h-4 cursor-pointer accent-orange-600"
@@ -390,6 +391,8 @@ export const MeetingAttendanceTable: React.FC<MeetingAttendanceTableProps> = ({
                           }}
                           title="Centang jika pemegang saham dikuasakan ke orang lain"
                         />
+                        <span className="sm:hidden ml-2 text-[12px] font-semibold text-slate-600">Dikuasakan?</span>
+                        </>
                       )
                     )}
                   </td>
