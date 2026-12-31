@@ -3838,7 +3838,7 @@ export default function ProjectDetail({ projectId, onBack, currentUser }: Projec
   const isFinal = isProjectFinal(project);
 
   return (
-    <div className="flex-1 overflow-auto bg-slate-50 p-6">
+    <div className="flex-1 overflow-auto bg-slate-50 p-6" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.5rem)' }}>
       <div className="w-[94%] xl:w-[92%] max-w-none mx-auto space-y-6">
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
