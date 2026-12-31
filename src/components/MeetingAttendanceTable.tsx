@@ -450,7 +450,7 @@ export const MeetingAttendanceTable: React.FC<MeetingAttendanceTableProps> = ({
                                 onClick={() => {
                                   setProxyModalOpenId(s.id);
                                 }}
-                                className="text-[10px] bg-orange-500 text-white px-3 py-1 rounded hover:bg-orange-600 transition-colors font-bold cursor-pointer"
+                                className="w-full sm:w-auto min-h-11 sm:min-h-0 text-[13px] sm:text-[10px] bg-orange-500 text-white px-4 py-2 sm:px-3 sm:py-1 rounded-lg sm:rounded hover:bg-orange-600 transition-colors font-bold cursor-pointer"
                               >
                                 + Isi Data Kuasa
                               </button>

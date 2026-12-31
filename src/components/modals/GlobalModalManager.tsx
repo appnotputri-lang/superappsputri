@@ -128,7 +128,7 @@ export const GlobalModalManager: React.FC<GlobalModalManagerProps> = (props) => 
 
       {/* Proxy Input Modal */}
       {props.proxyModalOpenId && (() => {
-        const sh = props.data.shareholders.find((s: any) => s.id === props.proxyModalOpenId);
+        const sh = props.data.shareholders.find((s: any) => s.id === props.proxyModalOpenId) || props.data.shareholders.find((s: any) => s.isProxy);
         if (!sh) return null;
 
         const rawParties = [
